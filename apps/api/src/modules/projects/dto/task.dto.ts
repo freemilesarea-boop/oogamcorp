@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsNumber, IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateNested,
+  ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateNested,
 } from 'class-validator';
 import { Priority, TaskStatus } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
@@ -19,6 +19,15 @@ export class TaskQueryDto extends PaginationQueryDto {
   @IsOptional() @IsIn(['true', 'false']) includeDone?: 'true' | 'false';
 }
 
+/** 반복 규칙 */
+export class RecurrenceDto {
+  @IsIn(['DAILY', 'WEEKLY', 'MONTHLY']) freq: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  @IsOptional() @IsInt() @Min(1) @Max(365) interval?: number;
+  @IsOptional() @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true }) weekdays?: number[];
+  @IsOptional() @IsInt() @Min(1) @Max(31) monthDay?: number;
+  @IsOptional() @IsDateString() until?: string | null;
+}
+
 export class CreateTaskDto {
   @IsString() @MinLength(1) @MaxLength(300) title: string;
   @IsOptional() @IsUUID() projectId?: string;
@@ -32,6 +41,7 @@ export class CreateTaskDto {
   @IsOptional() @IsDateString() dueDate?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsUUID('all', { each: true }) assigneeIds?: string[];
   @IsOptional() @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => ChecklistItemDto) checklist?: ChecklistItemDto[];
+  @IsOptional() @ValidateNested() @Type(() => RecurrenceDto) recurrence?: RecurrenceDto | null;
 }
 
 export class UpdateTaskDto {
@@ -46,6 +56,7 @@ export class UpdateTaskDto {
   @IsOptional() @IsNumber() position?: number;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsUUID('all', { each: true }) assigneeIds?: string[];
   @IsOptional() @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => ChecklistItemDto) checklist?: ChecklistItemDto[];
+  @IsOptional() @ValidateNested() @Type(() => RecurrenceDto) recurrence?: RecurrenceDto | null;
 }
 
 export class DependencyDto {

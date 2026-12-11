@@ -5,10 +5,13 @@ import { ProjectsRepository } from './projects.repository';
 import { ProjectsService } from './projects.service';
 import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
+import { TemplatesController } from './templates.controller';
+import { TemplatesService } from './templates.service';
 
 @Module({
-  controllers: [ProjectsController, TasksController],
-  providers: [ProjectsRepository, ProjectsService, TasksService, ProjectAccessService],
+  // TemplatesController 는 /projects/:id 보다 먼저 등록되어야 한다
+  controllers: [TemplatesController, ProjectsController, TasksController],
+  providers: [ProjectsRepository, ProjectsService, TasksService, ProjectAccessService, TemplatesService],
   exports: [ProjectAccessService, TasksService],
 })
 export class ProjectsModule {}

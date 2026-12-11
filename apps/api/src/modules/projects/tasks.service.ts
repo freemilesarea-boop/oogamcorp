@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EntityType, Prisma, Task, TaskStatus } from '@prisma/client';
 import { TASK_STATUS_LABELS } from '@oogam/shared';
@@ -7,12 +8,27 @@ import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { LinkDto } from './dto/project.dto';
-import { BulkPositionDto, CreateTaskDto, TaskQueryDto, UpdateTaskDto } from './dto/task.dto';
+import { BulkPositionDto, CreateTaskDto, RecurrenceDto, TaskQueryDto, UpdateTaskDto } from './dto/task.dto';
 import { ProjectAccessService } from './project-access.service';
 import { ProjectsRepository, taskInclude } from './projects.repository';
 import { ProjectsService } from './projects.service';
+import { diffDays, kstToday, nextOccurrence, normalizeRule, toYmd, type RecurrenceRule } from './recurrence';
 
 const d = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(v));
+
+/** 반복 규칙 DTO → 저장값 (undefined: 변경 없음, DbNull: 반복 해제) */
+function recurrenceValue(r: RecurrenceDto | null | undefined): Prisma.InputJsonValue | typeof Prisma.DbNull | undefined {
+  if (r === undefined) return undefined;
+  if (r === null) return Prisma.DbNull;
+  const n = normalizeRule(r);
+  if (typeof n === 'string') throw new BadRequestException(n);
+  return n as unknown as Prisma.InputJsonValue;
+}
+
+/** 시작일이 마감일보다 늦으면 거부 */
+function assertDateOrder(start: Date | null | undefined, due: Date | null | undefined) {
+  if (start && due && start.getTime() > due.getTime()) throw new BadRequestException('시작일은 마감일보다 늦을 수 없습니다.');
+}
 
 @Injectable()
 export class TasksService {
@@ -128,6 +144,8 @@ export class TasksService {
       if (!ok) throw new BadRequestException('마일스톤이 프로젝트에 속하지 않습니다.');
     }
     const status = await this.resolveStatus(projectId, dto.status, dto.customStatusId);
+    assertDateOrder(d(dto.startDate), d(dto.dueDate));
+    const recurrence = recurrenceValue(dto.recurrence);
 
     const task = await this.prisma.$transaction(async (tx) => {
       const last = await tx.task.findFirst({ where: { projectId, parentId: dto.parentId ?? null, status: status.status }, orderBy: { position: 'desc' }, select: { position: true } });
@@ -145,6 +163,7 @@ export class TasksService {
           startDate: d(dto.startDate),
           dueDate: d(dto.dueDate),
           checklist: (dto.checklist ?? []) as unknown as Prisma.InputJsonValue,
+          recurrence,
           position: (last?.position ?? 0) + 1000,
           createdById: auth.userId,
           completedAt: status.status === 'DONE' ? new Date() : null,
@@ -233,9 +252,15 @@ export class TasksService {
       dueDate: d(dto.dueDate),
       position: dto.position,
       checklist: dto.checklist as unknown as Prisma.InputJsonValue | undefined,
+      recurrence: recurrenceValue(dto.recurrence),
     };
+    assertDateOrder(
+      dto.startDate !== undefined ? d(dto.startDate) : before.startDate,
+      dto.dueDate !== undefined ? d(dto.dueDate) : before.dueDate,
+    );
     if (status && status !== before.status) data.completedAt = status === 'DONE' ? new Date() : null;
-    const changes = ActivityService.diff(before as unknown as Record<string, unknown>, { ...data, checklist: undefined, completedAt: undefined } as Record<string, unknown>);
+    const changes = ActivityService.diff(before as unknown as Record<string, unknown>, { ...data, checklist: undefined, completedAt: undefined, recurrence: undefined } as Record<string, unknown>);
+    if (dto.recurrence !== undefined) changes.recurrence = { from: before.recurrence ? '반복' : null, to: dto.recurrence ? '반복' : null };
 
     return this.prisma.$transaction(async (tx) => {
       let newAssignees: string[] = [];
@@ -254,6 +279,7 @@ export class TasksService {
       if (Object.keys(changes).length) {
         await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.TASK, entityId: id, action: 'task.updated', actorId: auth.userId, changes }, tx);
       }
+      if (status === 'DONE' && before.status !== 'DONE') await TasksService.spawnNextOccurrence(tx, t, auth.userId);
       if (t.projectId && status && status !== before.status) await ProjectsService.recalcProgress(tx, t.projectId);
       if (newAssignees.length) {
         await this.notify.send({
@@ -268,6 +294,7 @@ export class TasksService {
   async reorder(auth: AuthContext, dto: BulkPositionDto) {
     const ids = dto.items.map((i) => i.id);
     for (const id of ids) await this.requireTask(auth, id, 'edit');
+    const beforeDone = new Set((await this.prisma.task.findMany({ where: { id: { in: ids }, status: 'DONE' }, select: { id: true } })).map((t) => t.id));
     await this.prisma.$transaction(
       dto.items.map((i) =>
         this.prisma.task.update({
@@ -276,6 +303,14 @@ export class TasksService {
         }),
       ),
     );
+    // 칸반에서 완료로 옮긴 반복 업무의 다음 회차 생성
+    const completed = dto.items.filter((i) => i.status === 'DONE' && !beforeDone.has(i.id));
+    for (const i of completed) {
+      await this.prisma.$transaction(async (tx) => {
+        const t = await tx.task.findUniqueOrThrow({ where: { id: i.id } });
+        await TasksService.spawnNextOccurrence(tx, t, auth.userId);
+      });
+    }
     const projectIds = await this.prisma.task.findMany({ where: { id: { in: ids } }, select: { projectId: true }, distinct: ['projectId'] });
     for (const p of projectIds) if (p.projectId) await ProjectsService.recalcProgress(this.prisma, p.projectId);
     return { ok: true };
@@ -297,7 +332,13 @@ export class TasksService {
     const task = await this.requireTask(auth, id, 'edit');
     const other = await this.requireTask(auth, dependsOnId, 'view');
     if (task.projectId !== other.projectId) throw new BadRequestException('같은 프로젝트의 업무만 연결할 수 있습니다.');
-    // 순환 의존 방지 (BFS)
+    // 순환 의존 방지: 프로젝트의 의존 관계를 한 번에 읽어 BFS (선행 업무 쪽으로 따라가 자신에 닿으면 순환)
+    const all = await this.prisma.taskDependency.findMany({
+      where: task.projectId ? { task: { projectId: task.projectId } } : { taskId: { in: [id, dependsOnId] } },
+      select: { taskId: true, dependsOnId: true },
+    });
+    const preds = new Map<string, string[]>();
+    for (const x of all) preds.set(x.taskId, [...(preds.get(x.taskId) ?? []), x.dependsOnId]);
     const seen = new Set<string>();
     const queue = [dependsOnId];
     while (queue.length) {
@@ -305,8 +346,7 @@ export class TasksService {
       if (cur === id) throw new BadRequestException('순환 의존이 발생합니다.');
       if (seen.has(cur)) continue;
       seen.add(cur);
-      const deps = await this.prisma.taskDependency.findMany({ where: { taskId: cur }, select: { dependsOnId: true } });
-      queue.push(...deps.map((x) => x.dependsOnId));
+      queue.push(...(preds.get(cur) ?? []));
     }
     return this.prisma.taskDependency.upsert({
       where: { taskId_dependsOnId: { taskId: id, dependsOnId } },
@@ -338,6 +378,56 @@ export class TasksService {
     await this.requireTask(auth, id, 'edit');
     await this.prisma.entityLink.deleteMany({ where: { id: linkId, sourceType: 'TASK', sourceId: id } });
     return { ok: true };
+  }
+
+  /**
+   * 반복 업무 완료 시 다음 회차를 정확히 한 번 만든다.
+   * - 같은 시리즈에 이 회차 이후 기준일의 업무가 이미 있으면 (재완료·재오픈 후 완료) 만들지 않는다.
+   * - 동시 요청은 (recurrenceSourceId, recurrenceDate) 고유 키로 막는다.
+   */
+  static async spawnNextOccurrence(tx: Prisma.TransactionClient, task: Task, actorId: string): Promise<string | null> {
+    const rule = task.recurrence as unknown as RecurrenceRule | null;
+    if (!rule || typeof rule !== 'object' || !rule.freq || task.deletedAt) return null;
+    const anchor = task.dueDate ? toYmd(task.dueDate) : task.startDate ? toYmd(task.startDate) : task.recurrenceDate ? toYmd(task.recurrenceDate) : kstToday(task.createdAt);
+    const next = nextOccurrence(rule, anchor);
+    if (!next) return null;
+    const seriesId = task.recurrenceSourceId ?? task.id;
+    const already = await tx.task.count({ where: { recurrenceSourceId: seriesId, recurrenceDate: { gt: new Date(anchor) } } });
+    if (already) return null;
+    const delta = diffDays(next, anchor);
+    const shift = (v: Date | null) => (v ? new Date(v.getTime() + delta * 86_400_000) : null);
+    const id = randomUUID();
+    const checklist = (Array.isArray(task.checklist) ? task.checklist : []) as unknown as { id: string; text: string }[];
+    const last = await tx.task.findFirst({ where: { projectId: task.projectId, parentId: task.parentId, status: 'TODO' }, orderBy: { position: 'desc' }, select: { position: true } });
+    const created = await tx.task.createMany({
+      data: [{
+        id,
+        organizationId: task.organizationId,
+        projectId: task.projectId,
+        parentId: task.parentId,
+        milestoneId: task.milestoneId,
+        title: task.title,
+        description: task.description,
+        priority: task.priority,
+        status: 'TODO',
+        startDate: shift(task.startDate),
+        dueDate: shift(task.dueDate),
+        checklist: checklist.map((c) => ({ id: c.id, text: c.text, done: false })) as unknown as Prisma.InputJsonValue,
+        recurrence: rule as unknown as Prisma.InputJsonValue,
+        recurrenceSourceId: seriesId,
+        recurrenceDate: new Date(next),
+        position: (last?.position ?? 0) + 1000,
+        createdById: actorId,
+      }],
+      skipDuplicates: true,
+    });
+    if (!created.count) return null;
+    const assignees = await tx.taskAssignee.findMany({ where: { taskId: task.id }, select: { userId: true } });
+    if (assignees.length) await tx.taskAssignee.createMany({ data: assignees.map((a) => ({ taskId: id, userId: a.userId })), skipDuplicates: true });
+    await tx.activityLog.create({
+      data: { organizationId: task.organizationId, entityType: EntityType.TASK, entityId: id, action: 'task.recurred', actorId, changes: { fromTaskId: task.id, date: next } },
+    });
+    return id;
   }
 
   /** 다른 모듈(댓글/파일)에서 업무 접근 확인용 */
