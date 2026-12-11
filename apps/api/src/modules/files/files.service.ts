@@ -9,7 +9,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { detectFileType } from '../../common/storage/file-signature';
+import { contentRisk, detectFileType } from '../../common/storage/file-signature';
 import { containsEicar, MalwareScanner, type ScanOutcome } from '../../common/storage/malware-scanner';
 import { StorageService } from '../../common/storage/storage.service';
 import { EntityAccessService, type Need } from '../access/entity-access.service';
@@ -92,6 +92,11 @@ export class FilesService {
     }
     if (!detectedMatchesDeclared(mimeType, detected.mime)) {
       throw new BadRequestException(`파일 내용이 확장자/형식과 일치하지 않습니다. (감지된 형식: ${detected.label})`);
+    }
+    const risk = contentRisk(buf, detected);
+    if (risk) {
+      await this.audit.forUser(auth, 'file.blocked_content', { entityType: 'file', metadata: { name: originalName, reason: risk, size: buf.length } });
+      throw new UnsupportedMediaTypeException(`보안상 업로드할 수 없는 파일입니다: ${risk}. 매크로·첨부·스크립트를 뺀 뒤 다시 올려 주세요.`);
     }
     const detectedMime = canonicalDetectedMime(detected.mime, mimeType, originalName);
 

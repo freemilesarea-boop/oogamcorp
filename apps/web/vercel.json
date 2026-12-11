@@ -9,6 +9,10 @@
     {
       "path": "/api/v1/calendar/google/cron",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/v1/attendance/cron",
+      "schedule": "10 15 * * *"
     }
   ]
 }

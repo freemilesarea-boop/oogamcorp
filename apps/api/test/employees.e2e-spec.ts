@@ -174,6 +174,16 @@ describe('Employees, invitations, roles, HR, departments', () => {
     const put = await owner.put(`/employees/${employeeId}/hr`, { annualSalary: '52000000.50', salaryNote: '2026 연봉' });
     expect(put.status).toBe(200);
     expect(put.body.annualSalary).toBe('52000000.50');
+    expect(put.body.salaryNote).toBe('2026 연봉');
+    // DB 에는 암호문만 남는다
+    const raw = await prisma.hrRecord.findFirstOrThrow({ where: { membership: { userId: employeeId } } });
+    expect(raw.annualSalary).toBeNull();
+    expect(raw.annualSalarySealed).toMatch(/^v1\./);
+    expect(raw.salaryNote).toMatch(/^v1\./);
+    expect(JSON.stringify(raw)).not.toContain('52000000');
+    // 다른 직원 행으로 옮겨 붙인 암호문은 열리지 않는다
+    const { open } = await import('../src/common/crypto/secret-box');
+    expect(() => open(raw.salaryNote!, 'hr:someone-else:salaryNote')).toThrow();
     expect((await owner.put(`/employees/${employeeId}/hr`, { annualSalary: '-1' })).status).toBe(400);
     expect((await owner.put(`/employees/${employeeId}/hr`, { annualSalary: 1.5 })).status).toBe(400);
 

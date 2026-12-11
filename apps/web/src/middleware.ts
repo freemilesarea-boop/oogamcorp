@@ -102,9 +102,9 @@ const WORKSPACE_ADMIN_PATHS = [
 const WORKSPACE_API_PATHS = [
   /^\/api\/v1\/(announcements|audit-logs|calendar|comments|dashboard|databases|departments|directory|documents|employees|files|messenger|projects|search|settings|tasks|workspaces)(\/|$)/,
 ];
-/** 전자결재·재무 (NEXT_PUBLIC_BACKOFFICE_ENABLED=1, 워크스페이스가 켜진 배포에서만) */
-const BACKOFFICE_ADMIN_PATHS = [/^\/admin\/(approvals|finance)(\/|$)/];
-const BACKOFFICE_API_PATHS = [/^\/api\/v1\/(approvals|finance)(\/|$)/];
+/** 전자결재·재무·근태 (NEXT_PUBLIC_BACKOFFICE_ENABLED=1, 워크스페이스가 켜진 배포에서만) */
+const BACKOFFICE_ADMIN_PATHS = [/^\/admin\/(approvals|finance|attendance|leave)(\/|$)/];
+const BACKOFFICE_API_PATHS = [/^\/api\/v1\/(approvals|finance|attendance)(\/|$)/];
 const backofficeEnabled = () => workspaceEnabled() && process.env.NEXT_PUBLIC_BACKOFFICE_ENABLED === '1';
 const workspaceEnabled = () => process.env.NEXT_PUBLIC_DATA_SOURCE === 'cms' && process.env.NEXT_PUBLIC_WORKSPACE_ENABLED === '1';
 

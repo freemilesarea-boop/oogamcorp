@@ -177,3 +177,90 @@ export function detectFileType(buf: Buffer): DetectedType {
 export function isTextMime(mime: string): boolean {
   return mime === MIME.text;
 }
+
+// ───────────── 내용 위험 검사 (악성코드 엔진 없이 형식 구조로 막을 수 있는 것) ─────────────
+
+/** ZIP 안에 들어 있으면 막는 확장자 (풀었을 때 바로 실행되거나 매크로가 도는 것) */
+const ZIP_BLOCKED_EXT = new Set([
+  'exe', 'dll', 'scr', 'com', 'pif', 'cpl', 'msi', 'msp', 'bat', 'cmd', 'ps1', 'psm1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta',
+  'lnk', 'reg', 'inf', 'jar', 'apk', 'app', 'dmg', 'pkg', 'iso', 'img', 'vhd', 'vhdx', 'sh', 'docm', 'xlsm', 'pptm', 'dotm', 'xltm', 'potm', 'xlam', 'ppam', 'one',
+]);
+
+export interface ZipEntry {
+  name: string;
+  encrypted: boolean;
+}
+
+/** 로컬 파일 헤더를 따라가며 항목 이름·암호화 여부를 읽는다 (압축 해제는 하지 않음) */
+export function zipEntries(buf: Buffer, max = 5000): ZipEntry[] {
+  const out: ZipEntry[] = [];
+  const sig = Buffer.from([0x50, 0x4b, 0x01, 0x02]); // 중앙 디렉터리 — 데이터 디스크립터를 쓰는 ZIP 도 이름이 정확하다
+  let i = buf.indexOf(sig);
+  while (i >= 0 && i + 46 <= buf.length && out.length < max) {
+    const flags = buf.readUInt16LE(i + 8);
+    const nameLen = buf.readUInt16LE(i + 28);
+    const extraLen = buf.readUInt16LE(i + 30);
+    const commentLen = buf.readUInt16LE(i + 32);
+    const name = buf.subarray(i + 46, i + 46 + nameLen).toString(flags & 0x800 ? 'utf8' : 'latin1');
+    out.push({ name, encrypted: (flags & 0x1) === 1 });
+    const next = i + 46 + nameLen + extraLen + commentLen;
+    i = buf.indexOf(sig, next);
+  }
+  if (out.length) return out;
+  // 중앙 디렉터리가 잘린 경우: 로컬 헤더로 대신 읽는다
+  const local = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+  i = buf.indexOf(local);
+  while (i >= 0 && i + 30 <= buf.length && out.length < max) {
+    const version = buf.readUInt16LE(i + 4);
+    const flags = buf.readUInt16LE(i + 6);
+    const nameLen = buf.readUInt16LE(i + 26);
+    // 헤더 구조가 맞지 않으면(손상·위장된 ZIP) 더 읽지 않는다
+    if (version > 63 || nameLen === 0 || i + 30 + nameLen > buf.length) break;
+    out.push({ name: buf.subarray(i + 30, i + 30 + nameLen).toString(flags & 0x800 ? 'utf8' : 'latin1'), encrypted: (flags & 0x1) === 1 });
+    i = buf.indexOf(local, i + 30 + nameLen);
+  }
+  return out;
+}
+
+/** PDF 이름 객체의 #xx 이스케이프를 풀어 /J#61vaScript 같은 위장을 드러낸다 */
+function pdfNames(buf: Buffer): string {
+  return buf.toString('latin1').replace(/#([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+}
+
+/**
+ * 형식은 허용되지만 내용이 위험한 파일을 찾는다. 위험하면 사유, 아니면 null.
+ * - 매크로가 든 오피스 문서 (OLE `_VBA_PROJECT`·`Macros`, OOXML `vbaProject.bin`·ActiveX)
+ * - 실행 파일·매크로 문서가 든 ZIP, 암호 걸린 ZIP(내용 확인 불가)
+ * - 자바스크립트·외부 실행·첨부 파일이 든 PDF
+ */
+export function contentRisk(buf: Buffer, detected: DetectedType): string | null {
+  const m = detected.mime;
+  if (m === MIME.doc || m === MIME.xls || m === MIME.ppt || m === MIME.ole) {
+    if (hasUtf16(buf, '_VBA_PROJECT') || hasUtf16(buf, 'Macros') || hasUtf16(buf, '_VBA_PROJECT_CUR')) return '매크로가 포함된 오피스 문서';
+    return null;
+  }
+  if (m === MIME.docx || m === MIME.xlsx || m === MIME.pptx || m === MIME.hwpx || m === MIME.zip) {
+    const entries = zipEntries(buf);
+    if (entries.some((e) => e.encrypted)) return '암호가 걸린 압축 파일(내용을 확인할 수 없음)';
+    for (const e of entries) {
+      const lower = e.name.toLowerCase();
+      if (/(^|\/)vbaproject\.bin$/.test(lower) || /(^|\/)vbadata\.xml$/.test(lower)) return '매크로가 포함된 오피스 문서';
+      if (m !== MIME.zip && /(^|\/)activex\//.test(lower)) return 'ActiveX 컨트롤이 포함된 오피스 문서';
+      if (m === MIME.zip) {
+        const base = lower.split('/').pop() ?? '';
+        const exts = base.split('.').slice(1);
+        if (exts.some((x) => ZIP_BLOCKED_EXT.has(x.trim()))) return `압축 파일 안에 실행 파일·매크로 문서가 있습니다 (${base.slice(0, 80)})`;
+        if (lower.includes('../') || lower.startsWith('/')) return '압축 파일 안 경로가 비정상입니다';
+      }
+    }
+    return null;
+  }
+  if (m === MIME.pdf) {
+    const t = pdfNames(buf);
+    if (/\/(JavaScript|JS)(?![A-Za-z])/.test(t)) return '자바스크립트가 포함된 PDF';
+    if (/\/Launch(?![A-Za-z])/.test(t)) return '외부 프로그램을 실행하는 PDF';
+    if (/\/(EmbeddedFile|EmbeddedFiles|RichMedia)(?![A-Za-z])/.test(t)) return '다른 파일이 첨부된 PDF';
+    return null;
+  }
+  return null;
+}

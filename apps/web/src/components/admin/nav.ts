@@ -1,6 +1,6 @@
 import type { PermissionKey } from '@oogam/shared';
 import {
-  Bell, Building2, Calendar, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
+  Bell, Building2, Calendar, CalendarCheck, Clock, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -24,6 +24,8 @@ export const NAV: NavItem[] = [
   { href: '/admin/docs', label: '문서', icon: FileText, perm: 'docs.read', shortcut: 'G O' },
   { href: '/admin/databases', label: '데이터베이스', icon: Database, perm: 'databases.read' },
   { href: '/admin/calendar', label: '캘린더', icon: Calendar, perm: 'calendar.read', shortcut: 'G C' },
+  { href: '/admin/attendance', label: '출퇴근', icon: Clock, perm: 'attendance.use' },
+  { href: '/admin/leave', label: '휴가', icon: CalendarCheck, perm: 'attendance.use' },
   { href: '/admin/approvals', label: '전자결재', icon: Stamp, perm: 'approvals.request' },
   {
     href: '/admin/finance', label: '재무', icon: Wallet, perm: 'finance.read',
@@ -89,6 +91,8 @@ export const WORKSPACE_NAV: NavItem[] = [
 const BIZ = '경영';
 export const BACKOFFICE_NAV: NavItem[] = [
   ...WORKSPACE_NAV.filter((n) => n.section === WS),
+  { ...byHref('/admin/attendance'), section: '근태' },
+  { ...byHref('/admin/leave'), section: '근태' },
   { ...byHref('/admin/approvals'), section: BIZ },
   { ...byHref('/admin/finance'), section: BIZ },
   ...WORKSPACE_NAV.filter((n) => n.section !== WS),
@@ -112,7 +116,7 @@ export const NotificationsIcon = Bell;
 
 const LABELS: Record<string, string> = {
   admin: '워크스페이스', messenger: '메신저', 'my-tasks': '내 업무', projects: '프로젝트', docs: '문서', databases: '데이터베이스', calendar: '캘린더',
-  approvals: '전자결재', finance: '재무', budgets: '예산', transactions: '매출·지출', employees: '직원', teams: '부서',
+  approvals: '전자결재', attendance: '출퇴근', leave: '휴가', finance: '재무', budgets: '예산', transactions: '매출·지출', employees: '직원', teams: '부서',
   announcements: '공지', files: '파일', cms: '홈페이지 CMS', brands: '브랜드', pages: '페이지', posts: '뉴스·채용',
   inquiries: '문의 접수', 'business-areas': '사업 영역', settings: '설정', permissions: '역할·권한', 'audit-logs': '감사 로그', notifications: '알림', search: '검색',
 };

@@ -311,7 +311,7 @@ model User {
   taskAssignments   TaskAssignee[]
   projectMembers    ProjectMember[]
   workspaceMembers  WorkspaceMember[]
-  grants            ResourceGrant[]     @relation("GrantUser")
+  grants            ResourceGrant[]        @relation("GrantUser")
   eventAttendees    EventAttendee[]
   calendarFeed      CalendarFeed?
   externalCalendars ExternalCalendar[]
@@ -323,6 +323,10 @@ model User {
   chatReactions     ChatReaction[]
   chatPresence      ChatPresence?
   pushSubscriptions PushSubscription[]
+  leaveRequests     LeaveRequest[]
+  leaveLedger       LeaveLedger[]
+  attendance        AttendanceRecord[]
+  attendanceFixes   AttendanceCorrection[]
 
   @@index([status])
   @@map("users")
@@ -352,19 +356,23 @@ model Membership {
   @@unique([organizationId, employeeNumber])
   @@index([departmentId])
   @@index([roleId])
+  @@index([userId])
   @@map("memberships")
 }
 
 /// 민감 인사정보 — hr.sensitive.read / hr.sensitive.write 권한 필요
+/// 6단계부터 연봉·메모·계좌·비상연락처는 APP_ENCRYPTION_KEY 로 암호화(v1.…)해 저장한다.
+/// annualSalary(숫자 열)는 예전 값 읽기용으로만 남기고 새로 쓰지 않는다
 model HrRecord {
-  id            String   @id @default(uuid()) @db.Uuid
-  membershipId  String   @unique @db.Uuid
-  annualSalary  Decimal? @db.Decimal(18, 2)
-  salaryNote    String?
-  bankAccount   String?
-  emergencyInfo String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id                 String   @id @default(uuid()) @db.Uuid
+  membershipId       String   @unique @db.Uuid
+  annualSalary       Decimal? @db.Decimal(18, 2)
+  annualSalarySealed String?
+  salaryNote         String?
+  bankAccount        String?
+  emergencyInfo      String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
 
@@ -441,6 +449,7 @@ model RolePermission {
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
   @@unique([roleId, permissionId])
+  @@index([permissionId])
   @@map("role_permissions")
 }
 
@@ -565,6 +574,7 @@ model WorkspaceMember {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, userId])
+  @@index([userId])
   @@map("workspace_members")
 }
 
@@ -606,6 +616,7 @@ model Page {
   @@index([organizationId, workspaceId, parentId, position])
   @@index([organizationId, deletedAt])
   @@index([createdById])
+  @@index([workspaceId])
   @@map("pages")
 }
 
@@ -719,6 +730,7 @@ model Comment {
   replies Comment[] @relation("CommentThread")
 
   @@index([organizationId, targetType, targetId])
+  @@index([parentId])
   @@map("comments")
 }
 
@@ -992,6 +1004,7 @@ model Task {
   @@index([organizationId, projectId, status, deletedAt])
   @@index([parentId])
   @@index([dueDate])
+  @@index([projectId])
   @@map("tasks")
 }
 
@@ -1019,6 +1032,7 @@ model TaskDependency {
   dependsOn Task @relation("TaskDependents", fields: [dependsOnId], references: [id], onDelete: Cascade)
 
   @@unique([taskId, dependsOnId])
+  @@index([dependsOnId])
   @@map("task_dependencies")
 }
 
@@ -1290,6 +1304,7 @@ model ChatMessage {
 
   @@index([roomId, parentId, createdAt])
   @@index([parentId, createdAt])
+  @@index([authorId])
   @@map("chat_messages")
 }
 
@@ -1850,4 +1865,135 @@ model GoogleEventLink {
   @@unique([userId, googleEventId])
   @@index([eventId])
   @@map("google_event_links")
+}
+
+// ───────────────────────────── 근태·휴가 (6단계) ─────────────────────────────
+enum LeaveType {
+  ANNUAL
+  HALF_AM
+  HALF_PM
+  SICK
+  FAMILY_EVENT
+  OFFICIAL
+  UNPAID
+  OTHER
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum LeaveLedgerKind {
+  GRANT
+  USE
+  RESTORE
+  ADJUST
+}
+
+enum CorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// 휴가 신청. 승인되면 연차 원장(LeaveLedger)에 USE 를 남기고 캘린더에 휴가 일정을 만든다
+model LeaveRequest {
+  id              String      @id @default(uuid()) @db.Uuid
+  organizationId  String      @db.Uuid
+  userId          String      @db.Uuid
+  type            LeaveType
+  startDate       DateTime    @db.Date
+  endDate         DateTime    @db.Date
+  /// 차감 일수 (주말·공휴일 제외, 반차 0.5). 차감하지 않는 종류도 일수는 기록
+  days            Decimal     @db.Decimal(5, 2)
+  reason          String?
+  status          LeaveStatus @default(PENDING)
+  decidedById     String?     @db.Uuid
+  decidedAt       DateTime?
+  decisionNote    String?
+  calendarEventId String?     @db.Uuid
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([userId, startDate])
+  @@map("leave_requests")
+}
+
+/// 연차 원장 (추가 전용). 잔여 = 해당 연도 days 합계. 회계연도(1/1) 기준
+model LeaveLedger {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  userId         String          @db.Uuid
+  year           Int
+  kind           LeaveLedgerKind
+  /// 부호 있는 일수: 부여·복구 +, 사용 −, 조정 ±
+  days           Decimal         @db.Decimal(5, 2)
+  note           String?
+  requestId      String?         @db.Uuid
+  /// 자동 부여 중복 방지 키 (예: annual:2027, monthly:3)
+  sourceKey      String?
+  createdById    String?         @db.Uuid
+  createdAt      DateTime        @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceKey])
+  @@index([organizationId, userId, year])
+  @@map("leave_ledger")
+}
+
+/// 하루 한 줄 출퇴근 기록. 근무일은 출근 시각의 한국 날짜
+model AttendanceRecord {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  userId         String    @db.Uuid
+  workDate       DateTime  @db.Date
+  clockInAt      DateTime?
+  clockOutAt     DateTime?
+  clockInIp      String?
+  clockOutIp     String?
+  clockInOffice  Boolean   @default(false)
+  clockOutOffice Boolean   @default(false)
+  /// 수정 요청 승인으로 바뀐 기록
+  adjusted       Boolean   @default(false)
+  note           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workDate])
+  @@index([organizationId, workDate])
+  @@map("attendance_records")
+}
+
+/// 출퇴근 기록 수정 요청 (빠뜨린 퇴근, 외근 등). 승인 시 기록을 고치고 이전 값은 before 에 남긴다
+model AttendanceCorrection {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  userId         String           @db.Uuid
+  workDate       DateTime         @db.Date
+  clockInAt      DateTime?
+  clockOutAt     DateTime?
+  reason         String
+  status         CorrectionStatus @default(PENDING)
+  before         Json?
+  decidedById    String?          @db.Uuid
+  decidedAt      DateTime?
+  decisionNote   String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([userId, workDate])
+  @@map("attendance_corrections")
 }
