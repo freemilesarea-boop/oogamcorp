@@ -3,12 +3,13 @@ import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSe
 import { TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from '@oogam/shared';
 import { addDays, addMonths, differenceInCalendarDays, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, startOfMonth, startOfWeek } from 'date-fns';
 import { ko } from 'date-fns/locale';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Repeat } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { AvatarStack } from '@/components/ui/misc';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { cn, formatDate } from '@/lib/utils';
+import { describeRecurrence } from './recurrence';
 import type { Task } from './types';
 import { isOverdue, PriorityIcon, TaskStatusBadge } from './ui';
 
@@ -30,6 +31,7 @@ export function TaskListView({ tasks, onOpen, showProject }: { tasks: Task[]; on
           <TR key={t.id} className="cursor-pointer" onClick={() => onOpen(t.id)}>
             <TD className="max-w-md">
               <button className="text-left font-medium hover:underline" onClick={(e) => { e.stopPropagation(); onOpen(t.id); }}>{t.title}</button>
+              {t.recurrence && <RepeatMark rule={t.recurrence} />}
               {(t.subtaskCount > 0 || t.checklist.length > 0) && (
                 <span className="ml-2 text-xs text-muted-foreground">
                   {t.subtaskCount > 0 && `하위 ${t.subtaskCount}`}{t.checklist.length > 0 && ` · ✓ ${t.checklist.filter((c) => c.done).length}/${t.checklist.length}`}
@@ -120,7 +122,7 @@ function Card({ task, onOpen }: { task: Task; onOpen: (id: string) => void }) {
         className={cn('cursor-grab rounded-md border border-border bg-background p-3 shadow-sm transition-shadow hover:shadow-md', isDragging && 'z-10 opacity-80 shadow-lg')}
         data-testid="kanban-card"
       >
-        <p className="text-[13.5px] font-medium leading-snug">{task.title}</p>
+        <p className="text-[13.5px] font-medium leading-snug">{task.title}{task.recurrence && <RepeatMark rule={task.recurrence} />}</p>
         {task.customStatus && <p className="mt-1 text-[11px] text-muted-foreground">{task.customStatus.name}</p>}
         <div className="mt-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -205,5 +207,15 @@ export function TimelineView({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: st
         })}
       </div>
     </div>
+  );
+}
+
+/** 반복 업무 표시 */
+export function RepeatMark({ rule }: { rule: NonNullable<Task['recurrence']> }) {
+  const text = describeRecurrence(rule);
+  return (
+    <span className="ml-1.5 inline-flex items-center gap-0.5 align-middle text-[11px] font-normal text-muted-foreground" title={text} data-testid="repeat-mark">
+      <Repeat className="size-3" aria-hidden /><span className="sr-only">반복: </span>{text}
+    </span>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 import { PRIORITY_LABELS, PROJECT_STATUSES, PROJECT_STATUS_LABELS, type ProjectStatus } from '@oogam/shared';
 import { useQuery } from '@tanstack/react-query';
-import { FolderKanban, Plus } from 'lucide-react';
+import { FolderKanban, LayoutTemplate, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { EmptyState, ErrorState, LoadingRows, PageHeader, Pagination } from '@/components/admin/states';
@@ -11,6 +11,7 @@ import { Avatar } from '@/components/ui/misc';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { ProjectFormDialog } from '@/features/projects/project-form';
 import type { ProjectListItem } from '@/features/projects/types';
+import { ProjectFromTemplateDialog } from '@/features/projects/templates';
 import { ProgressBar, ProjectStatusBadge } from '@/features/projects/ui';
 import { apiGet, type Paginated } from '@/lib/api';
 import { useCan } from '@/lib/auth';
@@ -19,6 +20,7 @@ import { formatDate } from '@/lib/utils';
 export default function ProjectsPage() {
   const can = useCan();
   const [open, setOpen] = useState(false);
+  const [tplOpen, setTplOpen] = useState(false);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<ProjectStatus | ''>('');
   const [mine, setMine] = useState(false);
@@ -33,7 +35,12 @@ export default function ProjectsPage() {
       <PageHeader
         title="프로젝트"
         description="부서·프로젝트 단위로 업무와 일정을 관리합니다."
-        actions={can('projects.write') && <Button onClick={() => setOpen(true)} data-testid="new-project"><Plus />새 프로젝트</Button>}
+        actions={can('projects.write') && (
+          <>
+            <Button variant="outline" onClick={() => setTplOpen(true)}><LayoutTemplate />템플릿으로 새 프로젝트</Button>
+            <Button onClick={() => setOpen(true)} data-testid="new-project"><Plus />새 프로젝트</Button>
+          </>
+        )}
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Input className="max-w-xs" placeholder="이름 또는 키 검색" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="프로젝트 검색" />
@@ -72,6 +79,7 @@ export default function ProjectsPage() {
         </>
       )}
       <ProjectFormDialog open={open} onOpenChange={setOpen} />
+      {can('projects.write') && <ProjectFromTemplateDialog open={tplOpen} onOpenChange={setTplOpen} />}
     </>
   );
 }

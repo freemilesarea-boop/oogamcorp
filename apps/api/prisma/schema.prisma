@@ -272,6 +272,7 @@ model Organization {
   roles         Role[]
   workspaces    Workspace[]
   projects      Project[]
+  workTemplates WorkTemplate[]
   invitations   Invitation[]
   auditLogs     AuditLog[]
   settings      SystemSetting[]
@@ -971,26 +972,32 @@ model Milestone {
 }
 
 model Task {
-  id             String     @id @default(uuid()) @db.Uuid
-  organizationId String     @db.Uuid
-  projectId      String?    @db.Uuid
-  parentId       String?    @db.Uuid
-  milestoneId    String?    @db.Uuid
-  customStatusId String?    @db.Uuid
-  title          String
-  description    String?
-  status         TaskStatus @default(TODO)
-  priority       Priority   @default(MEDIUM)
-  startDate      DateTime?  @db.Date
-  dueDate        DateTime?  @db.Date
-  position       Float      @default(0)
+  id                 String     @id @default(uuid()) @db.Uuid
+  organizationId     String     @db.Uuid
+  projectId          String?    @db.Uuid
+  parentId           String?    @db.Uuid
+  milestoneId        String?    @db.Uuid
+  customStatusId     String?    @db.Uuid
+  title              String
+  description        String?
+  status             TaskStatus @default(TODO)
+  priority           Priority   @default(MEDIUM)
+  startDate          DateTime?  @db.Date
+  dueDate            DateTime?  @db.Date
+  position           Float      @default(0)
   /// [{ id, text, done }]
-  checklist      Json       @default("[]")
-  createdById    String     @db.Uuid
-  completedAt    DateTime?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
-  deletedAt      DateTime?
+  checklist          Json       @default("[]")
+  createdById        String     @db.Uuid
+  completedAt        DateTime?
+  /// 반복 규칙 { freq: DAILY|WEEKLY|MONTHLY, interval, weekdays?, monthDay?, until? } — null 이면 반복 없음
+  recurrence         Json?
+  /// 반복 시리즈의 최초 업무 id (다음 회차에만 설정)
+  recurrenceSourceId String?    @db.Uuid
+  /// 이 회차의 기준일 (시리즈 내 중복 생성 방지용 고유 키)
+  recurrenceDate     DateTime?  @db.Date
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  deletedAt          DateTime?
 
   project      Project?           @relation(fields: [projectId], references: [id], onDelete: Cascade)
   parent       Task?              @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
@@ -1001,11 +1008,35 @@ model Task {
   dependencies TaskDependency[]   @relation("TaskDeps")
   dependents   TaskDependency[]   @relation("TaskDependents")
 
+  @@unique([recurrenceSourceId, recurrenceDate])
   @@index([organizationId, projectId, status, deletedAt])
   @@index([parentId])
   @@index([dueDate])
   @@index([projectId])
   @@map("tasks")
+}
+
+enum WorkTemplateKind {
+  TASK
+  PROJECT
+}
+
+/// 업무·프로젝트 템플릿 (조직 공용). content 는 JSON 으로 저장한다.
+model WorkTemplate {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  kind           WorkTemplateKind
+  name           String
+  description    String?
+  content        Json
+  createdById    String           @db.Uuid
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, kind])
+  @@map("work_templates")
 }
 
 model TaskAssignee {
