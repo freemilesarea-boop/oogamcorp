@@ -39,7 +39,8 @@ grant usage, select on sequence oogam.page_updates_seq_seq to oogam_app;
 -- 활동 기록은 추가 전용
 grant select, insert on oogam.activity_logs to oogam_app;
 
--- 민감 테이블은 명시적으로 다시 회수 (이전 실수 방지)
+-- 민감 테이블은 명시적으로 다시 회수 (이전 실수 방지).
+-- 6단계부터 백오피스 배포는 이 파일 다음에 oogam_app_backoffice.sql → oogam_app_attendance.sql 을 실행해 hr_records 를 다시 연다.
 revoke all on oogam.hr_records from oogam_app;
 
 -- RLS 정책 재계산: 권한이 있는 테이블에만 oogam_app 정책 (least_privilege.sql 과 동일 규칙)
