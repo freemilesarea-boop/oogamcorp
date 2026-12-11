@@ -1,40 +1,52 @@
 'use client';
-import { addDays, addMonths, addWeeks, endOfMonth, endOfWeek, format, isSameMonth, isToday, startOfMonth, startOfWeek, subMonths, subWeeks } from 'date-fns';
+import { ROLE_RANK } from '@oogam/shared';
+import { addDays, addMonths, addWeeks, endOfMonth, endOfWeek, format, isSameMonth, isToday, startOfDay, startOfMonth, startOfWeek, subDays, subMonths, subWeeks } from 'date-fns';
 import { ko } from 'date-fns/locale';
-import { CheckSquare, ChevronLeft, ChevronRight, Link2, Lock, Plus } from 'lucide-react';
+import { CheckSquare, ChevronLeft, ChevronRight, DoorOpen, Link2, Lock, Plus, Repeat, TreePalm } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ErrorState, PageHeader } from '@/components/admin/states';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/input';
 import { Switch } from '@/components/ui/misc';
-import { useCan } from '@/lib/auth';
+import { useCan, useMe } from '@/lib/auth';
 import { cn } from '@/lib/utils';
-import { RESPONSE_LABELS, useCalendarMutations, useEvents, useInvitations, type TaskItem } from './api';
+import { RESPONSE_LABELS, occKey, useCalendarMutations, useEvents, useInvitations, useLeaveToday, useResources, type EventKind, type TaskItem } from './api';
 import { EventDialog } from './event-dialog';
 import { ExternalEventDialog, GoogleSyncDialog, useExternalCalendars, useExternalEvents, type DisplayEvent } from './google-sync';
+import { ResourcesDialog } from './resources-dialog';
+import { useScopePrompt } from './series-scope';
 import { dayKey, eventDays, rangeLabel, timeLabel } from './utils';
 
 const HOUR_PX = 44;
+const SNAP_MIN = 15;
+type Mode = 'month' | 'week' | 'day';
+type OpenFn = (e: DisplayEvent) => void;
+type MoveFn = (e: DisplayEvent, startAt: Date, endAt: Date) => void;
 
-function EventChip({ e, onOpen }: { e: DisplayEvent; onOpen: () => void }) {
+const LEAVE_CHIP = 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100';
+
+function EventChip({ e, onOpen }: { e: DisplayEvent; onOpen: OpenFn }) {
   const declined = e.myResponse === 'DECLINED';
+  const leave = e.kind === 'LEAVE';
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={() => onOpen(e)}
       className={cn(
         'flex w-full items-center gap-1 truncate rounded px-1.5 py-0.5 text-left text-xs',
-        e.allDay && !e.external ? 'bg-foreground text-background' : 'hover:bg-muted',
+        leave ? LEAVE_CHIP : e.allDay && !e.external ? 'bg-foreground text-background' : 'hover:bg-muted',
         e.myResponse === 'PENDING' && 'border border-dashed border-foreground/40 bg-transparent text-foreground',
         declined && 'line-through opacity-50',
       )}
-      title={`${e.title} · ${rangeLabel(e)}${e.external ? ` · ${e.external.name}` : ''}`}
+      title={`${e.title} · ${rangeLabel(e)}${e.external ? ` · ${e.external.name}` : ''}${e.resources?.length ? ` · ${e.resources.map((r) => r.name).join(', ')}` : ''}`}
       style={e.external && e.allDay ? { background: `${e.external.color}26`, boxShadow: `inset 3px 0 0 ${e.external.color}` } : undefined}
     >
-      {(!e.allDay || e.external) && <span className={cn('size-1.5 shrink-0 rounded-full', !e.external && 'bg-foreground')} style={e.external ? { background: e.external.color } : undefined} aria-hidden />}
+      {leave ? <TreePalm className="size-3 shrink-0" aria-label="휴가·부재" /> : (!e.allDay || e.external) && <span className={cn('size-1.5 shrink-0 rounded-full', !e.external && 'bg-foreground')} style={e.external ? { background: e.external.color } : undefined} aria-hidden />}
       {!e.allDay && <span className="tabular-nums text-muted-foreground">{timeLabel(e)}</span>}
       {e.isPrivate && <Lock className="size-3 shrink-0" aria-label="비공개" />}
+      {e.recurring && <Repeat className="size-3 shrink-0 opacity-60" aria-label="반복" />}
       <span className="truncate">{e.title}</span>
     </button>
   );
@@ -49,7 +61,7 @@ function TaskChip({ t }: { t: TaskItem }) {
   );
 }
 
-function MonthGrid({ month, events, tasks, onOpen, onCreate }: { month: Date; events: DisplayEvent[]; tasks: TaskItem[]; onOpen: (id: string) => void; onCreate?: (d: Date) => void }) {
+function MonthGrid({ month, events, tasks, onOpen, onCreate, onDay }: { month: Date; events: DisplayEvent[]; tasks: TaskItem[]; onOpen: OpenFn; onCreate?: (d: Date) => void; onDay: (d: Date) => void }) {
   const days = useMemo(() => {
     const out: Date[] = [];
     for (let d = startOfWeek(startOfMonth(month)); d <= endOfWeek(endOfMonth(month)); d = addDays(d, 1)) out.push(d);
@@ -58,7 +70,8 @@ function MonthGrid({ month, events, tasks, onOpen, onCreate }: { month: Date; ev
   const byDay = useMemo(() => {
     const map = new Map<string, DisplayEvent[]>();
     for (const e of events) for (const k of eventDays(e)) map.set(k, [...(map.get(k) ?? []), e]);
-    for (const list of map.values()) list.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startAt.localeCompare(b.startAt));
+    // 휴가 → 종일 → 시간 순
+    for (const list of map.values()) list.sort((a, b) => Number(b.kind === 'LEAVE') - Number(a.kind === 'LEAVE') || Number(b.allDay) - Number(a.allDay) || a.startAt.localeCompare(b.startAt));
     return map;
   }, [events]);
   const tasksByDay = useMemo(() => {
@@ -81,14 +94,14 @@ function MonthGrid({ month, events, tasks, onOpen, onCreate }: { month: Date; ev
           return (
             <div key={k} className={cn('group min-h-28 border-b border-r border-border p-1 [&:nth-child(7n)]:border-r-0', !isSameMonth(d, month) && 'bg-muted/30 text-muted-foreground')}>
               <div className="mb-0.5 flex items-center justify-between">
-                <span className={cn('flex size-6 items-center justify-center rounded-full text-xs tabular-nums', isToday(d) && 'bg-foreground font-semibold text-background')}>{format(d, 'd')}</span>
+                <button type="button" onClick={() => onDay(d)} className={cn('flex size-6 items-center justify-center rounded-full text-xs tabular-nums hover:bg-muted', isToday(d) && 'bg-foreground font-semibold text-background hover:bg-foreground')} aria-label={`${format(d, 'M월 d일')} 하루 보기`}>{format(d, 'd')}</button>
                 {onCreate && (
                   <button type="button" onClick={() => onCreate(d)} className="rounded p-0.5 opacity-0 hover:bg-muted group-hover:opacity-100 focus:opacity-100" aria-label={`${format(d, 'M월 d일')} 일정 추가`}><Plus className="size-3.5" /></button>
                 )}
               </div>
               <div className="space-y-0.5">
-                {shown.map((e) => <EventChip key={e.id} e={e} onOpen={() => onOpen(e.id)} />)}
-                {evs.length > shown.length && <p className="px-1.5 text-[11px] text-muted-foreground">+{evs.length - shown.length}개 더</p>}
+                {shown.map((e) => <EventChip key={occKey(e)} e={e} onOpen={onOpen} />)}
+                {evs.length > shown.length && <button type="button" onClick={() => onDay(d)} className="px-1.5 text-[11px] text-muted-foreground hover:underline">+{evs.length - shown.length}개 더</button>}
                 {ts.slice(0, 2).map((t) => <TaskChip key={t.id} t={t} />)}
                 {ts.length > 2 && <p className="px-1.5 text-[11px] text-muted-foreground">업무 +{ts.length - 2}</p>}
               </div>
@@ -100,9 +113,17 @@ function MonthGrid({ month, events, tasks, onOpen, onCreate }: { month: Date; ev
   );
 }
 
-/** 주간 보기: 종일 영역 + 시간 그리드 (겹치는 일정은 열로 나눠 배치) */
-function WeekGrid({ weekStart, events, tasks, onOpen, onCreate }: { weekStart: Date; events: DisplayEvent[]; tasks: TaskItem[]; onOpen: (id: string) => void; onCreate?: (d: Date) => void }) {
-  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+type DragState = { key: string; mode: 'move' | 'resize'; x: number; y: number; colWidth: number; dMin: number; dDay: number; moved: boolean };
+
+/**
+ * 주간·일간 보기: 종일 영역 + 시간 그리드 (겹치는 일정은 열로 나눠 배치).
+ * 내 일정은 끌어서 시간을 옮기고, 아래 손잡이를 끌어서 길이를 바꾼다 (15분 단위).
+ */
+function TimeGrid({ start, dayCount, events, tasks, onOpen, onCreate, onMove }: { start: Date; dayCount: number; events: DisplayEvent[]; tasks: TaskItem[]; onOpen: OpenFn; onCreate?: (d: Date) => void; onMove?: MoveFn }) {
+  const days = useMemo(() => Array.from({ length: dayCount }, (_, i) => addDays(start, i)), [start, dayCount]);
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const suppressClick = useRef(false);
+  const cols = { gridTemplateColumns: `3.5rem repeat(${dayCount}, minmax(0, 1fr))` };
   const layout = useMemo(() => {
     const perDay = new Map<string, { e: DisplayEvent; top: number; height: number; lane: number; lanes: number }[]>();
     for (const d of days) {
@@ -128,12 +149,44 @@ function WeekGrid({ weekStart, events, tasks, onOpen, onCreate }: { weekStart: D
       perDay.set(k, items);
     }
     return perDay;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, weekStart]);
+  }, [events, days]);
+
+  const draggable = (e: DisplayEvent) => !!onMove && !e.external && e.canEdit;
+
+  const begin = (ev: React.PointerEvent, e: DisplayEvent, mode: DragState['mode']) => {
+    if (!draggable(e) || ev.button !== 0) return;
+    ev.stopPropagation();
+    const col = (ev.currentTarget as HTMLElement).closest('[data-day-col]') as HTMLElement | null;
+    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+    setDrag({ key: occKey(e), mode, x: ev.clientX, y: ev.clientY, colWidth: col?.getBoundingClientRect().width ?? 100, dMin: 0, dDay: 0, moved: false });
+  };
+  const moveTo = (ev: React.PointerEvent) => {
+    if (!drag) return;
+    const dx = ev.clientX - drag.x;
+    const dy = ev.clientY - drag.y;
+    const moved = drag.moved || Math.abs(dx) > 4 || Math.abs(dy) > 4;
+    const dMin = Math.round(((dy / HOUR_PX) * 60) / SNAP_MIN) * SNAP_MIN;
+    const dDay = drag.mode === 'move' ? Math.round(dx / drag.colWidth) : 0;
+    if (moved !== drag.moved || dMin !== drag.dMin || dDay !== drag.dDay) setDrag({ ...drag, moved, dMin, dDay });
+  };
+  const end = (e: DisplayEvent) => {
+    if (!drag) return;
+    const d = drag;
+    setDrag(null);
+    if (!d.moved) return;
+    suppressClick.current = true;
+    setTimeout(() => (suppressClick.current = false), 0);
+    if (!d.dMin && !d.dDay) return;
+    const s = new Date(e.startAt);
+    const en = new Date(e.endAt);
+    const shift = d.dDay * 86_400_000 + d.dMin * 60_000;
+    if (d.mode === 'move') onMove?.(e, new Date(s.getTime() + shift), new Date(en.getTime() + shift));
+    else onMove?.(e, s, new Date(Math.max(en.getTime() + d.dMin * 60_000, s.getTime() + SNAP_MIN * 60_000)));
+  };
 
   return (
     <div className="overflow-hidden rounded-lg border border-border">
-      <div className="grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] border-b border-border bg-muted/40 text-center text-xs">
+      <div className="grid border-b border-border bg-muted/40 text-center text-xs" style={cols}>
         <div />
         {days.map((d) => (
           <div key={dayKey(d)} className="py-2">
@@ -142,20 +195,29 @@ function WeekGrid({ weekStart, events, tasks, onOpen, onCreate }: { weekStart: D
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] border-b border-border">
+      <div className="grid border-b border-border" style={cols}>
         <div className="px-1 py-1 text-right text-[11px] text-muted-foreground">종일</div>
         {days.map((d) => {
           const k = dayKey(d);
           return (
             <div key={k} className="min-h-8 space-y-0.5 border-l border-border p-0.5">
-              {events.filter((e) => e.allDay && eventDays(e).includes(k)).map((e) => <EventChip key={e.id} e={e} onOpen={() => onOpen(e.id)} />)}
+              {events.filter((e) => e.allDay && eventDays(e).includes(k)).map((e) => <EventChip key={occKey(e)} e={e} onOpen={onOpen} />)}
               {tasks.filter((t) => t.dueDate.slice(0, 10) === k).map((t) => <TaskChip key={t.id} t={t} />)}
             </div>
           );
         })}
       </div>
-      <div className="max-h-[36rem] overflow-y-auto">
-        <div className="grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]" style={{ height: HOUR_PX * 24 }}>
+      <div
+        className="max-h-[36rem] overflow-y-auto"
+        ref={(el) => {
+          // 처음 열 때 오전 8시 근처로 스크롤
+          if (el && !el.dataset.scrolled) {
+            el.scrollTop = HOUR_PX * 8;
+            el.dataset.scrolled = '1';
+          }
+        }}
+      >
+        <div className={cn('grid select-none', drag?.moved && 'cursor-grabbing')} style={{ ...cols, height: HOUR_PX * 24 }}>
           <div className="relative">
             {Array.from({ length: 24 }, (_, h) => (
               <div key={h} className="absolute right-1 -translate-y-1/2 text-[11px] tabular-nums text-muted-foreground" style={{ top: h * HOUR_PX }}>{h === 0 ? '' : `${String(h).padStart(2, '0')}:00`}</div>
@@ -164,32 +226,81 @@ function WeekGrid({ weekStart, events, tasks, onOpen, onCreate }: { weekStart: D
           {days.map((d) => {
             const k = dayKey(d);
             return (
-              <div key={k} className="relative border-l border-border">
+              <div key={k} data-day-col className="relative border-l border-border">
                 {Array.from({ length: 24 }, (_, h) => (
                   <button
                     key={h}
                     type="button"
                     disabled={!onCreate}
-                    onClick={() => onCreate?.(new Date(d.getFullYear(), d.getMonth(), d.getDate(), h))}
+                    onClick={(ev) => {
+                      // 클릭한 위치에 맞춰 정각/30분으로 만들기
+                      const half = ev.nativeEvent.offsetY > HOUR_PX / 2 ? 30 : 0;
+                      onCreate?.(new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, half));
+                    }}
                     className="absolute inset-x-0 border-t border-border/60 hover:bg-muted/40 disabled:hover:bg-transparent"
                     style={{ top: h * HOUR_PX, height: HOUR_PX }}
                     aria-label={`${format(d, 'M월 d일')} ${h}시 일정 추가`}
                     tabIndex={-1}
                   />
                 ))}
-                {(layout.get(k) ?? []).map(({ e, top, height, lane, lanes }) => (
-                  <button
-                    key={e.id}
-                    type="button"
-                    onClick={() => onOpen(e.id)}
-                    className={cn('absolute overflow-hidden rounded-md border border-background bg-foreground px-1.5 py-0.5 text-left text-[11px] leading-tight text-background', e.myResponse === 'PENDING' && 'border-dashed border-foreground bg-background text-foreground', e.myResponse === 'DECLINED' && 'opacity-40')}
-                    style={{ top, height, left: `calc(${(lane / lanes) * 100}% + 1px)`, width: `calc(${100 / lanes}% - 2px)`, ...(e.external ? { background: e.external.color, color: '#fff' } : {}) }}
-                    title={`${e.title} · ${rangeLabel(e)}${e.external ? ` · ${e.external.name}` : ''}`}
-                  >
-                    <span className="block truncate font-medium">{e.isPrivate ? '🔒 ' : ''}{e.title}</span>
-                    {height > 30 && <span className="block truncate opacity-80">{timeLabel(e)}{e.location ? ` · ${e.location}` : ''}</span>}
-                  </button>
-                ))}
+                {isToday(d) && <NowLine />}
+                {(layout.get(k) ?? []).map(({ e, top, height, lane, lanes }) => {
+                  const key = occKey(e);
+                  const active = !!drag && drag.key === key && drag.moved;
+                  const dy = active ? (drag.dMin / 60) * HOUR_PX : 0;
+                  const h = active && drag.mode === 'resize' ? Math.max(height + dy, HOUR_PX / 4) : height;
+                  const style: React.CSSProperties = {
+                    top: active && drag.mode === 'move' ? top + dy : top,
+                    height: h,
+                    left: `calc(${(lane / lanes) * 100}% + 1px)`,
+                    width: `calc(${100 / lanes}% - 2px)`,
+                    transform: active && drag.dDay ? `translateX(${drag.dDay * drag.colWidth}px)` : undefined,
+                    zIndex: active ? 20 : undefined,
+                    ...(e.external ? { background: e.external.color, color: '#fff' } : {}),
+                  };
+                  const leave = e.kind === 'LEAVE';
+                  return (
+                    <div
+                      key={key}
+                      data-testid="time-event"
+                      className={cn(
+                        'group/ev absolute overflow-hidden rounded-md border border-background text-[11px] leading-tight',
+                        leave ? LEAVE_CHIP : 'bg-foreground text-background',
+                        e.myResponse === 'PENDING' && 'border-dashed border-foreground bg-background text-foreground',
+                        e.myResponse === 'DECLINED' && 'opacity-40',
+                        active && 'shadow-lg ring-2 ring-ring',
+                        draggable(e) && 'cursor-grab touch-none',
+                      )}
+                      style={style}
+                      onPointerDown={(ev) => begin(ev, e, 'move')}
+                      onPointerMove={moveTo}
+                      onPointerUp={() => end(e)}
+                      onPointerCancel={() => setDrag(null)}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => !suppressClick.current && onOpen(e)}
+                        className="block h-full w-full px-1.5 py-0.5 text-left"
+                        title={`${e.title} · ${rangeLabel(e)}${e.external ? ` · ${e.external.name}` : ''}${draggable(e) ? ' · 끌어서 시간 변경' : ''}`}
+                      >
+                        <span className="block truncate font-medium">{e.isPrivate ? '🔒 ' : ''}{e.recurring ? '↻ ' : ''}{e.title}</span>
+                        {h > 30 && (
+                          <span className="block truncate opacity-80">
+                            {active ? previewLabel(e, drag) : timeLabel(e)}{e.location ? ` · ${e.location}` : ''}{e.resources?.length ? ` · ${e.resources.map((r) => r.name).join(', ')}` : ''}
+                          </span>
+                        )}
+                      </button>
+                      {draggable(e) && (
+                        <span
+                          aria-hidden
+                          data-resize-handle
+                          className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize opacity-0 group-hover/ev:bg-background/30 group-hover/ev:opacity-100"
+                          onPointerDown={(ev) => begin(ev, e, 'resize')}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             );
           })}
@@ -199,63 +310,137 @@ function WeekGrid({ weekStart, events, tasks, onOpen, onCreate }: { weekStart: D
   );
 }
 
+function previewLabel(e: DisplayEvent, d: DragState) {
+  const s = new Date(e.startAt);
+  const en = new Date(e.endAt);
+  const shift = d.dDay * 86_400_000 + d.dMin * 60_000;
+  if (d.mode === 'move') return `${format(new Date(s.getTime() + shift), 'M/d HH:mm')} – ${format(new Date(en.getTime() + shift), 'HH:mm')}`;
+  return `${format(s, 'HH:mm')} – ${format(new Date(Math.max(en.getTime() + d.dMin * 60_000, s.getTime() + SNAP_MIN * 60_000)), 'HH:mm')}`;
+}
+
+function NowLine() {
+  const now = new Date();
+  const top = ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR_PX;
+  return <div aria-hidden className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-danger" style={{ top }} />;
+}
+
 export function CalendarPage() {
   const can = useCan();
+  const me = useMe();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const [mode, setMode] = useState<'month' | 'week'>('month');
+  const [mode, setMode] = useState<Mode>('month');
   const [cursor, setCursor] = useState(() => new Date());
   const [showTasks, setShowTasks] = useState(true);
   const [mine, setMine] = useState(false);
-  const [creating, setCreating] = useState<Date | null>(null);
+  const [resourceId, setResourceId] = useState('');
+  const [creating, setCreating] = useState<{ date: Date; kind: EventKind } | null>(null);
   const [googleOpen, setGoogleOpen] = useState(false);
+  const [resourcesOpen, setResourcesOpen] = useState(false);
   const [showGoogle, setShowGoogle] = useState(true);
   const [extOpen, setExtOpen] = useState<DisplayEvent | null>(null);
+  const [overrides, setOverrides] = useState<Record<string, { startAt: string; endAt: string }>>({});
+  const [scopeDialog, askScope] = useScopePrompt();
   const eventId = params.get('event');
+  const occ = params.get('occ');
   const canWrite = can('calendar.write');
+  const isManager = ((ROLE_RANK as Record<string, number>)[me.role.key] ?? 0) >= ROLE_RANK.MANAGER;
 
   const { from, to } = useMemo(() => {
     if (mode === 'month') return { from: startOfWeek(startOfMonth(cursor)), to: addDays(endOfWeek(endOfMonth(cursor)), 1) };
+    if (mode === 'day') {
+      const s = startOfDay(cursor);
+      return { from: s, to: addDays(s, 1) };
+    }
     const s = startOfWeek(cursor);
     return { from: s, to: addDays(s, 7) };
   }, [mode, cursor]);
-  const q = useEvents(from, to, { tasks: showTasks && can('projects.read'), mine });
+  const q = useEvents(from, to, { tasks: showTasks && can('projects.read'), mine, resourceId });
+  const resources = useResources();
   const externals = useExternalCalendars();
   const hasExternal = (externals.data?.length ?? 0) > 0;
-  const ext = useExternalEvents(from, to, hasExternal && showGoogle);
+  const ext = useExternalEvents(from, to, hasExternal && showGoogle && !resourceId);
   const invitations = useInvitations();
+  const leaveToday = useLeaveToday();
   const m = useCalendarMutations();
 
-  const setEvent = (id: string | null) => {
+  const setEvent = (id: string | null, occurrence?: string | null) => {
     const sp = new URLSearchParams(params.toString());
     if (id) sp.set('event', id);
     else sp.delete('event');
+    if (id && occurrence) sp.set('occ', occurrence);
+    else sp.delete('occ');
     router.replace(`${pathname}${sp.toString() ? `?${sp}` : ''}`, { scroll: false });
   };
-  const nav = (dir: -1 | 1) => setCursor(mode === 'month' ? (dir < 0 ? subMonths(cursor, 1) : addMonths(cursor, 1)) : dir < 0 ? subWeeks(cursor, 1) : addWeeks(cursor, 1));
-  const title = mode === 'month' ? format(cursor, 'yyyy년 M월', { locale: ko }) : `${format(from, 'yyyy년 M월 d일', { locale: ko })} – ${format(addDays(from, 6), 'M월 d일', { locale: ko })}`;
+  const nav = (dir: -1 | 1) => {
+    if (mode === 'month') setCursor(dir < 0 ? subMonths(cursor, 1) : addMonths(cursor, 1));
+    else if (mode === 'week') setCursor(dir < 0 ? subWeeks(cursor, 1) : addWeeks(cursor, 1));
+    else setCursor(dir < 0 ? subDays(cursor, 1) : addDays(cursor, 1));
+  };
+  const title =
+    mode === 'month' ? format(cursor, 'yyyy년 M월', { locale: ko })
+      : mode === 'day' ? format(cursor, 'yyyy년 M월 d일 (EEE)', { locale: ko })
+        : `${format(from, 'yyyy년 M월 d일', { locale: ko })} – ${format(addDays(from, 6), 'M월 d일', { locale: ko })}`;
   const own = q.data?.events;
-  const extEvents = hasExternal && showGoogle ? ext.data?.events : undefined;
-  const events = useMemo<DisplayEvent[]>(() => [...(own ?? []), ...(extEvents ?? [])], [own, extEvents]);
-  const openEvent = (id: string) => (id.startsWith('ext:') ? setExtOpen(events.find((e) => e.id === id) ?? null) : setEvent(id));
-  const tasks = q.data?.tasks ?? [];
+  const extEvents = hasExternal && showGoogle && !resourceId ? ext.data?.events : undefined;
+  const events = useMemo<DisplayEvent[]>(
+    () => [...(own ?? []).map((e) => (overrides[occKey(e)] ? { ...e, ...overrides[occKey(e)] } : e)), ...(extEvents ?? [])],
+    [own, extEvents, overrides],
+  );
+  const openEvent: OpenFn = (e) => (e.id.startsWith('ext:') ? setExtOpen(e) : setEvent(e.id, e.occurrenceStart));
+  const tasks = resourceId ? [] : q.data?.tasks ?? [];
+
+  /** 끌어서 옮기기/늘이기 → 반복 일정이면 범위를 묻고 저장 */
+  const onMove: MoveFn = async (e, startAt, endAt) => {
+    let scope: 'this' | 'following' | 'all' | undefined;
+    if (e.recurring && e.occurrenceStart) {
+      const s = await askScope('edit');
+      if (!s) return;
+      scope = s;
+    }
+    const key = occKey(e);
+    setOverrides((o) => ({ ...o, [key]: { startAt: startAt.toISOString(), endAt: endAt.toISOString() } }));
+    m.update.mutate(
+      { id: e.id, startAt: startAt.toISOString(), endAt: endAt.toISOString(), ...(scope ? { scope, occurrenceStart: e.occurrenceStart } : {}) },
+      {
+        onSettled: () =>
+          setOverrides((o) => {
+            const next = { ...o };
+            delete next[key];
+            return next;
+          }),
+      },
+    );
+  };
+
+  const createAt = (date: Date, kind: EventKind = 'EVENT') => setCreating({ date, kind });
 
   return (
     <>
       <PageHeader
         title="캘린더"
-        description="팀 일정과 내 업무 마감일을 한눈에 확인하세요."
+        description="팀 일정, 휴가, 회의실 예약과 내 업무 마감일을 한눈에 확인하세요."
         actions={
           <>
             <Button variant="outline" onClick={() => setGoogleOpen(true)}><Link2 />구글 캘린더</Button>
-            {canWrite && <Button onClick={() => setCreating(new Date())}><Plus />새 일정</Button>}
+            {isManager && canWrite && <Button variant="outline" onClick={() => setResourcesOpen(true)}><DoorOpen />회의실·장비</Button>}
+            {canWrite && <Button variant="outline" onClick={() => createAt(new Date(), 'LEAVE')}><TreePalm />휴가·부재</Button>}
+            {canWrite && <Button onClick={() => createAt(new Date())}><Plus />새 일정</Button>}
           </>
         }
       />
       {(ext.data?.errors.length ?? 0) > 0 && showGoogle && (
         <p role="status" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
           구글 캘린더 일부를 새로 가져오지 못했습니다 ({ext.data!.errors.map((x) => x.name).join(', ')}). <button type="button" className="underline underline-offset-2" onClick={() => setGoogleOpen(true)}>연결 확인</button>
+        </p>
+      )}
+
+      {(leaveToday.data?.length ?? 0) > 0 && (
+        <p className={cn('mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-3 py-2 text-sm', LEAVE_CHIP)}>
+          <TreePalm className="size-4" aria-hidden />
+          <span className="font-medium">오늘 부재</span>
+          {leaveToday.data!.map((l) => <span key={l.id}>{l.title}</span>)}
         </p>
       )}
 
@@ -267,7 +452,7 @@ export function CalendarPage() {
               <li key={e.id} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between">
                 <button type="button" onClick={() => setEvent(e.id)} className="min-w-0 text-left text-sm">
                   <span className="block truncate font-medium hover:underline">{e.title}</span>
-                  <span className="text-xs text-muted-foreground">{rangeLabel(e)}{e.location ? ` · ${e.location}` : ''}</span>
+                  <span className="text-xs text-muted-foreground">{rangeLabel(e)}{e.recurrence ? ' · 반복' : ''}{e.location ? ` · ${e.location}` : ''}</span>
                 </button>
                 <div className="flex shrink-0 gap-1.5">
                   {(['ACCEPTED', 'TENTATIVE', 'DECLINED'] as const).map((r) => (
@@ -280,7 +465,7 @@ export function CalendarPage() {
         </section>
       )}
 
-      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon-sm" aria-label="이전" onClick={() => nav(-1)}><ChevronLeft /></Button>
           <Button variant="outline" size="sm" onClick={() => setCursor(new Date())}>오늘</Button>
@@ -288,15 +473,21 @@ export function CalendarPage() {
           <h2 className="ml-2 text-base font-semibold" aria-live="polite">{title}</h2>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-sm">
-          {can('projects.read') && (
+          {(resources.data?.length ?? 0) > 0 && (
+            <NativeSelect aria-label="회의실·장비 예약 보기" value={resourceId} onChange={(e) => setResourceId(e.target.value)} className="h-8 w-auto">
+              <option value="">모든 일정</option>
+              {resources.data!.map((r) => <option key={r.id} value={r.id}>{r.name} 예약</option>)}
+            </NativeSelect>
+          )}
+          {can('projects.read') && !resourceId && (
             <label className="flex items-center gap-2"><Switch checked={showTasks} onCheckedChange={setShowTasks} />업무 마감일</label>
           )}
           <label className="flex items-center gap-2"><Switch checked={mine} onCheckedChange={setMine} />내 일정만</label>
-          {hasExternal && <label className="flex items-center gap-2"><Switch checked={showGoogle} onCheckedChange={setShowGoogle} />구글 일정</label>}
+          {hasExternal && !resourceId && <label className="flex items-center gap-2"><Switch checked={showGoogle} onCheckedChange={setShowGoogle} />구글 일정</label>}
           <div className="inline-flex rounded-lg bg-muted p-1" role="group" aria-label="보기 전환">
-            {(['month', 'week'] as const).map((k) => (
+            {(['month', 'week', 'day'] as const).map((k) => (
               <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={cn('rounded-md px-3 py-1 text-[13px] font-medium', mode === k ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
-                {k === 'month' ? '월' : '주'}
+                {k === 'month' ? '월' : k === 'week' ? '주' : '일'}
               </button>
             ))}
           </div>
@@ -308,22 +499,27 @@ export function CalendarPage() {
       ) : (
         <div className={cn('transition-opacity', q.isFetching && 'opacity-70')}>
           {mode === 'month' ? (
-            <MonthGrid month={cursor} events={events} tasks={tasks} onOpen={openEvent} onCreate={canWrite ? setCreating : undefined} />
+            <MonthGrid month={cursor} events={events} tasks={tasks} onOpen={openEvent} onCreate={canWrite ? (d) => createAt(d) : undefined} onDay={(d) => { setCursor(d); setMode('day'); }} />
           ) : (
-            <WeekGrid weekStart={from} events={events} tasks={tasks} onOpen={openEvent} onCreate={canWrite ? setCreating : undefined} />
+            <TimeGrid start={from} dayCount={mode === 'day' ? 1 : 7} events={events} tasks={tasks} onOpen={openEvent} onCreate={canWrite ? (d) => createAt(d) : undefined} onMove={canWrite ? (e, s, en) => void onMove(e, s, en) : undefined} />
           )}
           {!q.isLoading && events.length === 0 && tasks.length === 0 && (
             <p className="mt-3 text-center text-sm text-muted-foreground">이 기간에 표시할 일정이 없습니다.{canWrite && ' 날짜를 눌러 일정을 추가하세요.'}</p>
           )}
+          {mode !== 'month' && canWrite && <p className="mt-2 text-xs text-muted-foreground">내 일정은 끌어서 시간을 옮기고, 아래 끝을 끌어서 길이를 바꿀 수 있습니다.</p>}
         </div>
       )}
 
+      {scopeDialog}
       <GoogleSyncDialog open={googleOpen} onOpenChange={setGoogleOpen} />
+      <ResourcesDialog open={resourcesOpen} onOpenChange={setResourcesOpen} />
       <ExternalEventDialog event={extOpen} onClose={() => setExtOpen(null)} />
       <EventDialog
         open={!!eventId || !!creating}
         eventId={eventId}
-        initialDate={creating}
+        occurrenceStart={occ}
+        initialDate={creating?.date ?? null}
+        initialKind={creating?.kind ?? 'EVENT'}
         canWrite={canWrite}
         onClose={() => {
           setCreating(null);
