@@ -392,13 +392,14 @@ model Department {
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  parent       Department?     @relation("DepartmentTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children     Department[]    @relation("DepartmentTree")
-  memberships  Membership[]
-  projects     Project[]
-  budgets      Budget[]
-  grants       ResourceGrant[] @relation("GrantDepartment")
+  organization  Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent        Department?     @relation("DepartmentTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children      Department[]    @relation("DepartmentTree")
+  memberships   Membership[]
+  projects      Project[]
+  budgets       Budget[]
+  grants        ResourceGrant[] @relation("GrantDepartment")
+  approvalRules ApprovalRule[]
 
   @@unique([organizationId, name])
   @@index([organizationId, parentId])
@@ -1364,16 +1365,24 @@ model ApprovalRequest {
   version          Int            @default(0)
   submittedAt      DateTime?
   completedAt      DateTime?
+  /// 작성에 사용한 결재 양식 (선택)
+  templateId       String?        @db.Uuid
+  /// 마지막 저장·상신 시점에 적용된 전결 규정 (선택)
+  ruleId           String?        @db.Uuid
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   deletedAt        DateTime?
 
-  steps   ApprovalStep[]
-  actions ApprovalAction[]
+  steps    ApprovalStep[]
+  actions  ApprovalAction[]
+  template ApprovalTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  rule     ApprovalRule?     @relation(fields: [ruleId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, number])
   @@index([organizationId, status])
   @@index([requesterId])
+  @@index([templateId])
+  @@index([ruleId])
   @@map("approval_requests")
 }
 
@@ -1408,6 +1417,66 @@ model ApprovalAction {
 
   @@index([requestId, createdAt])
   @@map("approval_actions")
+}
+
+/// 결재 양식 템플릿 (approvals.manage 로 관리). 결재 작성 시 종류·제목·본문을 미리 채운다
+model ApprovalTemplate {
+  id                 String       @id @default(uuid()) @db.Uuid
+  organizationId     String       @db.Uuid
+  name               String
+  type               ApprovalType @default(GENERAL)
+  description        String?
+  /// 제목 기본값 (선택)
+  titleTemplate      String?
+  /// 본문 서식 (결재 본문과 같은 일반 텍스트)
+  bodyTemplate       String       @default("")
+  /// true 이면 이 양식으로 작성한 문서는 금액이 필수
+  amountRequired     Boolean      @default(false)
+  /// 기본 결재선 (사용자 ID 순서). 전결 규정이 맞으면 규정이 우선한다
+  defaultApproverIds String[]     @default([]) @db.Uuid
+  isActive           Boolean      @default(true)
+  sortOrder          Int          @default(0)
+  createdById        String       @db.Uuid
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  requests ApprovalRequest[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive])
+  @@map("approval_templates")
+}
+
+/// 전결 규정(위임 전결): 문서 종류 + 금액 구간(최소 이상·최대 미만) + 기안자 부서(선택) → 결재선
+model ApprovalRule {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  name           String
+  description    String?
+  type           ApprovalType
+  /// 최소 금액(이상, 포함). null 이면 하한 없음
+  minAmount      Decimal?     @db.Decimal(18, 2)
+  /// 최대 금액(미만, 제외). null 이면 상한 없음
+  maxAmount      Decimal?     @db.Decimal(18, 2)
+  /// 기안자 부서 한정 (null 이면 전 부서)
+  departmentId   String?      @db.Uuid
+  /// 결재선 단계: [{ kind: 'USER', userId } | { kind: 'ROLE', roleKey } | { kind: 'DEPT_HEAD' }]
+  steps          Json
+  /// true 이면 결재선을 바꿀 수 없다 (작성·수정·상신 시 서버가 강제)
+  locked         Boolean      @default(false)
+  /// 같은 구체성 안에서 작은 값이 우선
+  priority       Int          @default(100)
+  isActive       Boolean      @default(true)
+  createdById    String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  department Department?       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  requests   ApprovalRequest[]
+
+  @@index([organizationId, type, isActive])
+  @@index([departmentId])
+  @@map("approval_rules")
 }
 
 // ───────────────────────────── Finance ─────────────────────────────

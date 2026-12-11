@@ -319,6 +319,12 @@ export class TransactionsService {
     return { ok: true };
   }
 
+  /** 내보내기용 거래 목록 (목록과 같은 필터·정렬·직렬화, 최대 10,000건) */
+  async exportRows(auth: AuthContext, q: TransactionQueryDto) {
+    const rows = await this.prisma.financialTransaction.findMany({ where: this.where(auth, q), orderBy: this.orderBy(q), include: txInclude, take: 10_000 });
+    return this.decorate(auth, rows);
+  }
+
   /** CSV 내보내기 (최대 10,000건). 스프레드시트 수식 주입 방지 처리 */
   async exportCsv(auth: AuthContext, q: TransactionQueryDto): Promise<string> {
     const rows = await this.prisma.financialTransaction.findMany({ where: this.where(auth, q), orderBy: this.orderBy(q), include: txInclude, take: 10_000 });

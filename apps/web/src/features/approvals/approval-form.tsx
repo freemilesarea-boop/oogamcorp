@@ -1,8 +1,8 @@
 'use client';
 import { APPROVAL_TYPE_LABELS, APPROVAL_TYPES, type ApprovalType } from '@oogam/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Paperclip, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Lock, Paperclip, Scale, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { UserPicker } from '@/components/admin/user-picker';
 import { Button } from '@/components/ui/button';
@@ -17,10 +17,10 @@ import { uploadFile } from '@/features/finance/api';
 import { useProjectOptions } from '@/features/finance/budget-form';
 import { AMOUNT_RE, cleanAmount, krw } from '@/features/finance/common';
 import type { Budget, Transaction } from '@/features/finance/types';
-import type { ApprovalDetail } from './types';
+import type { ApprovalDetail, ApprovalTemplate, RuleMatch } from './types';
 
-/** 결재선 편집: 순서가 있는 결재자 목록 (1~10명, 본인 제외) */
-function ApproverLine({ value, onChange, exclude }: { value: string[]; onChange: (v: string[]) => void; exclude: string[] }) {
+/** 결재선 편집: 순서가 있는 결재자 목록 (1~10명, 본인 제외). disabled 이면 보기 전용(잠긴 전결 규정) */
+export function ApproverLine({ value, onChange, exclude, disabled }: { value: string[]; onChange: (v: string[]) => void; exclude: string[]; disabled?: boolean }) {
   const { data: users = [] } = useDirectory();
   const byId = new Map(users.map((u) => [u.id, u]));
   const move = (i: number, d: -1 | 1) => {
@@ -40,15 +40,17 @@ function ApproverLine({ value, onChange, exclude }: { value: string[]; onChange:
                 <Avatar name={u?.name} src={u?.avatarUrl} className="size-6" />
                 <span className="min-w-0 flex-1 truncate">{u?.name ?? '알 수 없음'} <span className="text-xs text-muted-foreground">{u?.department?.name ?? ''}{u?.title ? ` · ${u.title}` : ''}</span></span>
                 {i === value.length - 1 && <span className="text-[11px] text-muted-foreground">최종</span>}
+                {!disabled && <>
                 <Button type="button" size="icon-sm" variant="ghost" aria-label={`${u?.name ?? ''} 위로`} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
                 <Button type="button" size="icon-sm" variant="ghost" aria-label={`${u?.name ?? ''} 아래로`} disabled={i === value.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
                 <Button type="button" size="icon-sm" variant="ghost" aria-label={`${u?.name ?? ''} 제거`} onClick={() => onChange(value.filter((v) => v !== id))}><X /></Button>
+                </>}
               </li>
             );
           })}
         </ol>
       )}
-      {value.length < 10 && (
+      {!disabled && value.length < 10 && (
         <UserPicker
           multiple={false}
           value={[]}
@@ -103,12 +105,56 @@ function ApprovalForm({ approval, onDone }: { approval?: ApprovalDetail; onDone:
   const [transactionId, setTransactionId] = useState(approval?.transactionId ?? '');
   const [files, setFiles] = useState<File[]>([]);
   const [submitted, setSubmitted] = useState(false);
+  const [templateId, setTemplateId] = useState('');
+  // 결재선을 직접 고쳤으면 (잠기지 않은) 전결 규정이 덮어쓰지 않는다. 기존 문서 수정은 처음부터 직접 지정으로 본다
+  const [lineTouched, setLineTouched] = useState(!!approval);
+
+  const templates = useQuery({
+    queryKey: ['approvals', 'templates', 'active'],
+    queryFn: () => apiGet<ApprovalTemplate[]>('/approvals/settings/templates'),
+    enabled: !approval,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const template = (templates.data ?? []).find((t) => t.id === templateId) ?? null;
+
+  // 전결 규정 미리보기: 종류·금액이 바뀌면 (입력 멈춘 뒤) 다시 조회
+  const cleaned = amount && AMOUNT_RE.test(cleanAmount(amount)) ? cleanAmount(amount) : '';
+  const [matchKey, setMatchKey] = useState({ type, amount: cleaned });
+  useEffect(() => {
+    const t = setTimeout(() => setMatchKey({ type, amount: cleaned }), 300);
+    return () => clearTimeout(t);
+  }, [type, cleaned]);
+  const match = useQuery({
+    queryKey: ['approvals', 'rule-match', matchKey.type, matchKey.amount],
+    queryFn: () => apiGet<RuleMatch>('/approvals/settings/match', { type: matchKey.type, amount: matchKey.amount || undefined }),
+    retry: false,
+  });
+  const rule = match.data?.rule ?? null;
+  const locked = !!rule?.locked && (match.data?.approverIds.length ?? 0) > 0;
+  const ruleLine = match.data?.approverIds;
+  useEffect(() => {
+    if (!rule || !ruleLine?.length) return;
+    if (rule.locked || !lineTouched) setApproverIds(ruleLine);
+  }, [rule, ruleLine, lineTouched]);
+  const editLine = (ids: string[]) => { setLineTouched(true); setApproverIds(ids); };
+
+  const applyTemplate = (id: string) => {
+    setTemplateId(id);
+    const t = (templates.data ?? []).find((x) => x.id === id);
+    if (!t) return;
+    setType(t.type);
+    if (t.titleTemplate) setTitle(t.titleTemplate);
+    setContent(t.bodyTemplate);
+    // 양식 기본 결재선 (전결 규정이 맞으면 규정이 우선)
+    if (t.defaultApproverIds.length && !lineTouched) setApproverIds(t.defaultApproverIds.filter((u) => u !== me.user.id));
+  };
 
   const amountOk = !amount || AMOUNT_RE.test(cleanAmount(amount));
   const errors = {
     title: !title.trim() ? '제목을 입력하세요.' : undefined,
     approvers: approverIds.length === 0 ? '결재자를 1명 이상 지정하세요.' : undefined,
-    amount: amountOk ? undefined : '0 이상, 소수점 2자리까지 입력하세요.',
+    amount: !amountOk ? '0 이상, 소수점 2자리까지 입력하세요.' : template?.amountRequired && !amount ? '이 양식은 금액을 입력해야 합니다.' : undefined,
   };
   const ok = !errors.title && !errors.approvers && !errors.amount;
 
@@ -122,6 +168,7 @@ function ApprovalForm({ approval, onDone }: { approval?: ApprovalDetail; onDone:
         approverIds,
         projectId: projectId || null,
         ...(finance ? { budgetId: budgetId || null, transactionId: transactionId || null } : {}),
+        ...(!approval && templateId ? { templateId } : {}),
       };
       let saved: ApprovalDetail;
       if (approval) {
@@ -162,6 +209,15 @@ function ApprovalForm({ approval, onDone }: { approval?: ApprovalDetail; onDone:
         <DialogDescription>결재선은 위에서부터 순서대로 진행됩니다. 보완 요청 후 재상신하면 결재선이 처음부터 다시 진행됩니다.</DialogDescription>
       </DialogHeader>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(false); }} noValidate>
+        {!approval && (templates.data?.length ?? 0) > 0 && (
+          <Field label="결재 양식" htmlFor="ap-template" hint={template?.description ?? '양식을 고르면 종류·제목·내용이 채워집니다.'}>
+            <NativeSelect id="ap-template" value={templateId} onChange={(e) => applyTemplate(e.target.value)}>
+              <option value="">양식 없이 작성</option>
+              {(templates.data ?? []).map((t) => <option key={t.id} value={t.id}>{t.name} ({APPROVAL_TYPE_LABELS[t.type]})</option>)}
+            </NativeSelect>
+          </Field>
+        )}
+        {approval?.template && <p className="text-xs text-muted-foreground">양식: {approval.template.name}</p>}
         <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
           <Field label="문서 종류" htmlFor="ap-type">
             <NativeSelect id="ap-type" value={type} onChange={(e) => setType(e.target.value as ApprovalType)}>
@@ -176,7 +232,7 @@ function ApprovalForm({ approval, onDone }: { approval?: ApprovalDetail; onDone:
           <Textarea id="ap-content" rows={8} value={content} onChange={(e) => setContent(e.target.value)} maxLength={20000} placeholder="요청 배경, 내역, 기대 효과 등을 작성하세요." />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="금액 (선택)" htmlFor="ap-amount" error={submitted ? errors.amount : undefined} hint={transactionId || (type === 'BUDGET' && budgetId) ? '비워 두면 연결 대상 금액으로 채워집니다.' : undefined}>
+          <Field label={template?.amountRequired ? '금액' : '금액 (선택)'} htmlFor="ap-amount" error={submitted ? errors.amount : undefined} hint={transactionId || (type === 'BUDGET' && budgetId) ? '비워 두면 연결 대상 금액으로 채워집니다.' : undefined}>
             <Input id="ap-amount" inputMode="decimal" className="text-right tabular-nums" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
           </Field>
           <Field label="관련 프로젝트" htmlFor="ap-project">
@@ -203,8 +259,22 @@ function ApprovalForm({ approval, onDone }: { approval?: ApprovalDetail; onDone:
           )}
         </div>
         <div>
-          <p className="mb-1.5 text-[13px] font-medium">결재선</p>
-          <ApproverLine value={approverIds} onChange={setApproverIds} exclude={[me.user.id]} />
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
+            <p className="text-[13px] font-medium">결재선</p>
+            {rule && (
+              <span className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-xs" data-testid="approval-rule">
+                {rule.locked ? <Lock className="size-3" /> : <Scale className="size-3" />}
+                전결 규정: {rule.name}{rule.locked ? ' (변경 불가)' : ''}
+              </span>
+            )}
+            {rule && !rule.locked && lineTouched && ruleLine && ruleLine.length > 0 && ruleLine.join() !== approverIds.join() && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setLineTouched(false); setApproverIds(ruleLine); }}>규정 결재선으로</Button>
+            )}
+          </div>
+          {rule && match.data && match.data.steps.some((s) => s.skipped === 'unresolved') && (
+            <p className="mb-1.5 text-xs text-muted-foreground">규정의 일부 단계는 대상자가 없어 건너뛰었습니다.</p>
+          )}
+          <ApproverLine value={approverIds} onChange={editLine} exclude={[me.user.id]} disabled={locked} />
           {submitted && errors.approvers && <p className="mt-1 text-xs text-danger" role="alert">{errors.approvers}</p>}
         </div>
         <div>

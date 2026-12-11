@@ -147,6 +147,13 @@ export class SetAllocationsDto {
   allocations: AllocationDto[];
 }
 
+/** 예산 대비 실적 엑셀: 회계연도(필수) + 사업 구분/부서(선택) */
+export class BudgetReportQueryDto {
+  @Type(() => Number) @IsInt() @Min(2000) @Max(2100) fiscalYear: number;
+  @IsOptional() @IsUUID() businessUnitId?: string;
+  @IsOptional() @IsUUID() departmentId?: string;
+}
+
 export class DashboardQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(2000) @Max(2100) year?: number;
 }

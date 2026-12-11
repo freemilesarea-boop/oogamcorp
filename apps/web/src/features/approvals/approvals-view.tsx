@@ -1,7 +1,8 @@
 'use client';
 import { APPROVAL_STATUS_LABELS, APPROVAL_STATUSES, APPROVAL_TYPE_LABELS, APPROVAL_TYPES } from '@oogam/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { CalendarCheck, Plus, Settings2 } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { EmptyState, ErrorState, LoadingRows, Pagination } from '@/components/admin/states';
@@ -14,7 +15,7 @@ import { cn, timeAgo } from '@/lib/utils';
 import { krw } from '@/features/finance/common';
 import { ApprovalDetailPanel } from './approval-detail';
 import { ApprovalFormDialog } from './approval-form';
-import type { ApprovalListItem, Box } from './types';
+import type { ApprovalListItem, ApprovalSummary, Box } from './types';
 import { ApprovalStatusBadge } from './ui';
 
 const BOX_LABELS: Record<Box, string> = { todo: '결재 대기', mine: '내가 올린', done: '완료', all: '전체' };
@@ -44,7 +45,8 @@ export function ApprovalsView() {
     router.replace(`${pathname}${params.toString() ? `?${params}` : ''}`, { scroll: false });
   };
 
-  const summary = useQuery({ queryKey: ['approvals', 'summary'], queryFn: () => apiGet<{ todo: number; minePending: number; changesRequested: number; drafts: number }>('/approvals/summary') });
+  const summary = useQuery({ queryKey: ['approvals', 'summary'], queryFn: () => apiGet<ApprovalSummary>('/approvals/summary') });
+  const attendance = summary.data?.attendance ?? null;
   const list = useQuery({
     queryKey: ['approvals', 'list', box, status, type, q, page],
     queryFn: () => apiGet<Paginated<ApprovalListItem>>('/approvals', { box, status: status || undefined, type: type || undefined, q: q || undefined, page, pageSize: 20 }),
@@ -74,8 +76,19 @@ export function ApprovalsView() {
           {APPROVAL_TYPES.map((t) => <option key={t} value={t}>{APPROVAL_TYPE_LABELS[t]}</option>)}
         </NativeSelect>
         <Input aria-label="제목·문서번호 검색" placeholder="제목·문서번호 검색" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="w-44" />
-        {can('approvals.request') && <Button className="ml-auto" onClick={() => setCreating(true)}><Plus /> 결재 작성</Button>}
+        <div className="ml-auto flex gap-2">
+          {can('approvals.manage') && <Button variant="outline" asChild><Link href="/admin/approvals/policies"><Settings2 /> 양식·규정</Link></Button>}
+          {can('approvals.request') && <Button onClick={() => setCreating(true)}><Plus /> 결재 작성</Button>}
+        </div>
       </div>
+
+      {box === 'todo' && attendance && attendance.total > 0 && (
+        <section aria-label="근태 승인 대기" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border bg-muted/40 px-4 py-2.5 text-sm">
+          <span className="flex items-center gap-1.5 font-medium"><CalendarCheck className="size-4" /> 근태 승인 대기 {attendance.total}건</span>
+          {attendance.leave > 0 && <Link className="text-muted-foreground hover:text-foreground hover:underline" href="/admin/leave?tab=approvals">휴가 신청 {attendance.leave}건</Link>}
+          {attendance.corrections > 0 && <Link className="text-muted-foreground hover:text-foreground hover:underline" href="/admin/attendance?tab=approvals">출퇴근 정정 {attendance.corrections}건</Link>}
+        </section>
+      )}
 
       <div className={cn('grid gap-6', selected && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]')}>
         <div className={cn(selected && 'hidden lg:block')}>

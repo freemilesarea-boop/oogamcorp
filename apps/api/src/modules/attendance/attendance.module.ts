@@ -10,5 +10,6 @@ import { LeaveService } from './leave.service';
   imports: [CalendarModule],
   controllers: [AttendanceController],
   providers: [AttendanceScope, AttendanceService, LeaveService],
+  exports: [AttendanceService, LeaveService],
 })
 export class AttendanceModule {}
