@@ -1,5 +1,5 @@
 import {
-  DEFAULT_POLICY, accrualsFor, addMonths, dayMetrics, isOfficeIp, kstAt, kstDate, leaveDays, normalizePolicy, weekStart,
+  DEFAULT_POLICY, accrualsFor, addMonths, dayMetrics, isOfficeIp, kstAt, kstDate, leaveDays, normalizePolicy, promotionRoundDue, weekStart,
 } from './attendance-rules';
 
 const P = normalizePolicy({ ...DEFAULT_POLICY, holidays: ['2027-03-01'] });
@@ -39,6 +39,44 @@ describe('attendance rules', () => {
     expect(onLeave).toMatchObject({ absent: false, requiredMinutes: 0 });
     const holiday = dayMetrics({ date: '2027-03-01', clockInAt: null, clockOutAt: null, leave: null }, P, '2027-03-10');
     expect(holiday).toMatchObject({ absent: false, workday: false });
+  });
+
+  it('night minutes (22:00–06:00 KST), including shifts across midnight', () => {
+    const d = '2027-03-02'; // 화
+    const late = dayMetrics({ date: d, clockInAt: kstAt(d, '10:00'), clockOutAt: kstAt(d, '23:30'), leave: null }, P, '2027-03-10');
+    expect(late).toMatchObject({ workMinutes: 750, nightMinutes: 90, holidayMinutes: 0, overtimeMinutes: 270 });
+    const cross = dayMetrics({ date: d, clockInAt: kstAt(d, '14:00'), clockOutAt: kstAt('2027-03-03', '03:00'), leave: null }, P, '2027-03-10');
+    expect(cross).toMatchObject({ workMinutes: 720, nightMinutes: 300, holidayMinutes: 0, overtimeMinutes: 240 });
+    const day = dayMetrics({ date: d, clockInAt: kstAt(d, '09:00'), clockOutAt: kstAt(d, '18:00'), leave: null }, P, '2027-03-10');
+    expect(day).toMatchObject({ nightMinutes: 0, holidayMinutes: 0 });
+    // 출근 인정 시작(08:00) 전 새벽은 근무가 아니므로 야간에도 넣지 않는다
+    const dawn = dayMetrics({ date: d, clockInAt: kstAt(d, '05:00'), clockOutAt: kstAt(d, '17:00'), leave: null }, P, '2027-03-10');
+    expect(dawn).toMatchObject({ workMinutes: 480, nightMinutes: 0 });
+  });
+
+  it('holiday minutes on weekends/holidays; holiday overtime only beyond the daily hours', () => {
+    const hol = dayMetrics({ date: '2027-03-01', clockInAt: kstAt('2027-03-01', '10:00'), clockOutAt: kstAt('2027-03-01', '20:00'), leave: null }, P, '2027-03-10');
+    expect(hol).toMatchObject({ workday: false, workMinutes: 540, holidayMinutes: 540, overtimeMinutes: 60, nightMinutes: 0, absent: false });
+    // 금요일 밤 → 토요일 새벽: 토요일 0~2시만 휴일
+    const fri = dayMetrics({ date: '2027-03-05', clockInAt: kstAt('2027-03-05', '13:00'), clockOutAt: kstAt('2027-03-06', '02:00'), leave: null }, P, '2027-03-10');
+    expect(fri).toMatchObject({ workMinutes: 720, holidayMinutes: 120, nightMinutes: 240, overtimeMinutes: 120 });
+    // 일요일 밤 → 월요일 새벽: 일요일 몫(4시간)에서 휴게 1시간을 뺀다
+    const sun = dayMetrics({ date: '2027-03-07', clockInAt: kstAt('2027-03-07', '20:00'), clockOutAt: kstAt('2027-03-08', '02:00'), leave: null }, P, '2027-03-10');
+    expect(sun).toMatchObject({ workMinutes: 300, holidayMinutes: 180, nightMinutes: 240, overtimeMinutes: 120 });
+  });
+
+  it('leave-use promotion rounds run on the policy dates (14-day catch-up window)', () => {
+    expect(promotionRoundDue('2027-06-30', P)).toBeNull();
+    expect(promotionRoundDue('2027-07-01', P)).toBe(1);
+    expect(promotionRoundDue('2027-07-14', P)).toBe(1);
+    expect(promotionRoundDue('2027-07-15', P)).toBeNull();
+    expect(promotionRoundDue('2027-11-01', P)).toBe(2);
+    expect(promotionRoundDue('2026-12-11', P)).toBeNull();
+    const custom = normalizePolicy({ promotionFirstDate: '06-15', promotionSecondDate: '10-20' });
+    expect(promotionRoundDue('2027-06-15', custom)).toBe(1);
+    expect(promotionRoundDue('2027-10-21', custom)).toBe(2);
+    // 2차가 1차보다 빠르면 기본값으로
+    expect(normalizePolicy({ promotionFirstDate: '11-01', promotionSecondDate: '07-01' })).toMatchObject({ promotionFirstDate: '07-01', promotionSecondDate: '11-01' });
   });
 
   it('fiscal-year accruals: monthly in first year, prorated first Jan 1, seniority bonus', () => {

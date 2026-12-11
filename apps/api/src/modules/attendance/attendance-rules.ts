@@ -33,8 +33,14 @@ export interface AttendancePolicy {
   deductTypes: LeaveTypeKey[];
   /** 자동 부여(월차·연차)를 시작하는 날짜. 그 전 기간은 소급하지 않는다 */
   accrualStart: string;
-  /** 자동 부여에서 빼는 역할 (대표 등) */
+  /** 자동 부여에서 빼는 역할 (대표 등). 연차 사용 촉진 대상에서도 뺀다 */
   accrualExcludeRoles: string[];
+  /** 연차 사용 촉진 1차 통보일 (MM-DD, 회계연도 끝 6개월 전) */
+  promotionFirstDate: string;
+  /** 연차 사용 촉진 2차 통보일 (MM-DD, 회계연도 끝 2개월 전) */
+  promotionSecondDate: string;
+  /** 1차 통보 뒤 사용 계획을 내야 하는 기한(일) */
+  promotionReplyDays: number;
 }
 
 /** 2026년 말~2027년 공휴일(대체공휴일 포함). 선거일 등은 정해지면 설정 화면에서 추가 */
@@ -64,10 +70,14 @@ export const DEFAULT_POLICY: AttendancePolicy = {
   deductTypes: ['ANNUAL', 'HALF_AM', 'HALF_PM'],
   accrualStart: '2027-01-01',
   accrualExcludeRoles: ['OWNER'],
+  promotionFirstDate: '07-01',
+  promotionSecondDate: '11-01',
+  promotionReplyDays: 10,
 };
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const MD = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const LEAVE_KEYS = Object.keys(LEAVE_TYPE_LABELS) as LeaveTypeKey[];
 
 /** 저장된 값(JSON)을 검증해 정책으로. 잘못된 항목은 기본값으로 */
@@ -87,8 +97,15 @@ export function normalizePolicy(raw: unknown): AttendancePolicy {
     deductTypes: list(v.deductTypes, (s) => LEAVE_KEYS.includes(s as LeaveTypeKey), DEFAULT_POLICY.deductTypes) as LeaveTypeKey[],
     accrualStart: str(v.accrualStart, YMD, DEFAULT_POLICY.accrualStart),
     accrualExcludeRoles: list(v.accrualExcludeRoles, (s) => /^[A-Z_]{2,32}$/.test(s), DEFAULT_POLICY.accrualExcludeRoles),
+    promotionFirstDate: str(v.promotionFirstDate, MD, DEFAULT_POLICY.promotionFirstDate),
+    promotionSecondDate: str(v.promotionSecondDate, MD, DEFAULT_POLICY.promotionSecondDate),
+    promotionReplyDays: int(v.promotionReplyDays, 1, 60, DEFAULT_POLICY.promotionReplyDays),
   };
   if (p.latestStart < p.earliestStart) p.latestStart = p.earliestStart;
+  if (p.promotionSecondDate <= p.promotionFirstDate) {
+    p.promotionFirstDate = DEFAULT_POLICY.promotionFirstDate;
+    p.promotionSecondDate = DEFAULT_POLICY.promotionSecondDate;
+  }
   return p;
 }
 
@@ -203,7 +220,12 @@ export interface DayMetrics {
   workMinutes: number;
   /** 그날 채워야 할 분 (휴가면 줄어듦) */
   requiredMinutes: number;
+  /** 연장 근로 분. 근무일: (평일 몫 − 소정) 초과분, 휴일: 하루 소정(8시간) 넘긴 휴일 근로 */
   overtimeMinutes: number;
+  /** 야간 근로 분 (22:00~06:00 KST 에 걸친 근무) */
+  nightMinutes: number;
+  /** 휴일 근로 분 (주말·정책 휴무일 날짜에 걸친 근무) */
+  holidayMinutes: number;
   late: boolean;
   short: boolean;
   missingOut: boolean;
@@ -219,10 +241,27 @@ export function dayMetrics(input: DayInput, policy: AttendancePolicy, today: str
   const required = !workday || fullLeave ? 0 : half ? Math.round(policy.dailyMinutes / 2) : policy.dailyMinutes;
 
   let work = 0;
+  let night = 0;
+  let holiday = 0;
   if (input.clockInAt && input.clockOutAt) {
     const start = Math.max(input.clockInAt.getTime(), kstAt(input.date, policy.earliestStart).getTime());
-    const span = Math.max(0, Math.floor((input.clockOutAt.getTime() - start) / 60_000));
-    work = Math.max(0, span - (span >= 360 ? policy.breakMinutes : 0));
+    const end = input.clockOutAt.getTime();
+    const span = Math.max(0, Math.floor((end - start) / 60_000));
+    const brk = span >= 360 ? policy.breakMinutes : 0;
+    work = Math.max(0, span - brk);
+    if (end > start) {
+      // 야간: 전날·당일·다음 날의 22:00~06:00 구간과 겹치는 분 (휴게는 낮에 쓴 것으로 본다)
+      for (const d of [addDays(input.date, -1), input.date, addDays(input.date, 1)]) {
+        night += overlapMinutes(start, end, kstAt(d, '22:00').getTime(), kstAt(addDays(d, 1), '06:00').getTime());
+      }
+      // 휴일: 주말·휴무일 날짜(0~24시)에 걸친 분. 근무일 자체가 휴일이면 휴게를 거기서 뺀다
+      for (const d of eachDate(kstDate(new Date(start)), kstDate(new Date(end - 1)))) {
+        if (!isWorkday(d, policy.holidays)) holiday += overlapMinutes(start, end, kstAt(d, '00:00').getTime(), kstAt(addDays(d, 1), '00:00').getTime());
+      }
+      if (!workday) holiday = Math.max(0, holiday - brk);
+      night = Math.min(night, work);
+      holiday = Math.min(holiday, work);
+    }
   }
   // 오전 반차면 지각 기준을 반나절(소정 근로의 절반 + 휴게 없음) 뒤로 미룬다
   const latest = kstAt(input.date, policy.latestStart).getTime() + (input.leave === 'HALF_AM' ? (policy.dailyMinutes / 2) * 60_000 : 0);
@@ -233,13 +272,21 @@ export function dayMetrics(input: DayInput, policy: AttendancePolicy, today: str
   return {
     workMinutes: work,
     requiredMinutes: required,
-    overtimeMinutes: Math.max(0, work - required),
+    // 휴일 근로는 따로 세고, 휴일에 소정 근로시간을 넘긴 부분만 연장(휴일 연장)으로 더한다
+    overtimeMinutes: Math.max(0, work - holiday - required) + Math.max(0, holiday - policy.dailyMinutes),
+    nightMinutes: night,
+    holidayMinutes: holiday,
     late,
     short,
     missingOut,
     absent,
     workday,
   };
+}
+
+/** 두 구간이 겹치는 분 (밀리초 경계) */
+export function overlapMinutes(a0: number, a1: number, b0: number, b1: number): number {
+  return Math.max(0, Math.floor((Math.min(a1, b1) - Math.max(a0, b0)) / 60_000));
 }
 
 /** 주 52시간(휴게 제외) */
@@ -293,4 +340,21 @@ export function accrualsFor(hireDate: string, today: string, accrualStart: strin
     out.push({ sourceKey: `annual:${y}`, year: y, date: jan1, days, note });
   }
   return out;
+}
+
+// ───────────── 연차 사용 촉진 (근로기준법 제61조) ─────────────
+
+/**
+ * 오늘 실행할 촉진 차수. 통보일 당일부터 14일 안에만 (크론이 하루 이틀 놓쳐도 따라잡되,
+ * 도입 시점에 지난 차수를 뒤늦게 보내지는 않는다). 둘 다 아니면 null
+ */
+export function promotionRoundDue(today: string, policy: Pick<AttendancePolicy, 'promotionFirstDate' | 'promotionSecondDate'>): 1 | 2 | null {
+  const y = today.slice(0, 4);
+  const within = (md: string) => {
+    const d = `${y}-${md}`;
+    return isYmd(d) && today >= d && today <= addDays(d, 13);
+  };
+  if (within(policy.promotionSecondDate)) return 2;
+  if (within(policy.promotionFirstDate)) return 1;
+  return null;
 }

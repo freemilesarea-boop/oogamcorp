@@ -1,6 +1,6 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { CalendarCheck, Download, Megaphone, Plus, X } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -14,10 +14,11 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { apiGet, apiPost } from '@/lib/api';
 import { useCan, useMe } from '@/lib/auth';
 import { cn } from '@/lib/utils';
-import { days, dow, kstYmd, LEAVE_TYPE_LABELS, LEAVE_TYPES, StatusBadge, type Balance, type LeaveRequest, type Member } from './common';
+import { Badge } from '@/components/ui/badge';
+import { days, dow, kstYmd, LEAVE_TYPE_LABELS, LEAVE_TYPES, stamp, StatusBadge, type Balance, type LeaveRequest, type Member, type Promotion } from './common';
 
-type Tab = 'mine' | 'approvals' | 'all' | 'balances';
-const TAB_LABELS: Record<Tab, string> = { mine: '내 휴가', approvals: '휴가 승인', all: '팀 휴가', balances: '연차 현황' };
+type Tab = 'mine' | 'approvals' | 'all' | 'balances' | 'promotion';
+const TAB_LABELS: Record<Tab, string> = { mine: '내 휴가', approvals: '휴가 승인', all: '팀 휴가', balances: '연차 현황', promotion: '연차 촉진' };
 const thisYear = () => Number(kstYmd().slice(0, 4));
 
 export function LeaveView() {
@@ -29,7 +30,7 @@ export function LeaveView() {
   const approvals = useQuery({ queryKey: ['leave', 'requests', 'approvals'], queryFn: () => apiGet<LeaveRequest[]>('/attendance/leave/requests', { view: 'approvals' }) });
   const team = useQuery({ queryKey: ['leave', 'overview', thisYear()], queryFn: () => apiGet<{ rows: { member: Member; balance: Balance }[] }>('/attendance/leave/overview', { year: thisYear() }) });
   const hasTeam = manager || (team.data?.rows.length ?? 0) > 1;
-  const tabs: Tab[] = ['mine', ...(hasTeam || approvals.data?.length ? (['approvals'] as Tab[]) : []), ...(hasTeam ? (['all', 'balances'] as Tab[]) : [])];
+  const tabs: Tab[] = ['mine', ...(hasTeam || approvals.data?.length ? (['approvals'] as Tab[]) : []), ...(hasTeam ? (['all', 'balances'] as Tab[]) : []), ...(manager ? (['promotion'] as Tab[]) : [])];
   const raw = (sp.get('tab') as Tab) || 'mine';
   const tab: Tab = tabs.includes(raw) ? raw : 'mine';
   const setTab = (t: string) => {
@@ -55,6 +56,7 @@ export function LeaveView() {
       {tab === 'approvals' && <RequestList view="approvals" />}
       {tab === 'all' && <RequestList view="all" />}
       {tab === 'balances' && <Balances />}
+      {tab === 'promotion' && <PromotionAdmin />}
     </>
   );
 }
@@ -102,6 +104,7 @@ function MyLeave() {
         <Button className="ml-auto" onClick={() => setCreating(true)}><Plus /> 휴가 신청</Button>
       </div>
       {balance.error ? <ErrorState error={balance.error} /> : balance.data ? <BalanceTiles b={balance.data} /> : <LoadingRows rows={1} />}
+      <MyPromotion year={year} remaining={balance.data?.remaining ?? 0} />
       <section className="space-y-2">
         <h2 className="text-base font-semibold">신청 내역</h2>
         {list.error ? <ErrorState error={list.error} /> : !list.data ? <LoadingRows /> : list.data.length === 0 ? <EmptyState title={`${year}년 휴가 신청이 없습니다.`} /> : (
@@ -339,5 +342,200 @@ function AdjustDialog({ year, target, onClose }: { year: number; target: { membe
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ───────────── 연차 사용 촉진 (근로기준법 제61조) ─────────────
+
+const PROMO_KIND: Record<Promotion['kind'], string> = { NOTICE: '촉진 통보', PLAN: '사용 계획 제출', DESIGNATION: '사용 시기 지정' };
+
+function promoLine(r: Promotion): string {
+  if (r.kind === 'NOTICE') {
+    return r.round === 1
+      ? `미사용 ${days(r.unusedDays)} — ${r.dueDate ?? ''}까지 사용 계획 제출 요청`
+      : `미사용 ${days(r.unusedDays)} — 회사가 사용 시기를 지정합니다`;
+  }
+  return `${r.dates.join(', ')}${r.memo ? ` · ${r.memo}` : ''}`;
+}
+
+/** 내 휴가: 받은 촉진 통보와 계획·지정 내역, 사용 계획 제출 */
+function MyPromotion({ year, remaining }: { year: number; remaining: number }) {
+  const [open, setOpen] = useState(false);
+  const data = useQuery({ queryKey: ['leave', 'promotion', 'mine', year], queryFn: () => apiGet<{ canSubmitPlan: boolean; records: Promotion[] }>('/attendance/leave/promotion/mine', { year }) });
+  if (!data.data?.records.length) return null;
+  const notice = data.data.records.find((r) => r.kind === 'NOTICE' && r.round === 1);
+  return (
+    <section className="space-y-2 rounded-lg border border-amber-300 bg-amber-50/60 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/30">
+      <div className="flex flex-wrap items-center gap-2">
+        <Megaphone className="size-4" />
+        <h2 className="text-sm font-semibold">{year}년 연차 사용 촉진 안내</h2>
+        {data.data.canSubmitPlan && remaining > 0 && (
+          <Button size="sm" className="ml-auto" onClick={() => setOpen(true)}><CalendarCheck /> 사용 계획 제출</Button>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        근로기준법 제61조에 따라 회사가 남은 연차 사용을 권고합니다. {notice?.dueDate ? `${notice.dueDate}까지 ` : ''}쉬려는 날짜를 알려 주세요. 계획을 내지 않으면 회사가 날짜를 지정할 수 있고, 쓰지 않은 연차는 보상되지 않을 수 있습니다. 실제 휴가는 따로 ‘휴가 신청’을 해 주세요.
+      </p>
+      <ul className="space-y-1 text-sm">
+        {data.data.records.map((r) => (
+          <li key={r.id} className="flex flex-wrap gap-2">
+            <span className="tabular-nums text-muted-foreground">{stamp(r.createdAt)}</span>
+            <Badge variant={r.kind === 'DESIGNATION' ? 'warning' : r.kind === 'PLAN' ? 'success' : 'info'}>{r.round}차 {PROMO_KIND[r.kind]}</Badge>
+            <span>{promoLine(r)}</span>
+          </li>
+        ))}
+      </ul>
+      {open && (
+        <PromotionDatesDialog
+          title={`${year}년 연차 사용 계획 제출`}
+          description={`남은 연차 ${days(remaining)} 중 쉬려는 날짜를 고르세요. 제출하면 근태 관리자에게 전달되고 증빙으로 남습니다.`}
+          year={year}
+          max={Math.max(1, Math.ceil(remaining))}
+          submit={(dates, memo) => apiPost<Promotion>('/attendance/leave/promotion/plan', { year, dates, memo })}
+          done="사용 계획을 제출했습니다."
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+function PromotionDatesDialog({ title, description, year, max, submit, done, onClose }: {
+  title: string; description: string; year: number; max: number;
+  submit: (dates: string[], memo?: string) => Promise<unknown>; done: string; onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const [pick, setPick] = useState('');
+  const [dates, setDates] = useState<string[]>([]);
+  const [memo, setMemo] = useState('');
+  const today = kstYmd();
+  const min = today > `${year}-01-01` ? today : `${year}-01-01`;
+  const save = useMutation({
+    mutationFn: () => submit(dates, memo || undefined),
+    onSuccess: () => { toast.success(done); qc.invalidateQueries({ queryKey: ['leave'] }); onClose(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const add = () => {
+    if (!pick || dates.includes(pick)) return;
+    const dow0 = new Date(`${pick}T00:00:00Z`).getUTCDay();
+    if (dow0 === 0 || dow0 === 6) { toast.error('주말은 고를 수 없습니다.'); return; }
+    setDates((d) => [...d, pick].sort());
+    setPick('');
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            <Input aria-label="날짜" type="date" min={min} max={`${year}-12-31`} value={pick} onChange={(e) => setPick(e.target.value)} />
+            <Button type="button" variant="outline" disabled={!pick || dates.length >= max} onClick={add}>추가</Button>
+          </div>
+          <ul className="flex flex-wrap gap-1.5">
+            {dates.map((d) => (
+              <li key={d}>
+                <Badge variant="outline" className="gap-1 tabular-nums">
+                  {d} ({dow(d)})
+                  <button type="button" aria-label={`${d} 빼기`} onClick={() => setDates((x) => x.filter((y) => y !== d))}><X className="size-3" /></button>
+                </Badge>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">{dates.length} / 최대 {max}일</p>
+          <Field label="메모 (선택)" htmlFor="promo-memo"><Textarea id="promo-memo" maxLength={500} value={memo} onChange={(e) => setMemo(e.target.value)} /></Field>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>닫기</Button>
+          <Button disabled={save.isPending || !dates.length} onClick={() => save.mutate()}>제출</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface PromotionRow {
+  member: Member;
+  unusedNow: number;
+  excluded: boolean;
+  notice1: Promotion | null;
+  plan: Promotion | null;
+  planLate: boolean;
+  notice2: Promotion | null;
+  designation: Promotion | null;
+  needsDesignation: boolean;
+}
+
+/** 근태 관리자: 촉진 현황·수동 실행·사용 시기 지정·기록 내보내기 */
+function PromotionAdmin() {
+  const qc = useQueryClient();
+  const [year, setYear] = useState(thisYear());
+  const [target, setTarget] = useState<PromotionRow | null>(null);
+  const data = useQuery({
+    queryKey: ['leave', 'promotion', 'overview', year],
+    queryFn: () => apiGet<{ policy: { firstDate: string; secondDate: string; replyDays: number }; rows: PromotionRow[] }>('/attendance/leave/promotion', { year }),
+  });
+  const run = useMutation({
+    mutationFn: (round: 1 | 2) => apiPost<{ notified: number; skipped: number }>('/attendance/leave/promotion/run', { round }),
+    onSuccess: (r, round) => { toast.success(`${round}차 촉진: ${r.notified}명에게 통보했습니다${r.skipped ? ` (이미 통보 ${r.skipped}명)` : ''}.`); qc.invalidateQueries({ queryKey: ['leave', 'promotion'] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const current = year === thisYear();
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <NativeSelect aria-label="연도" value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-28">
+          {[thisYear() - 1, thisYear(), thisYear() + 1].map((y) => <option key={y} value={y}>{y}년</option>)}
+        </NativeSelect>
+        {current && (
+          <>
+            <Button size="sm" variant="outline" disabled={run.isPending} onClick={() => window.confirm('미사용 연차가 남은 직원에게 1차 촉진(사용 계획 제출 요청)을 보낼까요? 이미 받은 직원은 건너뜁니다.') && run.mutate(1)}>1차 촉진 실행</Button>
+            <Button size="sm" variant="outline" disabled={run.isPending} onClick={() => window.confirm('아직 남은 직원에게 2차 촉진(사용 시기 지정 예정)을 보낼까요? 이미 받은 직원은 건너뜁니다.') && run.mutate(2)}>2차 촉진 실행</Button>
+          </>
+        )}
+        <Button size="sm" variant="outline" className="ml-auto" asChild>
+          <a href={`/api/v1/attendance/leave/promotion/export?year=${year}`} download><Download /> 증빙 기록 CSV</a>
+        </Button>
+      </div>
+      {data.data && (
+        <p className="text-xs text-muted-foreground">
+          매년 {data.data.policy.firstDate}에 1차(미사용 일수 통보 + {data.data.policy.replyDays}일 안에 사용 계획 제출 요청), {data.data.policy.secondDate}에 2차(사용 시기 지정 예정 통보)를 자동으로 보냅니다.
+          2차 뒤에는 남은 직원의 사용 시기를 여기서 지정해 통보하세요. 모든 통보·계획·지정은 증빙으로 남습니다. 입사 1년 미만 직원의 월차 촉진은 아직 지원하지 않습니다.
+        </p>
+      )}
+      {data.error ? <ErrorState error={data.error} /> : !data.data ? <LoadingRows /> : data.data.rows.length === 0 ? <EmptyState title="대상 직원이 없습니다." /> : (
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <Table>
+            <THead><TR><TH>이름</TH><TH>현재 미사용</TH><TH>1차 통보</TH><TH>사용 계획</TH><TH>2차 통보</TH><TH>사용 시기 지정</TH><TH className="w-28" /></TR></THead>
+            <TBody>
+              {data.data.rows.map((r) => (
+                <TR key={r.member.userId}>
+                  <TD><span className="font-medium">{r.member.name}</span><div className="text-xs text-muted-foreground">{r.member.department ?? ''}</div></TD>
+                  <TD className="font-semibold tabular-nums">{days(r.unusedNow)}</TD>
+                  <TD className="text-xs tabular-nums">{r.notice1 ? <>{stamp(r.notice1.createdAt)}<div className="text-muted-foreground">{days(r.notice1.unusedDays)} · 기한 {r.notice1.dueDate}</div></> : '-'}</TD>
+                  <TD className="text-xs tabular-nums">{r.plan ? <>{r.plan.dates.join(', ')}{r.planLate && <Badge variant="warning" className="ml-1">기한 후</Badge>}</> : r.notice1 ? <span className="text-amber-700 dark:text-amber-400">미제출</span> : '-'}</TD>
+                  <TD className="text-xs tabular-nums">{r.notice2 ? stamp(r.notice2.createdAt) : '-'}</TD>
+                  <TD className="text-xs tabular-nums">{r.designation ? r.designation.dates.join(', ') : '-'}</TD>
+                  <TD>{r.notice1 && r.unusedNow > 0 && <Button size="sm" variant={r.needsDesignation ? 'default' : 'ghost'} onClick={() => setTarget(r)}>시기 지정</Button>}</TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </div>
+      )}
+      {target && (
+        <PromotionDatesDialog
+          title={`${target.member.name} · ${year}년 연차 사용 시기 지정`}
+          description={`남은 연차 ${days(target.unusedNow)}의 사용 날짜를 지정합니다. 저장하면 직원에게 알림이 가고 증빙으로 남습니다.${target.plan ? ` 직원 계획: ${target.plan.dates.join(', ')}` : ''}`}
+          year={year}
+          max={Math.max(1, Math.ceil(target.unusedNow))}
+          submit={(dates, memo) => apiPost<Promotion>('/attendance/leave/promotion/designate', { userId: target.member.userId, year, dates, memo })}
+          done="사용 시기를 지정하고 통보했습니다."
+          onClose={() => setTarget(null)}
+        />
+      )}
+    </div>
   );
 }

@@ -327,6 +327,7 @@ model User {
   leaveLedger       LeaveLedger[]
   attendance        AttendanceRecord[]
   attendanceFixes   AttendanceCorrection[]
+  leavePromotions   LeavePromotion[]
 
   @@index([status])
   @@map("users")
@@ -1996,4 +1997,65 @@ model AttendanceCorrection {
   @@index([organizationId, status])
   @@index([userId, workDate])
   @@map("attendance_corrections")
+}
+
+enum LeavePromotionKind {
+  /// 회사 → 직원 촉진 통보 (1차: 미사용 일수 알리고 사용 계획 요청, 2차: 사용 시기 지정 예정 안내)
+  NOTICE
+  /// 직원 → 회사 사용 계획 제출
+  PLAN
+  /// 회사 → 직원 사용 시기 지정 통보 (2차)
+  DESIGNATION
+}
+
+/// 연차 사용 촉진(근로기준법 제61조) 증빙 기록. 추가 전용 — 고치거나 지우지 않는다
+model LeavePromotion {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @db.Uuid
+  /// 대상 직원
+  userId         String             @db.Uuid
+  /// 회계연도
+  year           Int
+  /// 1차·2차
+  round          Int
+  kind           LeavePromotionKind
+  /// 그 시점 미사용 연차 일수
+  unusedDays     Decimal            @db.Decimal(5, 2)
+  /// 계획·지정한 사용 날짜
+  dates          DateTime[]         @db.Date
+  memo           String?
+  /// 계획 제출 기한 (1차 통보)
+  dueDate        DateTime?          @db.Date
+  /// 처리한 사람 (자동 실행이면 null)
+  createdById    String?            @db.Uuid
+  /// 알림을 보낸 시각
+  deliveredAt    DateTime?
+  /// 중복 방지 키 (예: notice:2027:1)
+  sourceKey      String?
+  createdAt      DateTime           @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceKey])
+  @@index([organizationId, year, round])
+  @@map("leave_promotions")
+}
+
+/// 월말 근태 마감. 마감된 달은 출퇴근 정정 요청·승인을 막는다
+model AttendanceMonthClose {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  /// YYYY-MM (한국 기준)
+  month          String
+  closed         Boolean   @default(true)
+  closedAt       DateTime
+  closedById     String    @db.Uuid
+  reopenedAt     DateTime?
+  reopenedById   String?   @db.Uuid
+  reopenReason   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, month])
+  @@map("attendance_month_closes")
 }

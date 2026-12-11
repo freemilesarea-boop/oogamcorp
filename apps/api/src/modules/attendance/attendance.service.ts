@@ -8,6 +8,7 @@ import {
   LEAVE_TYPE_LABELS, WEEKLY_LIMIT_MINUTES, addDays, addMonths, dateOnly, dayMetrics, eachDate, isOfficeIp, isYmd, kstDate, normalizePolicy,
   weekStart, ymd, type AttendancePolicy, type DayMetrics, type LeaveTypeKey,
 } from './attendance-rules';
+import { AttendanceCloseService } from './attendance-close.service';
 import { AttendanceScope, POLICY_KEY } from './attendance-scope.service';
 import type { CreateCorrectionDto, DecideDto, StatusQueryDto, UpdatePolicyDto } from './attendance.dto';
 
@@ -28,6 +29,10 @@ export interface DayRow {
 export interface MonthSummary {
   workMinutes: number;
   overtimeMinutes: number;
+  /** 야간(22~06시) 근로 분 */
+  nightMinutes: number;
+  /** 휴일(주말·휴무일) 근로 분 */
+  holidayMinutes: number;
   workDays: number;
   attendedDays: number;
   lateCount: number;
@@ -47,6 +52,7 @@ export class AttendanceService {
     private readonly scope: AttendanceScope,
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
+    private readonly closes: AttendanceCloseService,
   ) {}
 
   // ───────────── 정책 ─────────────
@@ -145,9 +151,9 @@ export class AttendanceService {
   async month(auth: AuthContext, month: string, userId = auth.userId) {
     await this.scope.assertCanView(auth, userId);
     const policy = await this.scope.policy(auth.organizationId);
-    const { days, summary } = await this.monthFor(auth.organizationId, userId, month, policy);
+    const [{ days, summary }, close] = await Promise.all([this.monthFor(auth.organizationId, userId, month, policy), this.closes.status(auth.organizationId, month)]);
     if (userId !== auth.userId) await this.audit.forUser(auth, 'attendance.viewed', { entityType: 'user', entityId: userId, metadata: { month } });
-    return { month, userId, days, summary };
+    return { month, userId, days, summary, close };
   }
 
   /** 팀(볼 수 있는 직원) 한 달 요약 */
@@ -159,7 +165,7 @@ export class AttendanceService {
       const { summary } = await this.monthFor(auth.organizationId, m.userId, month, policy);
       rows.push({ member: m, summary });
     }
-    return { month, rows };
+    return { month, rows, close: await this.closes.status(auth.organizationId, month) };
   }
 
   /** 오늘(또는 지정일) 현황: 누가 출근했고 누가 휴가인지 */
@@ -219,6 +225,8 @@ export class AttendanceService {
     const summary: MonthSummary = {
       workMinutes: sum((d) => d.metrics.workMinutes),
       overtimeMinutes: sum((d) => d.metrics.overtimeMinutes),
+      nightMinutes: sum((d) => d.metrics.nightMinutes),
+      holidayMinutes: sum((d) => d.metrics.holidayMinutes),
       workDays: sum((d) => (d.metrics.workday ? 1 : 0)),
       attendedDays: sum((d) => (d.clockInAt ? 1 : 0)),
       lateCount: sum((d) => (d.metrics.late ? 1 : 0)),
@@ -264,7 +272,7 @@ export class AttendanceService {
     if (s !== 'all' && s.size === 0) throw new ForbiddenException('내보낼 수 있는 직원이 없습니다.');
     const members = await this.scope.members(auth, { includeSelf: true, includeResigned: true });
     const policy = await this.scope.policy(auth.organizationId);
-    const lines = [['이름', '이메일', '부서', '날짜', '요일', '출근', '퇴근', '근무(분)', '연장(분)', '휴가', '지각', '근무부족', '퇴근미기록', '결근', '사무실 출근', '수정됨', '메모']];
+    const lines = [['이름', '이메일', '부서', '날짜', '요일', '출근', '퇴근', '근무(분)', '연장(분)', '야간(분)', '휴일(분)', '휴가', '지각', '근무부족', '퇴근미기록', '결근', '사무실 출근', '수정됨', '메모']];
     const W = ['일', '월', '화', '수', '목', '금', '토'];
     for (const m of members) {
       const { days } = await this.monthFor(auth.organizationId, m.userId, month, policy);
@@ -272,7 +280,7 @@ export class AttendanceService {
         lines.push([
           m.name, m.email, m.department ?? '', d.date, W[dateOnly(d.date).getUTCDay()],
           d.clockInAt ? this.hm(d.clockInAt, d.date) : '', d.clockOutAt ? this.hm(d.clockOutAt, d.date) : '',
-          String(d.metrics.workMinutes), String(d.metrics.overtimeMinutes), d.leave?.label ?? '',
+          String(d.metrics.workMinutes), String(d.metrics.overtimeMinutes), String(d.metrics.nightMinutes), String(d.metrics.holidayMinutes), d.leave?.label ?? '',
           d.metrics.late ? 'Y' : '', d.metrics.short ? 'Y' : '', d.metrics.missingOut ? 'Y' : '', d.metrics.absent ? 'Y' : '',
           d.clockInAt ? (d.clockInOffice ? 'Y' : 'N') : '', d.adjusted ? 'Y' : '', d.note ?? '',
         ]);
@@ -288,6 +296,7 @@ export class AttendanceService {
     const today = kstDate(new Date());
     if (!isYmd(dto.workDate) || dto.workDate > today) throw new BadRequestException('오늘 이후 날짜는 수정 요청할 수 없습니다.');
     if (!dto.clockInAt && !dto.clockOutAt) throw new BadRequestException('출근 또는 퇴근 시각 중 하나는 입력해 주세요.');
+    await this.closes.assertOpen(auth.organizationId, dto.workDate, '수정 요청을 할');
     const inAt = dto.clockInAt ? new Date(dto.clockInAt) : null;
     const outAt = dto.clockOutAt ? new Date(dto.clockOutAt) : null;
     const dayStart = new Date(`${dto.workDate}T00:00:00+09:00`).getTime();
@@ -345,6 +354,8 @@ export class AttendanceService {
     if (!(await this.scope.canDecide(auth, c.userId))) throw new ForbiddenException('이 요청을 처리할 권한이 없습니다.');
     if (c.status !== 'PENDING') throw new ConflictException('이미 처리된 요청입니다.');
     const approve = dto.decision === 'APPROVE';
+    // 마감된 달은 승인할 수 없다 (반려는 허용 — 대기 건 정리용)
+    if (approve) await this.closes.assertOpen(auth.organizationId, ymd(c.workDate), '수정 요청을 승인할');
     await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.attendanceCorrection.updateMany({
         where: { id, status: 'PENDING' },
