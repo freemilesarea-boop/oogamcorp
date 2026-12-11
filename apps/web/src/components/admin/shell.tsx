@@ -14,6 +14,7 @@ import { Avatar, Spinner, Tooltip } from '@/components/ui/misc';
 import { isCmsSite, isWorkspace } from '@/lib/site-mode';
 import { breadcrumbFor, visibleNav } from './nav';
 import { useMessengerSignals, usePresenceHeartbeat, useUnread } from '@/features/messenger/api';
+import { PushBridge } from '@/features/push/push';
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { data: me, error, isLoading } = useMeQuery();
@@ -38,6 +39,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
   return (
     <MeProvider value={me}>
+      <PushBridge />
       <Layout me={me}>{children}</Layout>
     </MeProvider>
   );

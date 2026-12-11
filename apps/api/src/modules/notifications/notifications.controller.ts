@@ -1,7 +1,9 @@
-import { Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { NotificationType, Prisma } from '@prisma/client';
-import { IsEnum, IsIn, IsOptional } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsDefined, IsEnum, IsIn, IsObject, IsOptional, IsString, IsUrl, MaxLength, ValidateNested } from 'class-validator';
+import { PushService } from '../../common/notify/push.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { CurrentUser } from '../../common/auth/decorators';
 import { PaginationQueryDto, pageArgs, paginated } from '../../common/dto/pagination.dto';
@@ -10,6 +12,18 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 export class NotificationQueryDto extends PaginationQueryDto {
   @IsOptional() @IsIn(['true', 'false']) unread?: 'true' | 'false';
   @IsOptional() @IsEnum(NotificationType) type?: NotificationType;
+}
+
+class PushKeysDto {
+  @IsString() @MaxLength(200) p256dh!: string;
+  @IsString() @MaxLength(100) auth!: string;
+}
+export class PushSubscribeDto {
+  @IsUrl({ protocols: ['https'], require_protocol: true }) @MaxLength(1000) endpoint!: string;
+  @IsDefined() @IsObject() @ValidateNested() @Type(() => PushKeysDto) keys!: PushKeysDto;
+}
+export class PushUnsubscribeDto {
+  @IsString() @MaxLength(1000) endpoint!: string;
 }
 
 const select = {
@@ -66,7 +80,40 @@ export class NotificationsService {
 @ApiTags('Notifications')
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly push: PushService,
+  ) {}
+
+  /** 웹 푸시 공개키 (VAPID). 미설정 배포는 enabled=false */
+  @Get('push/key')
+  pushKey() {
+    return this.push.publicKey();
+  }
+
+  @Get('push/status')
+  async pushStatus(@CurrentUser() u: AuthContext) {
+    return { ...this.push.publicKey(), devices: await this.push.count(u.userId) };
+  }
+
+  @Post('push/subscribe')
+  @HttpCode(200)
+  pushSubscribe(@CurrentUser() u: AuthContext, @Body() dto: PushSubscribeDto, @Headers('user-agent') ua?: string) {
+    return this.push.subscribe(u.userId, { endpoint: dto.endpoint, p256dh: dto.keys.p256dh, auth: dto.keys.auth }, ua);
+  }
+
+  @Post('push/unsubscribe')
+  @HttpCode(200)
+  pushUnsubscribe(@CurrentUser() u: AuthContext, @Body() dto: PushUnsubscribeDto) {
+    return this.push.unsubscribe(u.userId, dto.endpoint);
+  }
+
+  /** 본인 기기로 테스트 알림 발송 */
+  @Post('push/test')
+  @HttpCode(200)
+  async pushTest(@CurrentUser() u: AuthContext) {
+    return this.push.sendNow([u.userId], { title: '오감 알림 테스트', body: '이 기기에서 알림을 받을 수 있습니다.', link: '/admin/notifications', tag: 'push-test' });
+  }
 
   @Get()
   list(@CurrentUser() u: AuthContext, @Query() q: NotificationQueryDto) {

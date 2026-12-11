@@ -27,6 +27,8 @@ export interface AppConfig {
     supabaseBucket: string;
   };
   smtp: { enabled: boolean; host?: string; port: number; user?: string; pass?: string; from?: string };
+  /** 웹 푸시(VAPID). 세 값이 모두 있을 때만 활성 */
+  push: { enabled: boolean; publicKey?: string; privateKey?: string; subject: string };
   ipHashSalt: string;
   /** 비밀값 암호화 키 (32바이트, base64/hex). MFA 비밀키·큐 페이로드 암호화에 사용 */
   encryptionKey: string;
@@ -104,6 +106,12 @@ export function loadConfig(): AppConfig {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
       from: process.env.SMTP_FROM,
+    },
+    push: {
+      enabled: !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
+      publicKey: process.env.VAPID_PUBLIC_KEY || undefined,
+      privateKey: process.env.VAPID_PRIVATE_KEY || undefined,
+      subject: process.env.VAPID_SUBJECT || 'mailto:admin@oogam.co.kr',
     },
     ipHashSalt: required('IP_HASH_SALT', 'dev-only-ip-salt'),
     encryptionKey: required('APP_ENCRYPTION_KEY', 'ZGV2LW9ubHktZW5jcnlwdGlvbi1rZXktMzJieXRlcyE='),

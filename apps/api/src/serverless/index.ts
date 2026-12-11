@@ -222,4 +222,5 @@ export function sessionCookieName(): string {
   return loadConfig().cookie.sessionName;
 }
 
+export { drainPending } from '../common/notify/push.service';
 export type { AuthContext, ReadOpts };

@@ -1,4 +1,4 @@
-import type { NextRequest } from 'next/server';
+import { after, type NextRequest } from 'next/server';
 import { loadBackend } from '@/lib/cms-backend';
 
 export const runtime = 'nodejs';
@@ -18,7 +18,8 @@ async function proxy(req: NextRequest): Promise<Response> {
     return Response.json({ statusCode: 404, message: 'Not Found' }, { status: 404 });
   }
   try {
-    const port = await (await loadBackend()).internalPort();
+    const backend = await loadBackend();
+    const port = await backend.internalPort();
     const headers = new Headers();
     req.headers.forEach((v, k) => {
       if (!HOP.has(k)) headers.set(k, v);
@@ -40,6 +41,8 @@ async function proxy(req: NextRequest): Promise<Response> {
       if (!HOP.has(k) && k !== 'set-cookie' && k !== 'content-encoding') out.set(k, v);
     });
     for (const c of upstream.headers.getSetCookie()) out.append('set-cookie', c);
+    // 웹 푸시 등 응답 후에 끝나는 작업을 함수 종료 전에 마무리한다
+    after(() => backend.drainPending());
     return new Response(upstream.body, { status: upstream.status, headers: out });
   } catch (e) {
     // 백엔드 모듈 자체를 불러오지 못한 경우(배포 패키지 문제) — 연결 문자열 등 비밀값은 출력하지 않는다

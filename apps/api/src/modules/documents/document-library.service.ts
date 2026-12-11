@@ -7,7 +7,7 @@ const RECENT_LIMIT = 20;
 const FAVORITE_LIMIT = 100;
 const POSITION_STEP = 1024;
 
-interface PageItem {
+export interface PageItem {
   id: string;
   title: string;
   icon: string | null;

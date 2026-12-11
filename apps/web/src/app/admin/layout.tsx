@@ -8,6 +8,9 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: { default: 'OOGAM Workspace', template: '%s · OOGAM Workspace' },
   robots: { index: false, follow: false },
+  manifest: '/manifest.webmanifest',
+  icons: { apple: '/pwa/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: '오감', statusBarStyle: 'black' },
 };
 
 export default async function AdminRootLayout({ children }: { children: React.ReactNode }) {
