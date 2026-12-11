@@ -1,7 +1,7 @@
 'use client';
 import type { JSONContent } from '@tiptap/react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiDelete, apiGet, apiPatch, apiPost, csrfToken, ApiError, type Paginated } from '@/lib/api';
+import { api, apiDelete, apiGet, apiPatch, apiPost, csrfToken, ApiError, type Paginated } from '@/lib/api';
 
 export type AccessLevel = 'VIEW' | 'COMMENT' | 'EDIT' | 'FULL';
 export type Visibility = 'WORKSPACE' | 'PRIVATE' | 'RESTRICTED';
@@ -42,6 +42,18 @@ export interface DocumentDetail {
   breadcrumbs: { id: string; title: string; icon: string | null }[];
   childCount: number;
   hasYState: boolean;
+  favorite?: boolean;
+}
+
+/** 즐겨찾기·최근·백링크 항목 */
+export interface PageRef {
+  id: string;
+  title: string;
+  icon: string | null;
+  parentId: string | null;
+  workspaceId: string;
+  updatedAt: string;
+  visitedAt?: string;
 }
 
 export interface DocListItem {
@@ -121,7 +133,41 @@ export const docKeys = {
   version: (id: string, sid: string) => ['docs', 'version', id, sid] as const,
   access: (id: string) => ['docs', 'access', id] as const,
   comments: (id: string) => ['comments', 'PAGE', id] as const,
+  favorites: ['docs', 'favorites'] as const,
+  recent: ['docs', 'recent'] as const,
+  backlinks: (id: string) => ['docs', 'backlinks', id] as const,
 };
+
+export function useFavorites() {
+  return useQuery({ queryKey: docKeys.favorites, queryFn: () => apiGet<PageRef[]>('/documents/favorites') });
+}
+
+export function useRecentDocs(enabled = true) {
+  return useQuery({ queryKey: docKeys.recent, queryFn: () => apiGet<PageRef[]>('/documents/recent'), enabled });
+}
+
+export function useBacklinks(id: string) {
+  return useQuery({ queryKey: docKeys.backlinks(id), queryFn: () => apiGet<PageRef[]>(`/documents/${id}/backlinks`) });
+}
+
+/** 즐겨찾기 추가·해제·순서 */
+export function useFavoriteActions() {
+  const qc = useQueryClient();
+  const done = (id?: string) => {
+    qc.invalidateQueries({ queryKey: docKeys.favorites });
+    if (id) qc.invalidateQueries({ queryKey: docKeys.doc(id) });
+  };
+  return {
+    toggle: useMutation({
+      mutationFn: ({ id, on }: { id: string; on: boolean }) => (on ? api(`/documents/${id}/favorite`, { method: 'PUT' }) : apiDelete(`/documents/${id}/favorite`)),
+      onSuccess: (_d, v) => done(v.id),
+    }),
+    reorder: useMutation({
+      mutationFn: (pageIds: string[]) => apiPost<PageRef[]>('/documents/favorites/order', { pageIds }),
+      onSuccess: (data) => qc.setQueryData(docKeys.favorites, data),
+    }),
+  };
+}
 
 export function useDocTree() {
   return useQuery({
@@ -189,7 +235,7 @@ export function useDocActions() {
     restore: useMutation({ mutationFn: (id: string) => apiPost<{ count: number; movedToRoot: boolean }>(`/documents/${id}/restore`), onSuccess: () => invalidate() }),
     purge: useMutation({ mutationFn: (id: string) => apiDelete(`/documents/${id}/permanent`), onSuccess: () => invalidate() }),
     update: useMutation({
-      mutationFn: ({ id, ...body }: { id: string; title?: string; icon?: string | null; isTemplate?: boolean }) => apiPatch(`/documents/${id}`, body),
+      mutationFn: ({ id, ...body }: { id: string; title?: string; icon?: string | null; coverUrl?: string | null; isTemplate?: boolean }) => apiPatch(`/documents/${id}`, body),
       onSuccess: (_d, v) => { invalidate(); qc.invalidateQueries({ queryKey: docKeys.doc(v.id) }); },
     }),
   };

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { DbPropertyType, DbViewType } from '@prisma/client';
-import { isIsoDate, type PropLike } from './schema';
+import { effType, isIsoDate, type PropLike } from './schema';
 
 /**
  * 행 필터/정렬/그룹 엔진 + 뷰 설정 검증.
@@ -53,15 +53,15 @@ export function validateFilter(f: unknown, props: Map<string, PropLike>, path: s
   if (Object.keys(rest).length) throw new BadRequestException(`${path}: 허용되지 않는 필드가 있습니다.`);
   if (typeof propertyId !== 'string' || !props.has(propertyId)) throw new BadRequestException(`${path}.propertyId: 존재하지 않는 속성입니다.`);
   const prop = props.get(propertyId)!;
-  const ops = OPERATORS[prop.type] ?? [];
+  const ops = OPERATORS[effType(prop)] ?? [];
   if (typeof operator !== 'string' || !ops.includes(operator)) {
-    throw new BadRequestException(`${path}.operator: ${prop.name}(${prop.type}) 속성은 ${ops.join(', ')} 연산자만 지원합니다.`);
+    throw new BadRequestException(`${path}.operator: ${prop.name}(${effType(prop)}) 속성은 ${ops.join(', ')} 연산자만 지원합니다.`);
   }
   if (!NO_VALUE.includes(operator)) {
     if (value === undefined || value === null || value === '') throw new BadRequestException(`${path}.value: 비교 값이 필요합니다.`);
-    if (prop.type === 'NUMBER' && (typeof value !== 'number' || !Number.isFinite(value))) throw new BadRequestException(`${path}.value: 숫자여야 합니다.`);
-    if (prop.type === 'DATE' && !isIsoDate(value)) throw new BadRequestException(`${path}.value: ISO 날짜여야 합니다.`);
-    if (['TITLE', 'TEXT', 'URL', 'SELECT', 'MULTI_SELECT', 'PERSON', 'RELATION'].includes(prop.type) && (typeof value !== 'string' || value.length > 500)) {
+    if (effType(prop) === 'NUMBER' && (typeof value !== 'number' || !Number.isFinite(value))) throw new BadRequestException(`${path}.value: 숫자여야 합니다.`);
+    if (effType(prop) === 'DATE' && !isIsoDate(value)) throw new BadRequestException(`${path}.value: ISO 날짜여야 합니다.`);
+    if (['TITLE', 'TEXT', 'URL', 'SELECT', 'MULTI_SELECT', 'PERSON', 'RELATION'].includes(effType(prop)) && (typeof value !== 'string' || value.length > 500)) {
       throw new BadRequestException(`${path}.value: 500자 이하 문자열이어야 합니다.`);
     }
   }
@@ -122,7 +122,7 @@ export function validateViewConfig(raw: Record<string, unknown> | undefined, pro
   }
   if (c.datePropertyId !== undefined && c.datePropertyId !== null) {
     const p = typeof c.datePropertyId === 'string' ? map.get(c.datePropertyId) : undefined;
-    if (!p || p.type !== 'DATE') throw new BadRequestException('config.datePropertyId: 날짜 속성이어야 합니다.');
+    if (!p || effType(p) !== 'DATE') throw new BadRequestException('config.datePropertyId: 날짜 속성이어야 합니다.');
     out.datePropertyId = p.id;
   } else if (c.datePropertyId === null) out.datePropertyId = null;
   if (c.propertyWidths !== undefined) {
@@ -144,7 +144,7 @@ export function validateViewConfig(raw: Record<string, unknown> | undefined, pro
 export function sanitizeViewConfig(raw: unknown, props: PropLike[]): ViewConfig {
   const c = isObj(raw) ? raw : {};
   const map = new Map(props.map((p) => [p.id, p]));
-  const filters = Array.isArray(c.filters) ? (c.filters as Filter[]).filter((f) => isObj(f) && map.has(f.propertyId) && (OPERATORS[map.get(f.propertyId)!.type] ?? []).includes(f.operator)) : undefined;
+  const filters = Array.isArray(c.filters) ? (c.filters as Filter[]).filter((f) => isObj(f) && map.has(f.propertyId) && (OPERATORS[effType(map.get(f.propertyId)!)] ?? []).includes(f.operator)) : undefined;
   const sorts = Array.isArray(c.sorts) ? (c.sorts as Sort[]).filter((s) => isObj(s) && (map.has(s.propertyId) || (SYSTEM_SORT_FIELDS as readonly string[]).includes(s.propertyId))) : undefined;
   return {
     ...(c as ViewConfig),
@@ -167,7 +167,7 @@ function matches(row: RowLike, f: Filter, prop: PropLike): boolean {
     case 'is_checked': return v === true;
     case 'is_not_checked': return v !== true;
   }
-  if (prop.type === 'DATE') {
+  if (effType(prop) === 'DATE') {
     const start = (v as { start?: string } | undefined)?.start;
     if (!start) return false;
     const a = Date.parse(start);
@@ -181,7 +181,7 @@ function matches(row: RowLike, f: Filter, prop: PropLike): boolean {
     }
     return false;
   }
-  if (prop.type === 'NUMBER') {
+  if (effType(prop) === 'NUMBER') {
     if (typeof v !== 'number') return f.operator === 'not_equals';
     const n = f.value as number;
     switch (f.operator) {
@@ -194,7 +194,7 @@ function matches(row: RowLike, f: Filter, prop: PropLike): boolean {
     }
     return false;
   }
-  if (Array.isArray(v) || ['MULTI_SELECT', 'PERSON', 'RELATION'].includes(prop.type)) {
+  if (Array.isArray(v) || ['MULTI_SELECT', 'PERSON', 'RELATION'].includes(effType(prop))) {
     const arr = Array.isArray(v) ? v : [];
     if (f.operator === 'contains') return arr.includes(f.value);
     if (f.operator === 'not_contains') return !arr.includes(f.value);
@@ -203,8 +203,8 @@ function matches(row: RowLike, f: Filter, prop: PropLike): boolean {
   const s = typeof v === 'string' ? v : '';
   const q = String(f.value);
   switch (f.operator) {
-    case 'equals': return prop.type === 'SELECT' ? s === q : s.toLowerCase() === q.toLowerCase();
-    case 'not_equals': return prop.type === 'SELECT' ? s !== q : s.toLowerCase() !== q.toLowerCase();
+    case 'equals': return effType(prop) === 'SELECT' ? s === q : s.toLowerCase() === q.toLowerCase();
+    case 'not_equals': return effType(prop) === 'SELECT' ? s !== q : s.toLowerCase() !== q.toLowerCase();
     case 'contains': return s.toLowerCase().includes(q.toLowerCase());
     case 'not_contains': return !s.toLowerCase().includes(q.toLowerCase());
     case 'starts_with': return s.toLowerCase().startsWith(q.toLowerCase());
@@ -228,7 +228,7 @@ function sortKey(row: RowLike, propertyId: string, props: Map<string, PropLike>)
   const prop = props.get(propertyId);
   const v = row.cells[propertyId];
   if (!prop || isEmpty(v)) return null;
-  switch (prop.type) {
+  switch (effType(prop)) {
     case 'NUMBER': return v as number;
     case 'CHECKBOX': return v ? 1 : 0;
     case 'DATE': return Date.parse((v as { start: string }).start);

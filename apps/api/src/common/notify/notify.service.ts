@@ -3,6 +3,7 @@ import { EntityType, NotificationType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { QueueService } from '../queue/queue.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { PushService } from './push.service';
 
 /** 메신저 '알림함'(개인 알림 대화방)에도 보내는 알림 종류 */
 const MESSENGER_TYPES: NotificationType[] = ['TASK_ASSIGNED', 'TASK_DUE', 'APPROVAL_REQUESTED', 'APPROVAL_COMPLETED', 'APPROVAL_CHANGES_REQUESTED'];
@@ -31,6 +32,7 @@ export class NotifyService {
     private readonly prisma: PrismaService,
     private readonly queue: QueueService,
     @Optional() private readonly realtime?: RealtimeService,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   async send(input: NotifyInput, tx: Prisma.TransactionClient = this.prisma): Promise<void> {
@@ -58,6 +60,7 @@ export class NotifyService {
       for (const userId of recipients) await this.postToBotRoom(tx, input, userId);
     }
     await this.realtime?.signal(recipients, { kind: 'notification' });
+    this.push?.dispatch(recipients, { title: input.title, body: input.body, link: input.link, tag: input.entityId ?? undefined });
   }
 
   /** 개인 알림함 대화방에 시스템 메시지 기록 (방이 없으면 만든다) */
@@ -81,5 +84,5 @@ export class NotifyService {
 }
 
 @Global()
-@Module({ providers: [NotifyService], exports: [NotifyService] })
+@Module({ providers: [NotifyService, PushService], exports: [NotifyService, PushService] })
 export class NotifyModule {}

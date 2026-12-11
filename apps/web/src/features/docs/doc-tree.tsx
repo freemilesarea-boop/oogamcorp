@@ -3,7 +3,7 @@ import {
   DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent,
 } from '@dnd-kit/core';
 import {
-  ArrowDown, ArrowUp, ChevronRight, Copy, CopyPlus, CornerLeftUp, FileText, LayoutTemplate, Lock, MoreHorizontal, Plus, Search, Trash2, Users,
+  ArrowDown, ArrowUp, ChevronRight, Clock, Copy, CopyPlus, CornerLeftUp, FileText, LayoutTemplate, Lock, MoreHorizontal, Plus, Search, Star, Trash2, Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Skeleton } from '@/components/ui/misc';
 import { useCan } from '@/lib/auth';
 import { cn } from '@/lib/utils';
-import { atLeast, useCreateDocument, useDocActions, useDocTree, useMoveDocument, type TreeNode } from './api';
+import { atLeast, useCreateDocument, useDocActions, useDocTree, useFavorites, useMoveDocument, useRecentDocs, type PageRef, type TreeNode } from './api';
 
 const EXPANDED_KEY = 'oogam.docs.expanded';
 type Zone = 'before' | 'inside' | 'after';
@@ -160,6 +160,7 @@ export function DocTree({ onNavigate }: { onNavigate?: () => void }) {
         <SideLink href="/admin/docs?view=templates" icon={LayoutTemplate} label="템플릿" onClick={onNavigate} />
         <SideLink href="/admin/docs?view=trash" icon={Trash2} label="휴지통" onClick={onNavigate} />
       </div>
+      <QuickLists activeId={activeId} onNavigate={onNavigate} />
       <div className="flex items-center justify-between px-3 pb-1 pt-2">
         <span className="text-xs font-medium text-muted-foreground">{tree.data?.workspace.name ?? '워크스페이스'}</span>
         {canWrite && (
@@ -333,5 +334,52 @@ function TreeItem(props: ItemProps) {
         </ul>
       )}
     </li>
+  );
+}
+
+/** 즐겨찾기 + 최근 본 문서 (각각 접기 가능, 최근은 5개) */
+function QuickLists({ activeId, onNavigate }: { activeId: string | null; onNavigate?: () => void }) {
+  const fav = useFavorites();
+  const recent = useRecentDocs();
+  const [open, setOpen] = useState<{ fav: boolean; recent: boolean }>({ fav: true, recent: false });
+  const section = (key: 'fav' | 'recent', label: string, Icon: typeof Star, list: PageRef[] | undefined, empty: string) => (
+    <div className="px-1">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}
+        aria-expanded={open[key]}
+        className="flex w-full items-center gap-1 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted"
+      >
+        <ChevronRight className={cn('size-3 transition-transform', open[key] && 'rotate-90')} />
+        <Icon className="size-3.5" /> {label}
+      </button>
+      {open[key] && (
+        <ul className="mb-1">
+          {!list?.length ? (
+            <li className="px-3 py-1 text-[11px] text-muted-foreground">{empty}</li>
+          ) : (
+            list.map((p) => (
+              <li key={p.id}>
+                <Link
+                  href={`/admin/docs/${p.id}`}
+                  onClick={onNavigate}
+                  aria-current={activeId === p.id ? 'page' : undefined}
+                  className={cn('flex items-center gap-1.5 rounded px-2 py-1 pl-6 text-sm hover:bg-muted', activeId === p.id && 'bg-muted font-medium')}
+                >
+                  <span aria-hidden className="w-4 shrink-0 text-center text-[13px]">{p.icon ?? <FileText className="inline size-3.5 text-muted-foreground" />}</span>
+                  <span className="truncate">{p.title || '제목 없음'}</span>
+                </Link>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  );
+  return (
+    <div className="border-b border-border pb-1">
+      {section('fav', '즐겨찾기', Star, fav.data, '문서 오른쪽 위 ☆ 로 추가하세요')}
+      {section('recent', '최근 본 문서', Clock, recent.data?.slice(0, 5), '최근 본 문서가 없습니다')}
+    </div>
   );
 }

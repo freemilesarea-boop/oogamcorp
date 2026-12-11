@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, LoadingRows, PageHeader, Pagination } from '@/c
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PushSettingsCard } from '@/features/push/push';
 import { apiDelete, apiGet, apiPost, type Paginated } from '@/lib/api';
 import { cn, formatDateTime, timeAgo } from '@/lib/utils';
 
@@ -57,6 +58,7 @@ export default function NotificationsPage() {
         description="업무 배정, 결재, 멘션, 공지 알림을 한 곳에서 확인합니다."
         actions={<Button variant="outline" size="sm" onClick={() => readAll.mutate()} loading={readAll.isPending}><CheckCheck />모두 읽음</Button>}
       />
+      <PushSettingsCard />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Tabs value={tab} onValueChange={(v) => { setTab(v as 'all' | 'unread'); setPage(1); }}>
           <TabsList>

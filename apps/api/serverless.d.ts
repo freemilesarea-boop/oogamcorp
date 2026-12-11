@@ -35,6 +35,8 @@ export interface ServerlessPublicSite {
 
 export function handle(req: IncomingMessage, res: ServerResponse): Promise<void>;
 export function internalPort(): Promise<number>;
+/** 응답 후 진행 중인 백그라운드 작업(웹 푸시 발송 등)이 끝날 때까지 기다린다 */
+export function drainPending(): Promise<void>;
 export function publicSite(): Promise<ServerlessPublicSite>;
 export function resolveSession(token: string | undefined): Promise<ServerlessAuthContext | null>;
 export function sessionCookieName(): string;

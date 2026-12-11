@@ -1,9 +1,10 @@
 'use client';
 import * as Popover from '@radix-ui/react-popover';
 import {
-  AlertTriangle, Check, CloudOff, Copy, FilePlus2, History, LayoutTemplate, Loader2, Lock, MessageSquare, MoreHorizontal, Share2, SmilePlus, Trash2, Users, Wifi, X,
+  AlertTriangle, Check, CloudOff, Copy, FilePlus2, History, ImagePlus, LayoutTemplate, Link2, Loader2, Lock, MessageSquare, MoreHorizontal, Share2, SmilePlus, Star, Trash2, Users, Wifi, X,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -13,9 +14,10 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCan, useMe } from '@/lib/auth';
 import { cn, formatDateTime, timeAgo } from '@/lib/utils';
-import { ACCESS_LABEL, atLeast, useCreateDocument, useDocActions, useDocument, type DocumentDetail } from './api';
+import { ACCESS_LABEL, atLeast, uploadFile, useBacklinks, useCreateDocument, useDocActions, useDocument, useFavoriteActions, type DocumentDetail } from './api';
 import { DocEditor, type SaveStatus } from './editor/doc-editor';
-import { useCollab, type CollabState } from './editor/use-collab';
+import { COLLAB_URL, useCollab, type Peer } from './editor/use-collab';
+import { useDocSync } from './editor/use-doc-sync';
 import { userColor } from './extensions';
 import { CommentsPanel } from './panels/comments-panel';
 import { ShareDialog } from './panels/share-dialog';
@@ -34,9 +36,20 @@ function DocView({ doc, refetch }: { doc: DocumentDetail; refetch: () => Promise
   const can = useCan();
   const me = useMe();
   const router = useRouter();
-  const editable = atLeast(doc.access, 'EDIT') && can('docs.write');
+  const qc = useQueryClient();
+  // 문서를 열면 서버가 '최근 본 문서'에 기록한다 → 사이드바 목록 갱신
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: ['docs', 'recent'] });
+  }, [doc.id, qc]);
   const canComment = atLeast(doc.access, 'COMMENT');
-  const collab = useCollab(doc.id, true);
+  const cursorUser = { name: me.user.name, color: userColor(me.user.id) };
+  // 공동 편집: 별도 서버(NEXT_PUBLIC_COLLAB_URL)가 있으면 그 방식, 없으면 API 동기화 방식
+  const hp = useCollab(doc.id, !!COLLAB_URL);
+  const ds = useDocSync(doc.id, !COLLAB_URL, cursorUser);
+  const collab: CollabView = COLLAB_URL
+    ? { status: hp.status, provider: hp.provider ? { document: hp.provider.document, awareness: hp.provider.awareness } : null, peers: hp.peers, pending: false, live: true, readOnly: false }
+    : { status: ds.status, provider: ds.provider, peers: ds.peers, pending: ds.pending, live: ds.live, readOnly: ds.readOnly };
+  const editable = atLeast(doc.access, 'EDIT') && can('docs.write') && !collab.readOnly;
   const [status, setStatus] = useState<SaveStatus>({ kind: 'idle' });
   const [editorKey, setEditorKey] = useState(0);
   const [overwrite, setOverwrite] = useState<{ version: number; nonce: number } | null>(null);
@@ -93,6 +106,7 @@ function DocView({ doc, refetch }: { doc: DocumentDetail; refetch: () => Promise
           </p>
         )}
 
+        <CoverBlock doc={doc} editable={editable} />
         <TitleBlock doc={doc} editable={editable} />
 
         <div className="mt-6">
@@ -105,12 +119,13 @@ function DocView({ doc, refetch }: { doc: DocumentDetail; refetch: () => Promise
               content={snapshot.content}
               version={snapshot.version}
               editable={editable}
-              collab={mode === 'collab' && collab.provider ? { provider: collab.provider, user: { name: me.user.name, color: userColor(me.user.id) } } : null}
+              collab={mode === 'collab' && collab.provider ? { provider: collab.provider, user: cursorUser } : null}
               onStatus={setStatus}
               overwrite={overwrite}
             />
           )}
         </div>
+        <Backlinks pageId={doc.id} />
       </article>
 
       {panel && (
@@ -142,10 +157,25 @@ function DocView({ doc, refetch }: { doc: DocumentDetail; refetch: () => Promise
   );
 }
 
-function StatusIndicator({ status, collab, mode }: { status: SaveStatus; collab: CollabState; mode: 'collab' | 'rest' | 'pending' }) {
+/** 공동 편집 상태 (별도 서버 방식·API 동기화 방식 공통) */
+interface CollabView {
+  status: 'disabled' | 'connecting' | 'connected' | 'disconnected' | 'unavailable';
+  provider: { document: import('yjs').Doc; awareness: import('y-protocols/awareness').Awareness | null } | null;
+  peers: Peer[];
+  pending: boolean;
+  live: boolean;
+  readOnly: boolean;
+}
+
+function StatusIndicator({ status, collab, mode }: { status: SaveStatus; collab: CollabView; mode: 'collab' | 'rest' | 'pending' }) {
   if (mode === 'collab') {
-    if (collab.status === 'connected') return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Wifi className="size-3.5 text-green-600" /> 실시간 연결됨</span>;
-    return <span className="inline-flex items-center gap-1 text-xs text-amber-600" title="연결이 복구되면 변경 내용이 자동으로 병합됩니다."><CloudOff className="size-3.5" /> 연결 끊김 · 재연결 중</span>;
+    if (collab.status === 'disconnected') return <span className="inline-flex items-center gap-1 text-xs text-amber-600" title="연결이 복구되면 변경 내용이 자동으로 합쳐집니다."><CloudOff className="size-3.5" /> 연결 끊김 · 다시 시도 중</span>;
+    if (collab.pending) return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> 저장 중</span>;
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={collab.live ? '다른 사람의 편집이 바로 반영됩니다.' : '실시간 연결 없이 몇 초마다 다른 사람의 편집을 확인합니다.'}>
+        {collab.live ? <Wifi className="size-3.5 text-green-600" /> : <Check className="size-3.5" />} 저장됨{collab.live ? ' · 실시간' : ''}
+      </span>
+    );
   }
   if (mode === 'pending') return <span className="text-xs text-muted-foreground">연결 중…</span>;
   switch (status.kind) {
@@ -154,7 +184,7 @@ function StatusIndicator({ status, collab, mode }: { status: SaveStatus; collab:
     case 'saved': return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={formatDateTime(status.at)}><Check className="size-3.5" /> 저장됨</span>;
     case 'conflict': return <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600"><AlertTriangle className="size-3.5" /> 충돌</span>;
     case 'error': return <span className="inline-flex items-center gap-1 text-xs text-red-600" title={status.message}><AlertTriangle className="size-3.5" /> 저장 실패 · 다시 시도합니다</span>;
-    default: return <span className="text-xs text-muted-foreground">{collab.status === 'unavailable' ? '자동 저장 (실시간 서버 미연결)' : '자동 저장'}</span>;
+    default: return <span className="text-xs text-muted-foreground">자동 저장</span>;
   }
 }
 
@@ -164,7 +194,7 @@ function DocHeader({
   doc: DocumentDetail;
   editable: boolean;
   status: SaveStatus;
-  collab: CollabState;
+  collab: CollabView;
   mode: 'collab' | 'rest' | 'pending';
   onShare: () => void;
   panel: 'comments' | 'versions' | null;
@@ -175,6 +205,7 @@ function DocHeader({
   const can = useCan();
   const { duplicate, remove, update } = useDocActions();
   const create = useCreateDocument();
+  const fav = useFavoriteActions();
   const onError = (e: unknown) => toast.error((e as Error).message);
   return (
     <header className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -200,6 +231,16 @@ function DocHeader({
             ))}
           </div>
         )}
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={doc.favorite ? '즐겨찾기 해제' : '즐겨찾기에 추가'}
+          aria-pressed={!!doc.favorite}
+          title={doc.favorite ? '즐겨찾기 해제' : '즐겨찾기에 추가'}
+          onClick={() => fav.toggle.mutate({ id: doc.id, on: !doc.favorite }, { onError })}
+        >
+          <Star className={cn(doc.favorite && 'fill-amber-400 text-amber-500')} />
+        </Button>
         <Button size="sm" variant="ghost" onClick={onShare}><Share2 /> 공유</Button>
         <Button size="icon-sm" variant={panel === 'comments' ? 'secondary' : 'ghost'} onClick={() => onPanel('comments')} aria-label="댓글" aria-pressed={panel === 'comments'} title="댓글"><MessageSquare /></Button>
         <Button size="icon-sm" variant={panel === 'versions' ? 'secondary' : 'ghost'} onClick={() => onPanel('versions')} aria-label="버전 기록" aria-pressed={panel === 'versions'} title="버전 기록"><History /></Button>
@@ -324,5 +365,75 @@ function TitleBlock({ doc, editable }: { doc: DocumentDetail; editable: boolean 
         className="block w-full resize-none overflow-hidden bg-transparent text-3xl font-bold leading-tight tracking-tight placeholder:text-gray-300 focus:outline-none dark:placeholder:text-gray-700 md:text-4xl"
       />
     </div>
+  );
+}
+
+/** 커버 이미지: 업로드(이미지) → 문서에 연결. 편집 권한이 있으면 바꾸기·제거 */
+function CoverBlock({ doc, editable }: { doc: DocumentDetail; editable: boolean }) {
+  const { update } = useDocActions();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const pick = () => input.current?.click();
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('이미지 파일만 커버로 쓸 수 있습니다.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const up = await uploadFile(file, doc.id);
+      await update.mutateAsync({ id: doc.id, coverUrl: up.url });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const fileInput = <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void onFile(f); }} />;
+  if (!doc.coverUrl) {
+    if (!editable) return null;
+    return (
+      <div className="group/cover -mt-2 mb-1">
+        <button type="button" onClick={pick} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-sm text-muted-foreground opacity-0 hover:bg-muted focus-visible:opacity-100 group-hover/cover:opacity-100 [@media(hover:none)]:opacity-100">
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />} 커버 추가
+        </button>
+        {fileInput}
+      </div>
+    );
+  }
+  return (
+    <div className="group/cover relative -mx-4 mb-6 h-40 overflow-hidden rounded-lg bg-muted sm:mx-0 sm:h-52">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={doc.coverUrl} alt="" className="size-full object-cover" />
+      {editable && (
+        <div className="absolute bottom-2 right-2 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/cover:opacity-100 [@media(hover:none)]:opacity-100">
+          <Button size="sm" variant="secondary" onClick={pick} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <ImagePlus />} 커버 바꾸기</Button>
+          <Button size="sm" variant="secondary" onClick={() => update.mutate({ id: doc.id, coverUrl: null })}>제거</Button>
+        </div>
+      )}
+      {fileInput}
+    </div>
+  );
+}
+
+/** 이 문서를 @문서 로 언급한 문서 */
+function Backlinks({ pageId }: { pageId: string }) {
+  const q = useBacklinks(pageId);
+  if (!q.data?.length) return null;
+  return (
+    <section aria-label="이 문서를 언급한 문서" className="mt-12 border-t border-border pt-4">
+      <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Link2 className="size-3.5" /> 이 문서를 언급한 문서 {q.data.length}개</h2>
+      <ul className="flex flex-wrap gap-2">
+        {q.data.map((p) => (
+          <li key={p.id}>
+            <Link href={`/admin/docs/${p.id}`} className="inline-flex max-w-xs items-center gap-1.5 rounded-md border border-border px-2 py-1 text-sm hover:bg-muted">
+              <span aria-hidden>{p.icon ?? '📄'}</span>
+              <span className="truncate">{p.title || '제목 없음'}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

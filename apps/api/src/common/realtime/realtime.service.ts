@@ -40,6 +40,25 @@ export class RealtimeService {
     return 'oogam-u-' + createHmac('sha256', secret).update(`realtime-topic:${userId}`).digest('base64url').slice(0, 32);
   }
 
+  /** 문서 공동 편집 채널 이름 (문서별, 추측 불가). 열람 권한이 있는 사람에게만 알려 준다 */
+  docTopicFor(pageId: string, secret = loadConfig().encryptionKey): string {
+    return 'oogam-d-' + createHmac('sha256', secret).update(`realtime-doc:${pageId}`).digest('base64url').slice(0, 32);
+  }
+
+  /** 문서 채널 접속 정보 (설정이 없으면 null → 화면은 주기적 확인으로 동작) */
+  docClientConfig(pageId: string): RealtimeClientConfig | null {
+    const s = this.settings();
+    if (!s) return null;
+    return { url: s.url, key: s.publicKey, topic: this.docTopicFor(pageId, s.secret) };
+  }
+
+  /** 문서 변경 신호: 순번만 보낸다 (내용 없음 — 화면이 API 로 변경분을 받아 간다) */
+  async signalDoc(pageId: string, seq: number): Promise<void> {
+    const s = this.settings();
+    if (!s) return;
+    await this.post(s, [{ topic: this.docTopicFor(pageId, s.secret), event: 'doc', payload: { kind: 'doc', seq } }]);
+  }
+
   clientConfig(userId: string): RealtimeClientConfig | null {
     const s = this.settings();
     if (!s) return null;
@@ -53,6 +72,10 @@ export class RealtimeService {
     if (!s || ids.length === 0) return;
     const payload = { kind: signal.kind, ...(signal.roomId ? { roomId: signal.roomId } : {}) };
     const messages = ids.map((id) => ({ topic: this.topicFor(id, s.secret), event: 'signal', payload }));
+    await this.post(s, messages);
+  }
+
+  private async post(s: { url: string; serviceKey: string }, messages: { topic: string; event: string; payload: object }[]): Promise<void> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 2000);
     try {

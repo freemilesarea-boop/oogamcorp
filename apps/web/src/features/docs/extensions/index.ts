@@ -1,4 +1,3 @@
-import type { HocuspocusProvider } from '@hocuspocus/provider';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import Image from '@tiptap/extension-image';
@@ -12,16 +11,27 @@ import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import type { Extensions } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import type { Awareness } from 'y-protocols/awareness';
+import type * as Y from 'yjs';
 import { Callout } from './callout';
 import { FileAttachment } from './file-attachment';
+import { buildMention, MentionView, type MentionOptionsExtra } from './mention';
 import { SlashCommand, type SlashItem } from './slash-command';
 import { Toggle, ToggleContent, ToggleSummary } from './toggle';
 
 export const SAFE_URL = /^(https?:|mailto:|tel:|\/|#)/i;
 
+/** 공동 편집 연결 (Hocuspocus 제공자 또는 API 동기화) — Yjs 문서와 커서 공유(awareness) */
+export interface CollabProvider {
+  document: Y.Doc;
+  awareness: Awareness | null;
+}
+
 export interface BuildOptions {
   /** 실시간 협업 (Yjs). 지정 시 히스토리는 Collaboration 확장이 담당 */
-  collab?: { provider: HocuspocusProvider; user: { name: string; color: string } };
+  collab?: { provider: CollabProvider; user: { name: string; color: string } };
+  /** @사람·@문서 언급 (편집 모드). 없으면 렌더링만 */
+  mention?: MentionOptionsExtra;
   /** 슬래시 메뉴 항목 (편집 모드에서만) */
   getSlashItems?: () => SlashItem[];
   placeholder?: string;
@@ -58,11 +68,12 @@ export function buildExtensions(opts: BuildOptions = {}): Extensions {
     ToggleContent,
     Callout,
     FileAttachment,
+    opts.mention ? buildMention(opts.mention) : MentionView,
   ];
   if (opts.getSlashItems) exts.push(SlashCommand.configure({ getItems: opts.getSlashItems }));
   if (opts.collab) {
     exts.push(Collaboration.configure({ document: opts.collab.provider.document, field: 'default' }));
-    exts.push(CollaborationCursor.configure({ provider: opts.collab.provider, user: opts.collab.user }));
+    if (opts.collab.provider.awareness) exts.push(CollaborationCursor.configure({ provider: opts.collab.provider, user: opts.collab.user }));
   }
   return exts;
 }

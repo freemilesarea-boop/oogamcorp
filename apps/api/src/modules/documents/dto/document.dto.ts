@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateIf,
+  ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateIf,
 } from 'class-validator';
 import { AccessLevel, PageVisibility } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
@@ -65,4 +65,17 @@ export class GrantDto {
 
 export class VisibilityDto {
   @IsEnum(PageVisibility) visibility: PageVisibility;
+}
+
+export class SyncPushDto {
+  /** Yjs 변경분 (base64) */
+  @IsString() @MaxLength(800_000) update: string;
+}
+
+export class SyncPullQueryDto {
+  @Type(() => Number) @IsInt() @Min(0) since: number;
+}
+
+export class FavoriteOrderDto {
+  @IsArray() @ArrayMaxSize(100) @IsUUID('all', { each: true }) pageIds: string[];
 }

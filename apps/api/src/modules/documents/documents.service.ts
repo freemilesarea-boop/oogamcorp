@@ -10,6 +10,9 @@ import { DocumentAccessService, LEVEL_RANK, type PageLite } from './document-acc
 import {
   CreateDocumentDto, DocumentQueryDto, DuplicateDocumentDto, MoveDocumentDto, SaveContentDto, TreeQueryDto, UpdateDocumentDto,
 } from './dto/document.dto';
+import { DocumentLibraryService } from './document-library.service';
+import { DocumentSyncService } from './document-sync.service';
+import { PageEffectsService } from './page-effects.service';
 import { replaceYContent } from './ydoc';
 
 export const userSummary = { select: { id: true, name: true, email: true, avatarUrl: true } } as const;
@@ -49,6 +52,9 @@ export class DocumentsService {
     private readonly docAccess: DocumentAccessService,
     private readonly activity: ActivityService,
     private readonly audit: AuditService,
+    private readonly sync: DocumentSyncService,
+    private readonly effects: PageEffectsService,
+    private readonly library: DocumentLibraryService,
   ) {}
 
   private normalizeContent(content: unknown) {
@@ -129,7 +135,9 @@ export class DocumentsService {
     ]);
     const u = new Map(users.map((x) => [x.id, x]));
     const hasYState = (await this.prisma.page.count({ where: { id, yState: { not: null } } })) > 0;
+    const [favorite] = await Promise.all([this.library.isFavorite(auth, id), this.library.recordVisit(auth, id).catch(() => undefined)]);
     return {
+      favorite,
       ...page,
       access: level,
       createdBy: u.get(page.createdById) ?? null,
@@ -184,7 +192,7 @@ export class DocumentsService {
     if (page.version !== dto.baseVersion) {
       throw new ConflictException({ statusCode: 409, message: '다른 사용자가 먼저 문서를 수정했습니다. 최신 내용을 불러온 뒤 다시 편집하세요.', currentVersion: page.version });
     }
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const yState = page.yState ? replaceYContent(page.yState, content) : undefined;
       const res = await tx.page.updateMany({
         where: { id, version: dto.baseVersion, deletedAt: null },
@@ -194,6 +202,9 @@ export class DocumentsService {
         const cur = await tx.page.findUnique({ where: { id }, select: { version: true } });
         throw new ConflictException({ statusCode: 409, message: '다른 사용자가 먼저 문서를 수정했습니다. 최신 내용을 불러온 뒤 다시 편집하세요.', currentVersion: cur?.version });
       }
+      // 공동 편집 화면이 열려 있으면 바뀐 부분을 받아 가도록 변경 기록을 남긴다
+      const seq = yState && page.yState ? await this.sync.recordReplacement(tx, id, new Uint8Array(page.yState), yState, auth.userId) : null;
+      await this.effects.apply(tx, { organizationId: auth.organizationId, userId: auth.userId, name: auth.name }, page, content);
       const version = dto.baseVersion + 1;
       const last = await tx.pageSnapshot.findFirst({ where: { pageId: id }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
       let snapshot = false;
@@ -203,11 +214,12 @@ export class DocumentsService {
         snapshot = true;
       }
       const updatedAt = (await tx.page.findUnique({ where: { id }, select: { updatedAt: true } }))!.updatedAt;
-      return { version, updatedAt, snapshot };
+      return { version, updatedAt, snapshot, seq };
     });
+    await this.sync.signalAfter(id, result.seq);
+    const { seq: _seq, ...rest } = result;
+    return rest;
   }
-
-  // ───────────────────────── 트리 / 이동 ─────────────────────────
 
   async tree(auth: AuthContext, q: TreeQueryDto) {
     const ws = await this.docAccess.requireWorkspace(auth, q.workspaceId, false);

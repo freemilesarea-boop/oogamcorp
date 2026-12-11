@@ -31,6 +31,10 @@ grant select, insert, update, delete on oogam.calendar_feeds, oogam.external_cal
 -- 3단계: 메신저. 메시지·대화방은 무기한 보관 — 앱 계정은 삭제(DELETE) 권한이 없다(삭제는 내용만 지우는 UPDATE)
 grant select, insert, update on oogam.chat_rooms, oogam.chat_members, oogam.chat_messages, oogam.chat_presence to oogam_app;
 grant select, insert, update, delete on oogam.chat_reactions, oogam.chat_attachments to oogam_app;
+-- 4단계: 회의실·장비 예약, 문서 링크·멘션·즐겨찾기·최근 방문, 웹 푸시 구독
+grant select, insert, update on oogam.calendar_resources to oogam_app;
+grant select, insert, update, delete on oogam.event_resources, oogam.page_favorites, oogam.page_links, oogam.page_mentions, oogam.page_visits, oogam.push_subscriptions to oogam_app;
+grant usage, select on sequence oogam.page_updates_seq_seq to oogam_app;
 -- 활동 기록은 추가 전용
 grant select, insert on oogam.activity_logs to oogam_app;
 

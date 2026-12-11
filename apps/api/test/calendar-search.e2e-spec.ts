@@ -69,9 +69,10 @@ describe('Calendar & search', () => {
     expect(forCarol.body.events.map((e: { id: string }) => e.id)).toEqual([publicId]);
     expect((await carol.get(`/calendar/events/${privateId}`)).status).toBe(404);
     expect((await carol.post(`/calendar/events/${privateId}/respond`, { response: 'ACCEPTED' })).status).toBe(404);
-    // 범위 밖
+    // 12월: 단건 일정은 범위 밖, 매월 반복 일정은 12/20 회차로 펼쳐진다
     const dec = await bob.get('/calendar/events?from=2026-12-01T00:00:00.000Z&to=2026-12-31T00:00:00.000Z');
-    expect(dec.body.events).toHaveLength(0);
+    expect(dec.body.events).toHaveLength(1);
+    expect(dec.body.events[0]).toMatchObject({ id: publicId, startAt: '2026-12-20T00:00:00.000Z', recurring: true });
     expect((await bob.get('/calendar/events?from=2026-12-01T00:00:00.000Z&to=2026-11-01T00:00:00.000Z')).status).toBe(400);
   });
 

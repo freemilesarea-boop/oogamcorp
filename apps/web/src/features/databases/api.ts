@@ -19,7 +19,7 @@ export function useDatabases(params: { q?: string; page?: number; pageSize?: num
 }
 
 export function useDatabase(id: string) {
-  return useQuery({ queryKey: dbKeys.detail(id), queryFn: () => apiGet<DatabaseDetail>(`/databases/${id}`) });
+  return useQuery({ queryKey: dbKeys.detail(id), enabled: !!id, retry: (n, e) => n < 2 && (e as { status?: number }).status !== 404, queryFn: () => apiGet<DatabaseDetail>(`/databases/${id}`) });
 }
 
 export interface RowParams {

@@ -1,12 +1,14 @@
 'use client';
-import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
-import { api, ApiError } from '@/lib/api';
-import { buildExtensions } from '../extensions';
+import { api, ApiError, apiGet, type Paginated } from '@/lib/api';
+import { useDirectory, type DirectoryUser } from '@/lib/directory';
+import { buildExtensions, type CollabProvider } from '../extensions';
+import type { MentionItem } from '../extensions/mention';
 import { slashItems } from '../extensions/slash-command';
-import { uploadFile, type DocJson } from '../api';
+import { uploadFile, type DocJson, type DocListItem } from '../api';
 import { EditorToolbar } from './toolbar';
 
 export type SaveStatus =
@@ -25,7 +27,7 @@ interface Props {
   version: number;
   editable: boolean;
   /** 실시간 협업 모드 (지정 시 REST 본문 저장을 하지 않음 — 협업 서버가 영속화) */
-  collab: { provider: HocuspocusProvider; user: { name: string; color: string } } | null;
+  collab: { provider: CollabProvider; user: { name: string; color: string } } | null;
   onStatus: (s: SaveStatus) => void;
   /** 충돌 해결 시 덮어쓰기 요청 신호 (값이 바뀌면 currentVersion 기준으로 강제 저장) */
   overwrite?: { version: number; nonce: number } | null;
@@ -49,6 +51,14 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   const isCollab = !!collab;
+  const router = useRouter();
+  const directory = useDirectory();
+  const usersRef = useRef<DirectoryUser[]>([]);
+  usersRef.current = directory.data ?? [];
+  const mention = useMemo(() => ({
+    search: (query: string) => searchMentions(query, usersRef.current, pageId),
+    onOpenPage: (id: string) => router.push(`/admin/docs/${id}`),
+  }), [pageId, router]);
 
   const save = useCallback(async (opts: { keepalive?: boolean; baseVersion?: number } = {}) => {
     const editor = editorRef.current;
@@ -101,7 +111,7 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
   const openUpload = useCallback((kind: 'image' | 'file') => (kind === 'image' ? imageInput : fileInput).current?.click(), []);
 
   const extensions = useMemo(
-    () => buildExtensions({ collab: collab ?? undefined, getSlashItems: editable ? () => slashItems(openUpload) : undefined }),
+    () => buildExtensions({ collab: collab ?? undefined, getSlashItems: editable ? () => slashItems(openUpload) : undefined, mention: editable ? mention : { search: () => [], onOpenPage: mention.onOpenPage } }),
     // 확장 구성은 모드가 바뀔 때만 다시 만든다
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [collab?.provider, editable],
@@ -192,6 +202,26 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
       <input ref={fileInput} type="file" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(f, 'file'); }} />
     </div>
   );
+}
+
+/** @ 입력 후보: 사람(디렉터리) 최대 6명 + 문서(검색) 최대 6개 */
+async function searchMentions(query: string, users: DirectoryUser[], currentPageId: string): Promise<MentionItem[]> {
+  const q = query.trim().toLowerCase();
+  const people: MentionItem[] = users
+    .filter((u) => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().startsWith(q))
+    .slice(0, 6)
+    .map((u) => ({ kind: 'user', id: u.id, label: u.name, sub: [u.department?.name, u.title].filter(Boolean).join(' · ') || u.email }));
+  let pages: MentionItem[] = [];
+  try {
+    const res = await apiGet<Paginated<DocListItem>>('/documents', { q: query.trim() || undefined, pageSize: 7, templates: 'false', sort: 'updatedAt' });
+    pages = res.items
+      .filter((p) => p.id !== currentPageId)
+      .slice(0, 6)
+      .map((p) => ({ kind: 'page', id: p.id, label: p.title || '제목 없음', icon: p.icon, sub: p.path.join(' / ') || undefined }));
+  } catch {
+    /* 문서 검색 실패 시 사람만 */
+  }
+  return [...people, ...pages];
 }
 
 /** 읽기 전용 렌더링 (버전 미리보기 등) */

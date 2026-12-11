@@ -46,12 +46,12 @@ describe('Custom databases', () => {
     expect(list.body.items.map((d: { id: string }) => d.id)).toContain(dbId);
   });
 
-  it('rejects unknown fields, second TITLE, FORMULA/ROLLUP (후속)', async () => {
+  it('rejects unknown fields, second TITLE, FORMULA/ROLLUP without config', async () => {
     expect((await employee.post('/databases', { name: 'x', hacker: 1 })).status).toBe(400);
     expect((await employee.post(`/databases/${dbId}/properties`, { name: '제목2', type: 'TITLE' })).status).toBe(400);
     const f = await employee.post(`/databases/${dbId}/properties`, { name: '수식', type: 'FORMULA' });
     expect(f.status).toBe(400);
-    expect(f.body.message).toContain('후속 구현');
+    expect(f.body.message).toContain('expression');
     expect((await employee.post(`/databases/${dbId}/properties`, { name: '롤업', type: 'ROLLUP' })).status).toBe(400);
   });
 
