@@ -1,5 +1,5 @@
 -- 6단계: 출퇴근·근태·연차 + 민감 인사정보 열기 (NEXT_PUBLIC_BACKOFFICE_ENABLED=1 배포)
--- oogam_app_workspace.sql → oogam_app_backoffice.sql 다음에 실행한다.
+-- oogam_app_workspace.sql → oogam_app_backoffice.sql 다음에 실행한다. 이후 oogam_app_phase7.sql.
 -- 근거: apps/api/src/modules/attendance, employees.service(getHr/updateHr) 의 Prisma 사용 내역.
 
 -- 출퇴근 기록은 upsert(정정 승인) 하지만 지우지 않는다
