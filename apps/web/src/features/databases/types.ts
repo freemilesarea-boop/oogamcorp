@@ -4,12 +4,33 @@ export type PropType = SharedPropType | 'FORMULA' | 'ROLLUP';
 export type ViewType = 'TABLE' | 'BOARD' | 'CALENDAR' | 'LIST' | 'GALLERY' | 'TIMELINE';
 
 export interface SelectOption { id: string; name: string; color: string }
+export type ResultType = 'NUMBER' | 'TEXT' | 'CHECKBOX' | 'DATE';
+export type RollupAggregate = 'count' | 'count_values' | 'unique' | 'sum' | 'avg' | 'min' | 'max' | 'percent_checked' | 'show_unique';
 export interface PropertyConfig {
   options?: SelectOption[];
   format?: 'number' | 'integer' | 'percent' | 'currency_krw' | 'currency_usd';
   targetDatabaseId?: string;
   includeTime?: boolean;
+  /** 수식 */
+  expression?: string;
+  /** 수식·롤업 결과 타입 (서버 계산) */
+  resultType?: ResultType;
+  /** 수식·롤업 오류 (참조 속성 삭제 등) */
+  error?: string;
+  /** 롤업 */
+  relationPropertyId?: string;
+  targetPropertyId?: string;
+  aggregate?: RollupAggregate;
 }
+
+export const isComputed = (p: { type: PropType }) => p.type === 'FORMULA' || p.type === 'ROLLUP';
+/** 필터·정렬·표시에 쓰는 타입 (수식·롤업은 결과 타입) */
+export const effType = (p: { type: PropType; config: PropertyConfig }): PropType => (isComputed(p) ? p.config.resultType ?? 'TEXT' : p.type);
+
+export const ROLLUP_AGGREGATE_LABELS: Record<RollupAggregate, string> = {
+  count: '전체 개수', count_values: '값이 있는 개수', unique: '고유 값 개수', sum: '합계', avg: '평균',
+  min: '최솟값', max: '최댓값', percent_checked: '체크 비율(%)', show_unique: '값 나열',
+};
 
 export interface DbProperty {
   id: string;

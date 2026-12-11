@@ -14,10 +14,11 @@ import { BoardView } from './board-view';
 import { ImportDialog, ViewDialog } from './dialogs';
 import { ViewControls } from './filter-sort';
 import { CalendarView, GalleryView, ListView } from './other-views';
+import { TimelineView } from './timeline-view';
 import { PropertyDialog } from './property-dialog';
 import { RowDialog } from './row-dialog';
 import { TableView } from './table-view';
-import { NO_VALUE_OPERATORS, VIEW_TYPE_LABELS, type DbProperty, type DbView, type ViewConfig } from './types';
+import { NO_VALUE_OPERATORS, VIEW_TYPE_LABELS, effType, type DbProperty, type DbView, type ViewConfig } from './types';
 
 const merge = (v: DbView): ViewConfig => {
   const pref = v.preference ?? {};
@@ -76,7 +77,7 @@ export function DatabasePage({ id }: { id: string }) {
     return view.type === 'TABLE' ? g : undefined;
   }, [view, draft.groupBy, properties]);
   const dateProp = useMemo(
-    () => properties.find((p) => p.id === draft.datePropertyId && p.type === 'DATE') ?? properties.find((p) => p.type === 'DATE'),
+    () => properties.find((p) => p.id === draft.datePropertyId && effType(p) === 'DATE') ?? properties.find((p) => p.type === 'DATE') ?? properties.find((p) => effType(p) === 'DATE'),
     [properties, draft.datePropertyId],
   );
   const completeFilters = (draft.filters ?? []).filter((f) => NO_VALUE_OPERATORS.includes(f.operator) || (f.value !== undefined && f.value !== ''));
@@ -87,7 +88,7 @@ export function DatabasePage({ id }: { id: string }) {
     q: q.trim() || undefined,
     page: bulk ? 1 : page,
     pageSize: bulk ? 500 : 50,
-  }, !!view && view.type !== 'TIMELINE');
+  }, !!view);
 
   const visible = useMemo(() => {
     const vis = draft.visibleProperties;
@@ -162,9 +163,9 @@ export function DatabasePage({ id }: { id: string }) {
       <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1">
           <ViewControls properties={properties} config={draft} onChange={(c) => { setDraft(c); setPage(1); }} showGroup={view.type === 'TABLE' || view.type === 'BOARD'} />
-          {view.type === 'CALENDAR' && properties.filter((p) => p.type === 'DATE').length > 1 && (
+          {(view.type === 'CALENDAR' || view.type === 'TIMELINE') && properties.filter((p) => effType(p) === 'DATE').length > 1 && (
             <select aria-label="날짜 속성" value={dateProp?.id ?? ''} onChange={(e) => setDraft({ ...draft, datePropertyId: e.target.value })} className="h-8 rounded-md border border-border bg-background px-2 text-sm">
-              {properties.filter((p) => p.type === 'DATE').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {properties.filter((p) => effType(p) === 'DATE').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           )}
           {dirty && (
@@ -196,9 +197,7 @@ export function DatabasePage({ id }: { id: string }) {
         </div>
       </div>
 
-      {view.type === 'TIMELINE' ? (
-        <EmptyState title="타임라인 보기는 준비 중입니다" description="같은 항목을 표·보드·캘린더 보기에서 확인할 수 있습니다. 보기 설정은 저장되어 있습니다." />
-      ) : rows.isLoading ? (
+      {rows.isLoading ? (
         <LoadingRows rows={6} />
       ) : rows.error ? (
         <ErrorState error={rows.error} />
@@ -217,9 +216,10 @@ export function DatabasePage({ id }: { id: string }) {
           )}
           {view.type === 'BOARD' && <BoardView {...viewProps} groupProp={groupProp} cardProps={visible} />}
           {view.type === 'CALENDAR' && <CalendarView {...viewProps} dateProp={dateProp} />}
+          {view.type === 'TIMELINE' && <TimelineView {...viewProps} dateProp={dateProp} visible={visible} />}
           {view.type === 'LIST' && <ListView {...viewProps} visible={visible} />}
           {view.type === 'GALLERY' && <GalleryView {...viewProps} visible={visible} />}
-          {items.length === 0 && view.type !== 'TABLE' && view.type !== 'BOARD' && view.type !== 'CALENDAR' && (
+          {items.length === 0 && view.type !== 'TABLE' && view.type !== 'BOARD' && view.type !== 'CALENDAR' && view.type !== 'TIMELINE' && (
             <EmptyState
               title={completeFilters.length || q ? '조건에 맞는 항목이 없습니다' : '아직 항목이 없습니다'}
               description={canEdit ? '새 항목을 추가하거나 CSV 를 가져오세요.' : undefined}
@@ -232,7 +232,7 @@ export function DatabasePage({ id }: { id: string }) {
         </>
       )}
 
-      <PropertyDialog open={propDialog.open} onOpenChange={(o) => setPropDialog((s) => ({ ...s, open: o }))} databaseId={id} property={propDialog.prop} mutations={mutations} />
+      <PropertyDialog open={propDialog.open} onOpenChange={(o) => setPropDialog((s) => ({ ...s, open: o }))} databaseId={id} property={propDialog.prop} properties={properties} mutations={mutations} />
       <ViewDialog open={viewDialog.open} onOpenChange={(o) => setViewDialog((s) => ({ ...s, open: o }))} view={viewDialog.view} canEdit={canEdit} mutations={mutations} onCreated={selectView} />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} mutations={mutations} />
       <RowDialog databaseId={id} rowId={openRowId} properties={properties} canEdit={canEdit} mutations={mutations} onClose={() => setUrl('row', null)} />

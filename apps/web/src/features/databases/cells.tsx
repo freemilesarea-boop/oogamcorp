@@ -1,14 +1,16 @@
 'use client';
 import * as Popover from '@radix-ui/react-popover';
-import { Check, ExternalLink, Paperclip, Upload, X } from 'lucide-react';
+import { useQueries } from '@tanstack/react-query';
+import { AlertTriangle, Check, ExternalLink, FileText, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { UserPicker } from '@/components/admin/user-picker';
 import { Checkbox, Avatar } from '@/components/ui/misc';
 import { useDirectory } from '@/lib/directory';
 import { cn } from '@/lib/utils';
+import { apiGet } from '@/lib/api';
 import { uploadFile, useRelationRows } from './api';
-import { OPTION_COLORS, type DbProperty, type SelectOption } from './types';
+import { OPTION_COLORS, isComputed, type DbProperty, type SelectOption } from './types';
 
 export function OptionChip({ option, className }: { option?: SelectOption; className?: string }) {
   if (!option) return null;
@@ -37,6 +39,7 @@ export function formatDateValue(v: unknown): string {
 export function CellDisplay({ prop, value }: { prop: DbProperty; value: unknown }) {
   const { data: users = [] } = useDirectory();
   const rel = useRelationRows(prop.type === 'RELATION' ? prop.config.targetDatabaseId : undefined);
+  if (isComputed(prop)) return <ComputedDisplay prop={prop} value={value} />;
   if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) return null;
   switch (prop.type) {
     case 'TITLE':
@@ -77,7 +80,7 @@ export function CellDisplay({ prop, value }: { prop: DbProperty; value: unknown 
         </a>
       );
     case 'FILE':
-      return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Paperclip className="size-3" />첨부 {(value as string[]).length}개</span>;
+      return <FileChips ids={value as string[]} />;
     case 'RELATION':
       return (
         <span className="flex flex-wrap gap-1">
@@ -89,6 +92,61 @@ export function CellDisplay({ prop, value }: { prop: DbProperty; value: unknown 
     default:
       return null;
   }
+}
+
+/** 수식·롤업 값 (결과 타입에 맞춰 표시, 읽기 전용) */
+function ComputedDisplay({ prop, value }: { prop: DbProperty; value: unknown }) {
+  if (prop.config.error) {
+    return <span className="inline-flex items-center gap-1 text-xs text-danger" title={prop.config.error}><AlertTriangle className="size-3" />오류</span>;
+  }
+  if (value === null || value === undefined || value === '') return null;
+  switch (prop.config.resultType) {
+    case 'NUMBER': return <span className="tabular-nums">{formatNumber(value, prop.config.format)}</span>;
+    case 'CHECKBOX': return value ? <Check className="size-4" aria-label="참" /> : <span className="text-xs text-muted-foreground">—</span>;
+    case 'DATE': return <span className="tabular-nums text-muted-foreground">{formatDateValue({ start: new Date((value as { start: string }).start).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }) })}</span>;
+    default: return <span className="truncate">{String(value)}</span>;
+  }
+}
+
+interface FileMeta { id: string; originalName: string; mimeType: string; detectedMime: string | null; size: number; downloadable: boolean; url: string }
+const isImage = (f: FileMeta) => /^image\/(png|jpeg|gif|webp)$/.test(f.detectedMime ?? f.mimeType);
+
+/** 첨부 파일: 이름·이미지 미리보기 (권한은 서버가 요청마다 확인) */
+export function FileChips({ ids, onRemove, large }: { ids: string[]; onRemove?: (id: string) => void; large?: boolean }) {
+  const metas = useQueries({
+    queries: ids.map((id) => ({ queryKey: ['files', id, 'meta'], staleTime: 5 * 60_000, retry: false, queryFn: () => apiGet<FileMeta>(`/files/${id}`) })),
+  });
+  return (
+    <span className={cn('flex flex-wrap items-center gap-1', large && 'gap-2')}>
+      {ids.map((id, i) => {
+        const f = metas[i]?.data;
+        const failed = metas[i]?.isError;
+        const label = f?.originalName ?? (failed ? '접근할 수 없는 파일' : '…');
+        return (
+          <span key={id} className={cn('group/file inline-flex max-w-full items-center gap-1 rounded border border-border bg-background text-xs', large ? 'p-1 pr-2' : 'px-1 py-0.5')}>
+            {f && isImage(f) && f.downloadable ? (
+              <a href={f.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={f.url} alt="" loading="lazy" className={cn('rounded object-cover', large ? 'size-16' : 'size-5')} />
+              </a>
+            ) : (
+              <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            )}
+            {f?.downloadable ? (
+              <a href={f.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="truncate hover:underline" title={label}>{label}</a>
+            ) : (
+              <span className="truncate text-muted-foreground" title={f && !f.downloadable ? '보안 검사 결과 내려받을 수 없습니다' : label}>{label}</span>
+            )}
+            {onRemove && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); onRemove(id); }} className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`${label} 첨부 제거`}>
+                <X className="size-3" />
+              </button>
+            )}
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
 /** 인라인 텍스트/숫자/URL 편집 */
@@ -184,6 +242,7 @@ export function CellEditor({ prop, value, rowId, editable, onChange }: {
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  if (isComputed(prop)) return <div className="flex min-h-7 items-center px-1 text-sm" title="계산 속성 (자동)"><ComputedDisplay prop={prop} value={value} /></div>;
   switch (prop.type) {
     case 'TITLE':
     case 'TEXT':
@@ -291,15 +350,12 @@ export function CellEditor({ prop, value, rowId, editable, onChange }: {
       const ids = (value as string[]) ?? [];
       return (
         <div className="flex min-h-7 items-center gap-1 px-1">
-          <CellDisplay prop={prop} value={value} />
+          {ids.length > 0 && <FileChips ids={ids} onRemove={editable ? (fid) => { const next = ids.filter((x) => x !== fid); onChange(next.length ? next : null); } : undefined} />}
           {editable && (
             <>
               <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="rounded p-1 text-muted-foreground hover:bg-muted" aria-label="파일 업로드">
                 <Upload className="size-3.5" />
               </button>
-              {ids.length > 0 && (
-                <button type="button" onClick={() => onChange(null)} className="rounded p-1 text-muted-foreground hover:bg-muted" aria-label="첨부 비우기"><X className="size-3.5" /></button>
-              )}
               <input
                 ref={fileRef}
                 type="file"

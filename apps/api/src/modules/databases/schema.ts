@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { DbPropertyType, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { ROLLUP_AGGREGATES } from './formula/formula';
 
 /**
  * 커스텀 데이터베이스 스키마 규칙 (속성 설정 / 셀 값 검증 / 타입 변환).
@@ -14,13 +15,27 @@ export interface PropertyConfig {
   format?: NumberFormat;
   targetDatabaseId?: string;
   includeTime?: boolean;
+  /** FORMULA */
+  expression?: string;
+  /** FORMULA/ROLLUP: 서버가 계산해 넣는 결과 타입 */
+  resultType?: 'NUMBER' | 'TEXT' | 'CHECKBOX' | 'DATE';
+  error?: string;
+  /** ROLLUP */
+  relationPropertyId?: string;
+  targetPropertyId?: string;
+  aggregate?: string;
 }
 export interface PropLike { id: string; name: string; type: DbPropertyType; config: unknown }
 
 export const NUMBER_FORMATS = ['number', 'integer', 'percent', 'currency_krw', 'currency_usd'] as const;
 export type NumberFormat = (typeof NUMBER_FORMATS)[number];
 export const OPTION_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
-export const UNSUPPORTED_TYPES: DbPropertyType[] = ['FORMULA', 'ROLLUP'];
+export const UNSUPPORTED_TYPES: DbPropertyType[] = [];
+/** 계산 속성의 필터·정렬·표시용 타입 (결과 타입) */
+export function effType(p: { type: DbPropertyType; config: unknown }): DbPropertyType {
+  if (p.type === 'FORMULA' || p.type === 'ROLLUP') return (cfg(p).resultType as DbPropertyType | undefined) ?? 'TEXT';
+  return p.type;
+}
 export const MAX_TEXT = 10_000;
 export const MAX_TITLE = 2_000;
 
@@ -54,6 +69,8 @@ export function normalizeConfig(type: DbPropertyType, raw: Record<string, unknow
     NUMBER: ['format'],
     RELATION: ['targetDatabaseId'],
     DATE: ['includeTime'],
+    FORMULA: ['expression', 'format', 'resultType', 'error'],
+    ROLLUP: ['relationPropertyId', 'targetPropertyId', 'aggregate', 'format', 'resultType', 'error'],
   };
   const keys = allowed[type] ?? [];
   for (const k of Object.keys(c)) {
@@ -85,6 +102,20 @@ export function normalizeConfig(type: DbPropertyType, raw: Record<string, unknow
   } else if (type === 'RELATION') {
     if (typeof c.targetDatabaseId !== 'string' || !UUID_RE.test(c.targetDatabaseId)) throw new BadRequestException('config.targetDatabaseId: 관계 대상 데이터베이스가 필요합니다.');
     out.targetDatabaseId = c.targetDatabaseId;
+  } else if (type === 'FORMULA') {
+    if (typeof c.expression !== 'string' || c.expression.length > 2000) throw new BadRequestException('config.expression: 2000자 이하의 수식이 필요합니다.');
+    out.expression = c.expression;
+    if (c.format !== undefined && !(NUMBER_FORMATS as readonly unknown[]).includes(c.format)) throw new BadRequestException('config.format: 지원하지 않는 숫자 형식입니다.');
+    if (c.format) out.format = c.format as NumberFormat;
+  } else if (type === 'ROLLUP') {
+    if (typeof c.relationPropertyId !== 'string' || !UUID_RE.test(c.relationPropertyId)) throw new BadRequestException('config.relationPropertyId: 관계 속성을 골라 주세요.');
+    if (typeof c.targetPropertyId !== 'string' || !UUID_RE.test(c.targetPropertyId)) throw new BadRequestException('config.targetPropertyId: 롤업할 속성을 골라 주세요.');
+    if (typeof c.aggregate !== 'string' || !(ROLLUP_AGGREGATES as readonly string[]).includes(c.aggregate)) throw new BadRequestException('config.aggregate: 지원하지 않는 계산입니다.');
+    out.relationPropertyId = c.relationPropertyId;
+    out.targetPropertyId = c.targetPropertyId;
+    out.aggregate = c.aggregate;
+    if (c.format !== undefined && !(NUMBER_FORMATS as readonly unknown[]).includes(c.format)) throw new BadRequestException('config.format: 지원하지 않는 숫자 형식입니다.');
+    if (c.format) out.format = c.format as NumberFormat;
   } else if (type === 'DATE') {
     if (c.includeTime !== undefined && typeof c.includeTime !== 'boolean') throw new BadRequestException('config.includeTime: boolean 이어야 합니다.');
     if (c.includeTime !== undefined) out.includeTime = c.includeTime as boolean;
@@ -192,7 +223,7 @@ export function normalizeCell(prop: PropLike, raw: unknown, refs: CellRefs): Pri
       return ids.length ? ids : null;
     }
     default:
-      throw new CellError(f, `${prop.type} 속성 값은 직접 입력할 수 없습니다(후속 구현).`);
+      throw new CellError(f, '계산 속성(수식·롤업)은 직접 입력할 수 없습니다.');
   }
 }
 
@@ -276,7 +307,7 @@ export interface DisplayCtx {
 export function displayText(prop: PropLike, value: unknown, ctx: DisplayCtx | undefined): string {
   if (value === null || value === undefined) return '';
   const c = cfg(prop);
-  switch (prop.type) {
+  switch (effType(prop)) {
     case 'TITLE':
     case 'TEXT':
     case 'URL':

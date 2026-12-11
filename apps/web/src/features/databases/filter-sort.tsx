@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/misc';
 import { useDirectory } from '@/lib/directory';
-import { NO_VALUE_OPERATORS, OPERATORS, type DbProperty, type Filter, type Sort, type ViewConfig } from './types';
+import { NO_VALUE_OPERATORS, OPERATORS, effType, isComputed, type DbProperty, type Filter, type Sort, type ViewConfig } from './types';
 
 function Panel({ label, icon, count, children, wide }: { label: string; icon: React.ReactNode; count?: number; children: React.ReactNode; wide?: boolean }) {
   return (
@@ -26,7 +26,7 @@ function FilterValue({ prop, filter, onChange }: { prop: DbProperty; filter: Fil
   const { data: users = [] } = useDirectory();
   if (NO_VALUE_OPERATORS.includes(filter.operator)) return <span className="flex-1" />;
   const cls = 'h-8 flex-1 min-w-0';
-  switch (prop.type) {
+  switch (effType(prop)) {
     case 'NUMBER':
       return <input type="number" aria-label="값" className={`${cls} rounded-md border border-border bg-background px-2 text-sm`} value={typeof filter.value === 'number' ? filter.value : ''} onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))} />;
     case 'DATE':
@@ -61,7 +61,7 @@ export function ViewControls({ properties, config, onChange, showGroup }: {
 }) {
   const filters = config.filters ?? [];
   const sorts = config.sorts ?? [];
-  const filterable = properties.filter((p) => OPERATORS[p.type]);
+  const filterable = properties.filter((p) => OPERATORS[effType(p)] && !(isComputed(p) && p.config.error));
   const setFilter = (i: number, f: Filter) => onChange({ ...config, filters: filters.map((x, j) => (j === i ? f : x)) });
   const groupable = properties.filter((p) => ['SELECT', 'PERSON', 'CHECKBOX'].includes(p.type));
   const visible = config.visibleProperties;
@@ -87,12 +87,12 @@ export function ViewControls({ properties, config, onChange, showGroup }: {
               <div key={i} className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
                 <NativeSelect aria-label="속성" className="h-8 w-32 shrink-0" value={f.propertyId} onChange={(e) => {
                   const np = properties.find((p) => p.id === e.target.value)!;
-                  setFilter(i, { propertyId: np.id, operator: OPERATORS[np.type][0].value });
+                  setFilter(i, { propertyId: np.id, operator: OPERATORS[effType(np)][0].value });
                 }}>
                   {filterable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </NativeSelect>
                 <NativeSelect aria-label="연산자" className="h-8 w-32 shrink-0" value={f.operator} onChange={(e) => setFilter(i, { propertyId: f.propertyId, operator: e.target.value, ...(NO_VALUE_OPERATORS.includes(e.target.value) ? {} : { value: f.value }) })}>
-                  {OPERATORS[prop.type].map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  {OPERATORS[effType(prop)].map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </NativeSelect>
                 <FilterValue prop={prop} filter={f} onChange={(v) => setFilter(i, { ...f, value: v })} />
                 <Button variant="ghost" size="icon-sm" aria-label="필터 삭제" onClick={() => onChange({ ...config, filters: filters.filter((_, j) => j !== i) })}><X /></Button>
@@ -101,7 +101,7 @@ export function ViewControls({ properties, config, onChange, showGroup }: {
           })}
           {filters.length === 0 && <p className="text-xs text-muted-foreground">필터가 없습니다.</p>}
           {filterable.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => onChange({ ...config, filters: [...filters, { propertyId: filterable[0].id, operator: OPERATORS[filterable[0].type][0].value }] })}>
+            <Button variant="outline" size="sm" onClick={() => onChange({ ...config, filters: [...filters, { propertyId: filterable[0].id, operator: OPERATORS[effType(filterable[0])][0].value }] })}>
               <Plus />필터 추가
             </Button>
           )}
@@ -113,7 +113,7 @@ export function ViewControls({ properties, config, onChange, showGroup }: {
           {sorts.map((s, i) => (
             <div key={i} className="flex items-center gap-1.5">
               <NativeSelect aria-label="정렬 속성" className="h-8 flex-1" value={s.propertyId} onChange={(e) => onChange({ ...config, sorts: sorts.map((x, j) => (j === i ? { ...x, propertyId: e.target.value } : x)) })}>
-                {properties.filter((p) => p.type !== 'FILE').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {properties.filter((p) => effType(p) !== 'FILE').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 <option value="createdAt">생성일</option>
                 <option value="updatedAt">수정일</option>
               </NativeSelect>

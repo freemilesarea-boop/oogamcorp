@@ -9,6 +9,8 @@ import { EntityAccessService } from '../access/entity-access.service';
 import {
   CreateDatabaseDto, CreatePropertyDto, CreateViewDto, DatabaseQueryDto, UpdateDatabaseDto, UpdatePropertyDto, UpdateViewDto, ViewPreferenceDto,
 } from './dto/database.dto';
+import { ComputedService } from './computed.service';
+import { COMPUTED_TYPES } from './formula/computed';
 import { sanitizeViewConfig, validateViewConfig } from './query';
 import { assertSupportedType, cfg, convertValue, normalizeConfig, type PropertyConfig } from './schema';
 
@@ -23,6 +25,7 @@ export class DatabasesService {
     private readonly entityAccess: EntityAccessService,
     private readonly activity: ActivityService,
     private readonly audit: AuditService,
+    private readonly computed: ComputedService,
   ) {}
 
   /** 데이터베이스 조회 + 접근 확인 (열람 불가 시 404 로 존재 은닉, 편집 불가 시 403) */
@@ -35,8 +38,9 @@ export class DatabasesService {
     return db;
   }
 
-  properties(databaseId: string, tx: Prisma.TransactionClient = this.prisma) {
-    return tx.databaseProperty.findMany({ where: { databaseId }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] });
+  /** 속성 목록 (수식·롤업은 최신 결과 타입·오류가 config 에 반영됨) */
+  async properties(databaseId: string, tx: Prisma.TransactionClient = this.prisma) {
+    return this.computed.annotateProps(await this.computed.rawProps(databaseId, tx));
   }
 
   async grantedDatabaseIds(auth: AuthContext): Promise<string[]> {
@@ -170,9 +174,12 @@ export class DatabasesService {
     await this.requireDb(auth, databaseId, 'edit');
     assertSupportedType(dto.type);
     if (dto.type === 'TITLE') throw new BadRequestException('제목(TITLE) 속성은 데이터베이스당 하나만 존재할 수 있습니다.');
-    const config = normalizeConfig(dto.type, dto.config);
+    let config = normalizeConfig(dto.type, dto.config);
     await this.assertRelationTarget(auth, config);
     const name = dto.name.trim();
+    if (COMPUTED_TYPES.includes(dto.type)) {
+      config = (await this.computed.validate(auth, await this.computed.rawProps(databaseId), { id: '__new__', name, type: dto.type, config })) as PropertyConfig;
+    }
     const dup = await this.prisma.databaseProperty.count({ where: { databaseId, name } });
     if (dup) throw new BadRequestException('같은 이름의 속성이 이미 있습니다.');
     const max = await this.prisma.databaseProperty.aggregate({ where: { databaseId }, _max: { position: true } });
@@ -180,7 +187,8 @@ export class DatabasesService {
       data: { databaseId, name, type: dto.type, config: json(config), position: dto.position ?? (max._max.position ?? 0) + 1 },
     });
     await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.DATABASE, entityId: databaseId, action: 'property.created', actorId: auth.userId, changes: { name, type: dto.type } });
-    return prop;
+    await this.computed.refresh(databaseId);
+    return (await this.properties(databaseId)).find((x) => x.id === prop.id) ?? prop;
   }
 
   /**
@@ -207,12 +215,18 @@ export class DatabasesService {
       newConfig = normalizeConfig(newType, carry as Record<string, unknown>);
     } else newConfig = prevConfig;
     await this.assertRelationTarget(auth, newConfig);
-    if (dto.name && dto.name.trim() !== prop.name) {
-      const dup = await this.prisma.databaseProperty.count({ where: { databaseId, name: dto.name.trim(), id: { not: propertyId } } });
+    const renamed = !!dto.name && dto.name.trim() !== prop.name;
+    if (renamed) {
+      const dup = await this.prisma.databaseProperty.count({ where: { databaseId, name: dto.name!.trim(), id: { not: propertyId } } });
       if (dup) throw new BadRequestException('같은 이름의 속성이 이미 있습니다.');
     }
+    if (COMPUTED_TYPES.includes(newType)) {
+      const others = await this.computed.rawProps(databaseId);
+      newConfig = (await this.computed.validate(auth, others, { id: propertyId, name: dto.name?.trim() ?? prop.name, type: newType, config: newConfig })) as PropertyConfig;
+    }
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
+      if (renamed) await this.computed.renameInFormulas(tx, databaseId, prop.name, dto.name!.trim());
       let converted = 0;
       let cleared = 0;
       const cells = await tx.databaseCell.findMany({ where: { propertyId } });
@@ -271,6 +285,9 @@ export class DatabasesService {
       }, tx);
       return { ...updated, converted, cleared };
     });
+    await this.computed.refresh(databaseId);
+    const annotated = (await this.properties(databaseId)).find((x) => x.id === propertyId);
+    return { ...result, ...(annotated ? { config: annotated.config } : {}), converted: result.converted, cleared: result.cleared };
   }
 
   async removeProperty(auth: AuthContext, databaseId: string, propertyId: string) {
@@ -280,6 +297,7 @@ export class DatabasesService {
     if (prop.type === 'TITLE') throw new BadRequestException('제목(TITLE) 속성은 삭제할 수 없습니다.');
     await this.prisma.databaseProperty.delete({ where: { id: propertyId } });
     await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.DATABASE, entityId: databaseId, action: 'property.deleted', actorId: auth.userId, changes: { name: prop.name, type: prop.type } });
+    await this.computed.refresh(databaseId);
     return { ok: true };
   }
 

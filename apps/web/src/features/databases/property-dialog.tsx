@@ -4,19 +4,31 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input, NativeSelect } from '@/components/ui/input';
+import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { Field } from '@/components/ui/label';
-import { useDatabases, type DbMutations } from './api';
-import { NUMBER_FORMAT_LABELS, OPTION_COLOR_LABELS, type DbProperty, type PropertyConfig, type PropType, type SelectOption } from './types';
+import { useDatabases, useDatabase, type DbMutations } from './api';
+import {
+  NUMBER_FORMAT_LABELS, OPTION_COLOR_LABELS, ROLLUP_AGGREGATE_LABELS,
+  type DbProperty, type PropertyConfig, type PropType, type RollupAggregate, type SelectOption,
+} from './types';
+
+const FORMULA_EXAMPLES: { label: string; code: string }[] = [
+  { label: '곱하기', code: 'prop("단가") * prop("수량")' },
+  { label: '조건', code: 'if(prop("완료"), "✅ 완료", "진행 중")' },
+  { label: '남은 일수', code: 'dateBetween(prop("마감일"), today(), "days")' },
+  { label: '이어 붙이기', code: 'prop("이름") + " (" + prop("담당") + ")"' },
+];
+const FUNCTION_HELP = 'if, ifs, and, or, not, empty, concat, join, length, contains, replace, slice, upper, lower, trim, format, toNumber, round, floor, ceil, abs, sqrt, pow, min, max, sum, now, today, dateAdd, dateSubtract, dateBetween, formatDate, year, month, day, weekday';
 
 const newOptionId = () => Math.random().toString(36).slice(2, 10);
 
 /** 속성 추가/수정 (이름·타입·타입별 설정). 타입 변경 시 서버에서 셀을 변환하거나 비운다 */
-export function PropertyDialog({ open, onOpenChange, databaseId, property, mutations }: {
+export function PropertyDialog({ open, onOpenChange, databaseId, property, properties, mutations }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   databaseId: string;
   property: DbProperty | null;
+  properties: DbProperty[];
   mutations: DbMutations;
 }) {
   const [name, setName] = useState('');
@@ -24,7 +36,15 @@ export function PropertyDialog({ open, onOpenChange, databaseId, property, mutat
   const [options, setOptions] = useState<SelectOption[]>([]);
   const [format, setFormat] = useState<NonNullable<PropertyConfig['format']>>('number');
   const [target, setTarget] = useState('');
+  const [expression, setExpression] = useState('');
+  const [relationPid, setRelationPid] = useState('');
+  const [targetPid, setTargetPid] = useState('');
+  const [aggregate, setAggregate] = useState<RollupAggregate>('count');
   const dbs = useDatabases({ pageSize: 100 });
+  const relations = properties.filter((p) => p.type === 'RELATION' && p.id !== property?.id);
+  const relationProp = relations.find((p) => p.id === relationPid);
+  const targetDb = useDatabase(relationProp?.config.targetDatabaseId ?? '');
+  const targetProps = (relationProp ? targetDb.data?.properties ?? [] : []).filter((p) => p.type !== 'ROLLUP');
 
   useEffect(() => {
     if (!open) return;
@@ -33,6 +53,10 @@ export function PropertyDialog({ open, onOpenChange, databaseId, property, mutat
     setOptions(property?.config.options ?? []);
     setFormat(property?.config.format ?? 'number');
     setTarget(property?.config.targetDatabaseId ?? '');
+    setExpression(property?.config.expression ?? '');
+    setRelationPid(property?.config.relationPropertyId ?? '');
+    setTargetPid(property?.config.targetPropertyId ?? '');
+    setAggregate(property?.config.aggregate ?? 'count');
   }, [open, property]);
 
   const isTitle = property?.type === 'TITLE';
@@ -42,6 +66,8 @@ export function PropertyDialog({ open, onOpenChange, databaseId, property, mutat
     if (type === 'NUMBER') return { format };
     if (type === 'RELATION') return { targetDatabaseId: target };
     if (type === 'DATE') return {};
+    if (type === 'FORMULA') return { expression, ...(format !== 'number' ? { format } : {}) };
+    if (type === 'ROLLUP') return { relationPropertyId: relationPid, targetPropertyId: targetPid, aggregate, ...(format !== 'number' ? { format } : {}) };
     return property && !typeChanged ? undefined : {};
   };
 
@@ -80,8 +106,8 @@ export function PropertyDialog({ open, onOpenChange, databaseId, property, mutat
             <NativeSelect id="prop-type" value={type} disabled={isTitle} onChange={(e) => setType(e.target.value as PropType)}>
               {isTitle && <option value="TITLE">제목</option>}
               {DB_PROPERTY_TYPES.filter((t) => t !== 'TITLE').map((t) => <option key={t} value={t}>{DB_PROPERTY_TYPE_LABELS[t]}</option>)}
-              <option value="FORMULA" disabled>수식 (준비 중)</option>
-              <option value="ROLLUP" disabled>롤업 (준비 중)</option>
+              <option value="FORMULA">수식</option>
+              <option value="ROLLUP">롤업</option>
             </NativeSelect>
           </Field>
 
@@ -102,6 +128,60 @@ export function PropertyDialog({ open, onOpenChange, databaseId, property, mutat
               <Button type="button" variant="outline" size="sm" onClick={() => setOptions([...options, { id: newOptionId(), name: '', color: 'gray' }])}><Plus />옵션 추가</Button>
               {property && <p className="text-xs text-muted-foreground">삭제한 옵션을 사용하던 값은 비워집니다.</p>}
             </div>
+          )}
+          {type === 'FORMULA' && (
+            <div className="space-y-2">
+              <Field label="수식" htmlFor="prop-expr" hint={'속성은 prop("이름") 으로 씁니다. 값은 자동으로 계산되며 직접 입력할 수 없습니다.'} error={property?.type === 'FORMULA' ? property.config.error : undefined}>
+                <Textarea id="prop-expr" value={expression} onChange={(e) => setExpression(e.target.value)} rows={3} maxLength={2000} className="font-mono text-[13px]" placeholder='prop("단가") * prop("수량")' spellCheck={false} />
+              </Field>
+              <div className="flex flex-wrap gap-1">
+                {properties.filter((p) => p.id !== property?.id).map((p) => (
+                  <button key={p.id} type="button" onClick={() => setExpression((x) => `${x}${x && !x.endsWith(' ') ? ' ' : ''}prop("${p.name}")`)} className="rounded border border-border px-1.5 py-0.5 text-xs hover:bg-muted">+ {p.name}</button>
+                ))}
+              </div>
+              <details className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer">예시와 함수</summary>
+                <ul className="mt-1 space-y-1">
+                  {FORMULA_EXAMPLES.map((ex) => (
+                    <li key={ex.label}><button type="button" className="font-mono underline-offset-2 hover:underline" onClick={() => setExpression(ex.code)}>{ex.code}</button> — {ex.label}</li>
+                  ))}
+                </ul>
+                <p className="mt-1">함수: {FUNCTION_HELP}</p>
+                <p>{'연산자: + - * / %, ==, !=, >, >=, <, <=. 날짜 단위: "days", "weeks", "months", "years" (또는 "일", "주", "개월", "년")'}</p>
+              </details>
+            </div>
+          )}
+          {type === 'ROLLUP' && (
+            relations.length === 0 ? (
+              <p className="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">롤업은 관계 속성을 통해 연결된 행의 값을 모읍니다. 먼저 &lsquo;관계&rsquo; 속성을 추가하세요.</p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="관계" htmlFor="ru-rel">
+                  <NativeSelect id="ru-rel" value={relationPid} onChange={(e) => { setRelationPid(e.target.value); setTargetPid(''); }} required>
+                    <option value="">선택…</option>
+                    {relations.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </NativeSelect>
+                </Field>
+                <Field label="속성" htmlFor="ru-target">
+                  <NativeSelect id="ru-target" value={targetPid} onChange={(e) => setTargetPid(e.target.value)} required disabled={!relationProp}>
+                    <option value="">{relationProp && targetDb.isError ? '접근할 수 없음' : '선택…'}</option>
+                    {targetProps.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </NativeSelect>
+                </Field>
+                <Field label="계산" htmlFor="ru-agg">
+                  <NativeSelect id="ru-agg" value={aggregate} onChange={(e) => setAggregate(e.target.value as RollupAggregate)}>
+                    {Object.entries(ROLLUP_AGGREGATE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </NativeSelect>
+                </Field>
+              </div>
+            )
+          )}
+          {(type === 'FORMULA' || type === 'ROLLUP') && (
+            <Field label="숫자 표시 형식" htmlFor="prop-cformat" hint="결과가 숫자일 때만 적용됩니다.">
+              <NativeSelect id="prop-cformat" value={format} onChange={(e) => setFormat(e.target.value as typeof format)}>
+                {Object.entries(NUMBER_FORMAT_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </NativeSelect>
+            </Field>
           )}
           {type === 'NUMBER' && (
             <Field label="숫자 형식" htmlFor="prop-format">

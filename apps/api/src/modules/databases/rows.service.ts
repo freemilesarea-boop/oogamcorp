@@ -7,6 +7,7 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { EntityAccessService } from '../access/entity-access.service';
 import { protectCell, toCsvLine, unprotectCell } from './csv';
+import { ComputedService } from './computed.service';
 import { DatabasesService } from './databases.service';
 import { CreateRowDto, RowQueryDto, UpdateRowDto } from './dto/database.dto';
 import {
@@ -28,6 +29,7 @@ export class RowsService {
     private readonly dbs: DatabasesService,
     private readonly entityAccess: EntityAccessService,
     private readonly activity: ActivityService,
+    private readonly computed: ComputedService,
   ) {}
 
   // ───────────── 내부 유틸 ─────────────
@@ -165,6 +167,8 @@ export class RowsService {
       const needle = text.toLowerCase();
       rows = rows.filter((r) => t && String(r.cells[t.id] ?? '').toLowerCase().includes(needle));
     }
+    // 수식·롤업 값 계산 (필터·정렬 전에)
+    await this.computed.fill(auth, props, rows);
     // PERSON 필터의 "me" 는 현재 사용자로 치환
     const filters: Filter[] = (config.filters ?? []).map((f) => (map.get(f.propertyId)?.type === 'PERSON' && f.value === 'me' ? { ...f, value: auth.userId } : f));
     rows = applyFilters(rows, filters, config.filterMode ?? 'and', map);
@@ -196,7 +200,9 @@ export class RowsService {
   async get(auth: AuthContext, databaseId: string, rowId: string) {
     await this.dbs.requireDb(auth, databaseId, 'view');
     const r = await this.requireRow(databaseId, rowId);
-    return this.present({ ...r, cells: Object.fromEntries(r.cells.map((c) => [c.propertyId, c.value])) });
+    const row = { ...r, cells: Object.fromEntries(r.cells.map((c) => [c.propertyId, c.value])) as Record<string, unknown> };
+    await this.computed.fill(auth, await this.dbs.properties(databaseId), [row]);
+    return this.present(row);
   }
 
   // ───────────── 변경 ─────────────
@@ -361,6 +367,11 @@ export class RowsService {
         prop = await this.prisma.databaseProperty.create({ data: { databaseId, name, type: 'TEXT', config: {}, position: max + 1 } });
         props = [...props, prop];
         createdProperties.push(name);
+      }
+      if (prop && (prop.type === 'FORMULA' || prop.type === 'ROLLUP')) {
+        errors.push({ row: 1, column: name, message: '계산 속성(수식·롤업)은 가져오지 않습니다(무시됨).' });
+        columns.push(null);
+        continue;
       }
       if (!prop) errors.push({ row: 1, column: name, message: '존재하지 않는 속성입니다(무시됨). "없는 속성 생성" 옵션을 사용할 수 있습니다.' });
       columns.push(prop ?? null);
