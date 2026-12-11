@@ -4,13 +4,25 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { CurrentUser, RequirePermissions } from '../../common/auth/decorators';
 import { CalendarResourcesService } from './calendar-resources.service';
 import { CalendarService } from './calendar.service';
+import { GoogleCalendarService } from './google/google-calendar.service';
 import { CreateEventDto, CreateResourceDto, DeleteEventQueryDto, EventRangeQueryDto, RespondDto, UpdateEventDto, UpdateResourceDto } from './dto/calendar.dto';
 
 @ApiTags('Calendar')
 @RequirePermissions('calendar.read')
 @Controller('calendar')
 export class CalendarController {
-  constructor(private readonly calendar: CalendarService, private readonly resources: CalendarResourcesService) {}
+  constructor(
+    private readonly calendar: CalendarService,
+    private readonly resources: CalendarResourcesService,
+    private readonly google: GoogleCalendarService,
+  ) {}
+
+  /** 일정이 바뀌면 구글 캘린더를 연결한 사람들에게 보낸다 (응답 후 백그라운드) */
+  private async thenPush<T>(u: AuthContext, p: Promise<T>): Promise<T> {
+    const r = await p;
+    this.google.schedulePush(u.organizationId);
+    return r;
+  }
 
   /** 회의실·장비 */
   @Get('resources')
@@ -67,24 +79,24 @@ export class CalendarController {
   @RequirePermissions('calendar.read', 'calendar.write')
   @Post('events')
   create(@CurrentUser() u: AuthContext, @Body() dto: CreateEventDto) {
-    return this.calendar.create(u, dto);
+    return this.thenPush(u, this.calendar.create(u, dto));
   }
 
   @RequirePermissions('calendar.read', 'calendar.write')
   @Patch('events/:id')
   update(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateEventDto) {
-    return this.calendar.update(u, id, dto);
+    return this.thenPush(u, this.calendar.update(u, id, dto));
   }
 
   @RequirePermissions('calendar.read', 'calendar.write')
   @Delete('events/:id')
   remove(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Query() q: DeleteEventQueryDto) {
-    return this.calendar.remove(u, id, q);
+    return this.thenPush(u, this.calendar.remove(u, id, q));
   }
 
   /** 참석 응답 (초대받은 사용자, calendar.read 만 필요) */
   @Post('events/:id/respond')
   respond(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RespondDto) {
-    return this.calendar.respond(u, id, dto);
+    return this.thenPush(u, this.calendar.respond(u, id, dto));
   }
 }

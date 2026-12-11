@@ -11,7 +11,7 @@ import { cn, timeAgo } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar, Spinner, Tooltip } from '@/components/ui/misc';
-import { isCmsSite, isWorkspace } from '@/lib/site-mode';
+import { isBackoffice, isCmsSite, isWorkspace } from '@/lib/site-mode';
 import { breadcrumbFor, visibleNav } from './nav';
 import { useMessengerSignals, usePresenceHeartbeat, useUnread } from '@/features/messenger/api';
 import { PushBridge } from '@/features/push/push';
@@ -171,7 +171,7 @@ function SidebarNav({ me, collapsed, pathname }: { me: Me; collapsed: boolean; p
   return (
     <nav className="flex-1 overflow-y-auto px-2 py-1">
       <ul className="space-y-0.5">
-        {visibleNav(isCmsSite, isWorkspace).filter((n) => !n.perm || perms.has(n.perm)).map((item, i, list) => {
+        {visibleNav(isCmsSite, isWorkspace, isBackoffice).filter((n) => !n.perm || perms.has(n.perm)).map((item, i, list) => {
           const active = item.href === '/admin' ? pathname === '/admin' : pathname.startsWith(item.href);
           const Icon = item.icon;
           const children = item.children?.filter((c) => !c.perm || perms.has(c.perm));

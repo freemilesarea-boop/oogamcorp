@@ -4,5 +4,11 @@
   "buildCommand": "pnpm run vercel-build",
   "regions": [
     "icn1"
+  ],
+  "crons": [
+    {
+      "path": "/api/v1/calendar/google/cron",
+      "schedule": "*/15 * * * *"
+    }
   ]
 }

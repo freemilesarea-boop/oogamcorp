@@ -1,17 +1,17 @@
 /**
  * 서버리스(Vercel) 전용 "홈페이지 CMS" 백엔드 진입점.
  *
- * 재무·전자결재는 포함하지 않고, 아래 모듈을 같은 코드로 구동한다.
+ * 아래 모듈을 같은 코드로 구동한다. 재무·전자결재는 NEXT_PUBLIC_BACKOFFICE_ENABLED=1 일 때만 포함한다.
  *   - 인증(로그인·MFA·세션·CSRF·권한) : AuthModule + 전역 AuthGuard (기존 로직 그대로)
  *   - 홈페이지 CMS                     : CmsModule (사업 영역·이미지·변경 이력 포함)
  *   - 공개 홈페이지 API                : PublicSiteModule
  *   - 인앱 알림                        : NotificationsModule
  *   - 오감 워크스페이스                : 문서·DB·프로젝트·캘린더·공지·파일·검색·구성원 등 (웹 미들웨어 플래그로 노출 제어)
- * 포함되지 않은 모듈(재무·결재·헬스체크)의 API 는 이 배포에 라우트 자체가 존재하지 않는다(404).
+ * 포함되지 않은 모듈(꺼진 재무·결재, 헬스체크)의 API 는 이 배포에 라우트 자체가 존재하지 않는다(404).
  *
  * Redis·BullMQ 는 사용하지 않는다: 이메일 큐는 비활성(No-op) — SMTP 도입 시 별도 워커로 확장.
  */
-import './env-defaults';
+import { backofficeEnabled } from './env-defaults';
 import 'reflect-metadata';
 import { Global, Injectable, Logger, Module, ValidationPipe, type INestApplication } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, NestFactory } from '@nestjs/core';
@@ -36,6 +36,7 @@ import { QueueService } from '../common/queue/queue.service';
 import { loadConfig } from '../config/configuration';
 import { ActivityModule } from '../common/activity/activity.service';
 import { EntityAccessModule } from '../modules/access/entity-access.service';
+import { ApprovalsModule } from '../modules/approvals/approvals.module';
 import { AnnouncementsModule } from '../modules/announcements/announcements.module';
 import { AuditLogsModule } from '../modules/audit-logs/audit-logs.module';
 import { AuthModule } from '../modules/auth/auth.module';
@@ -88,7 +89,7 @@ class NoQueueModule {}
     PublicSiteModule,
     NotificationsModule,
     // 오감 워크스페이스 (사내 협업). 화면·API 노출은 웹 미들웨어의 NEXT_PUBLIC_WORKSPACE_ENABLED 로 제어한다.
-    // 재무·전자결재 모듈은 로드하지 않으며, 관련 권한은 DISABLED_PERMISSION_PREFIXES 로 세션에서 제거된다.
+    // 재무·전자결재 모듈은 NEXT_PUBLIC_BACKOFFICE_ENABLED=1 일 때만 올린다. 꺼져 있으면 관련 권한도 세션에서 제거된다.
     ActivityModule,
     EntityAccessModule,
     DirectoryModule,
@@ -107,6 +108,8 @@ class NoQueueModule {}
     DashboardModule,
     SettingsModule,
     AuditLogsModule,
+    // 5단계: 전자결재(재무 모듈 포함) — NEXT_PUBLIC_BACKOFFICE_ENABLED=1 일 때만
+    ...(backofficeEnabled() ? [ApprovalsModule] : []),
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

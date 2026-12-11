@@ -25,3 +25,9 @@ export const isCmsSite = process.env.NEXT_PUBLIC_DATA_SOURCE === 'cms';
  * 재무·전자결재는 이 배포에서 계속 404 이며, 해당 권한은 API 세션에서 제거된다.
  */
 export const isWorkspace = isCmsSite && process.env.NEXT_PUBLIC_WORKSPACE_ENABLED === '1';
+
+/**
+ * 전자결재·재무 (5단계): 워크스페이스 배포에서 NEXT_PUBLIC_BACKOFFICE_ENABLED=1 일 때만 연다 (빌드 시점 값).
+ * 꺼져 있으면 화면·API 는 미들웨어에서 404, 서버는 모듈을 올리지 않고 권한도 세션에서 제거한다.
+ */
+export const isBackoffice = isWorkspace && process.env.NEXT_PUBLIC_BACKOFFICE_ENABLED === '1';

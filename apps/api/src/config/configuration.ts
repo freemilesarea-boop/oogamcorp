@@ -29,6 +29,10 @@ export interface AppConfig {
   smtp: { enabled: boolean; host?: string; port: number; user?: string; pass?: string; from?: string };
   /** 웹 푸시(VAPID). 세 값이 모두 있을 때만 활성 */
   push: { enabled: boolean; publicKey?: string; privateKey?: string; subject: string };
+  /** 구글 캘린더 양방향 연동 (OAuth 클라이언트). 둘 다 있을 때만 활성 */
+  google: { enabled: boolean; clientId?: string; clientSecret?: string };
+  /** Vercel Cron 호출 인증 (없으면 크론 엔드포인트 비활성) */
+  cronSecret?: string;
   ipHashSalt: string;
   /** 비밀값 암호화 키 (32바이트, base64/hex). MFA 비밀키·큐 페이로드 암호화에 사용 */
   encryptionKey: string;
@@ -113,6 +117,12 @@ export function loadConfig(): AppConfig {
       privateKey: process.env.VAPID_PRIVATE_KEY || undefined,
       subject: process.env.VAPID_SUBJECT || 'mailto:admin@oogam.co.kr',
     },
+    google: {
+      enabled: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+      clientId: process.env.GOOGLE_CLIENT_ID || undefined,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET || undefined,
+    },
+    cronSecret: process.env.CRON_SECRET || undefined,
     ipHashSalt: required('IP_HASH_SALT', 'dev-only-ip-salt'),
     encryptionKey: required('APP_ENCRYPTION_KEY', 'ZGV2LW9ubHktZW5jcnlwdGlvbi1rZXktMzJieXRlcyE='),
     disabledPermissionPrefixes: (process.env.DISABLED_PERMISSION_PREFIXES ?? '').split(',').map((s) => s.trim()).filter(Boolean),
