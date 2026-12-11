@@ -134,7 +134,7 @@ export function EventDialog({ open, eventId, initialDate, canWrite, onClose }: {
           <div className="space-y-4 text-sm">
             <div className="flex flex-wrap gap-2">
               {event.isPrivate && <Badge variant="muted"><Lock className="size-3" />비공개</Badge>}
-              {event.recurrence && <Badge variant="muted"><Repeat className="size-3" />반복 (전개 후속 구현)</Badge>}
+              {event.recurrence && <Badge variant="muted"><Repeat className="size-3" />반복</Badge>}
             </div>
             {event.location && <p className="flex items-center gap-1.5"><MapPin className="size-4 text-muted-foreground" />{event.location}</p>}
             {event.description && <p className="whitespace-pre-wrap">{event.description}</p>}
@@ -195,7 +195,7 @@ export function EventDialog({ open, eventId, initialDate, canWrite, onClose }: {
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="장소" htmlFor="ev-loc"><Input id="ev-loc" {...register('location')} maxLength={300} /></Field>
-              <Field label="반복" htmlFor="ev-rec" hint={recurrence ? '반복 규칙은 저장되지만 캘린더에 반복 전개는 후속 구현입니다.' : undefined}>
+              <Field label="반복" htmlFor="ev-rec" hint={recurrence ? '오감 캘린더에는 첫 일정만 표시됩니다(반복 표시는 다음 업데이트). 구글 캘린더 구독에는 반복 일정으로 보입니다.' : undefined}>
                 <NativeSelect id="ev-rec" {...register('recurrence')}>
                   {RECURRENCES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                   {recurrence && !RECURRENCES.some((r) => r.value === recurrence) && <option value={recurrence}>사용자 정의 ({recurrence})</option>}

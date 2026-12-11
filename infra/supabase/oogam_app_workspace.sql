@@ -26,6 +26,8 @@ grant select, insert, update, delete on
   oogam.calendar_events, oogam.event_attendees,
   oogam.announcements, oogam.announcement_reads
 to oogam_app;
+-- 2단계: 구글 캘린더 iCal 연동 (본인 것만, 서버에서 userId 로 제한)
+grant select, insert, update, delete on oogam.calendar_feeds, oogam.external_calendars to oogam_app;
 -- 활동 기록은 추가 전용
 grant select, insert on oogam.activity_logs to oogam_app;
 

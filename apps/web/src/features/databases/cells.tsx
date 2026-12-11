@@ -325,6 +325,6 @@ export function CellEditor({ prop, value, rowId, editable, onChange }: {
       );
     }
     default:
-      return <span className="px-1 text-xs text-muted-foreground">후속 구현</span>;
+      return <span className="px-1 text-xs text-muted-foreground">준비 중</span>;
   }
 }

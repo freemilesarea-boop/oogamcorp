@@ -1,5 +1,5 @@
 'use client';
-import { FileText, LayoutTemplate, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { FileText, Import, LayoutTemplate, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Avatar } from '@/components/ui/misc';
 import { useCan } from '@/lib/auth';
 import { cn, formatDateTime, timeAgo } from '@/lib/utils';
+import { NotionImportDialog } from '@/features/docs/notion-import-dialog';
 import { useCreateDocument, useDocActions, useDocSearch, useTemplates, useTrash, type DocListItem, type TrashItem } from '@/features/docs/api';
 
 export default function DocsHomePage() {
@@ -27,6 +28,7 @@ function DocsHome() {
   const can = useCan();
   const router = useRouter();
   const create = useCreateDocument();
+  const [importOpen, setImportOpen] = useState(false);
   const newDoc = (body: { templateId?: string; isTemplate?: boolean } = {}) =>
     create.mutate(body, {
       onSuccess: (d) => router.push(`/admin/docs/${d.id}`),
@@ -45,9 +47,13 @@ function DocsHome() {
         title="문서"
         description="팀의 지식과 업무 문서를 한곳에서 작성하고 공유합니다."
         actions={can('docs.write') && (
-          <Button onClick={() => newDoc()} loading={create.isPending}><Plus /> 새 문서</Button>
+          <>
+            <Button variant="outline" onClick={() => setImportOpen(true)}><Import /> 노션에서 가져오기</Button>
+            <Button onClick={() => newDoc()} loading={create.isPending}><Plus /> 새 문서</Button>
+          </>
         )}
       />
+      <NotionImportDialog open={importOpen} onOpenChange={setImportOpen} />
       <div role="tablist" aria-label="문서 보기" className="mb-6 flex gap-1 border-b border-border">
         {tabs.map((t) => {
           const active = (view ?? null) === t.key;

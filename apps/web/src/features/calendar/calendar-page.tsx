@@ -1,22 +1,23 @@
 'use client';
 import { addDays, addMonths, addWeeks, endOfMonth, endOfWeek, format, isSameMonth, isToday, startOfMonth, startOfWeek, subMonths, subWeeks } from 'date-fns';
 import { ko } from 'date-fns/locale';
-import { CheckSquare, ChevronLeft, ChevronRight, Lock, Plus } from 'lucide-react';
+import { CheckSquare, ChevronLeft, ChevronRight, Link2, Lock, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { DevStatus, ErrorState, PageHeader } from '@/components/admin/states';
+import { ErrorState, PageHeader } from '@/components/admin/states';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/misc';
 import { useCan } from '@/lib/auth';
 import { cn } from '@/lib/utils';
-import { RESPONSE_LABELS, useCalendarMutations, useEvents, useInvitations, type CalendarEvent, type TaskItem } from './api';
+import { RESPONSE_LABELS, useCalendarMutations, useEvents, useInvitations, type TaskItem } from './api';
 import { EventDialog } from './event-dialog';
+import { ExternalEventDialog, GoogleSyncDialog, useExternalCalendars, useExternalEvents, type DisplayEvent } from './google-sync';
 import { dayKey, eventDays, rangeLabel, timeLabel } from './utils';
 
 const HOUR_PX = 44;
 
-function EventChip({ e, onOpen }: { e: CalendarEvent; onOpen: () => void }) {
+function EventChip({ e, onOpen }: { e: DisplayEvent; onOpen: () => void }) {
   const declined = e.myResponse === 'DECLINED';
   return (
     <button
@@ -24,13 +25,14 @@ function EventChip({ e, onOpen }: { e: CalendarEvent; onOpen: () => void }) {
       onClick={onOpen}
       className={cn(
         'flex w-full items-center gap-1 truncate rounded px-1.5 py-0.5 text-left text-xs',
-        e.allDay ? 'bg-foreground text-background' : 'hover:bg-muted',
+        e.allDay && !e.external ? 'bg-foreground text-background' : 'hover:bg-muted',
         e.myResponse === 'PENDING' && 'border border-dashed border-foreground/40 bg-transparent text-foreground',
         declined && 'line-through opacity-50',
       )}
-      title={`${e.title} · ${rangeLabel(e)}`}
+      title={`${e.title} · ${rangeLabel(e)}${e.external ? ` · ${e.external.name}` : ''}`}
+      style={e.external && e.allDay ? { background: `${e.external.color}26`, boxShadow: `inset 3px 0 0 ${e.external.color}` } : undefined}
     >
-      {!e.allDay && <span className="size-1.5 shrink-0 rounded-full bg-foreground" aria-hidden />}
+      {(!e.allDay || e.external) && <span className={cn('size-1.5 shrink-0 rounded-full', !e.external && 'bg-foreground')} style={e.external ? { background: e.external.color } : undefined} aria-hidden />}
       {!e.allDay && <span className="tabular-nums text-muted-foreground">{timeLabel(e)}</span>}
       {e.isPrivate && <Lock className="size-3 shrink-0" aria-label="비공개" />}
       <span className="truncate">{e.title}</span>
@@ -47,14 +49,14 @@ function TaskChip({ t }: { t: TaskItem }) {
   );
 }
 
-function MonthGrid({ month, events, tasks, onOpen, onCreate }: { month: Date; events: CalendarEvent[]; tasks: TaskItem[]; onOpen: (id: string) => void; onCreate?: (d: Date) => void }) {
+function MonthGrid({ month, events, tasks, onOpen, onCreate }: { month: Date; events: DisplayEvent[]; tasks: TaskItem[]; onOpen: (id: string) => void; onCreate?: (d: Date) => void }) {
   const days = useMemo(() => {
     const out: Date[] = [];
     for (let d = startOfWeek(startOfMonth(month)); d <= endOfWeek(endOfMonth(month)); d = addDays(d, 1)) out.push(d);
     return out;
   }, [month]);
   const byDay = useMemo(() => {
-    const map = new Map<string, CalendarEvent[]>();
+    const map = new Map<string, DisplayEvent[]>();
     for (const e of events) for (const k of eventDays(e)) map.set(k, [...(map.get(k) ?? []), e]);
     for (const list of map.values()) list.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startAt.localeCompare(b.startAt));
     return map;
@@ -99,10 +101,10 @@ function MonthGrid({ month, events, tasks, onOpen, onCreate }: { month: Date; ev
 }
 
 /** 주간 보기: 종일 영역 + 시간 그리드 (겹치는 일정은 열로 나눠 배치) */
-function WeekGrid({ weekStart, events, tasks, onOpen, onCreate }: { weekStart: Date; events: CalendarEvent[]; tasks: TaskItem[]; onOpen: (id: string) => void; onCreate?: (d: Date) => void }) {
+function WeekGrid({ weekStart, events, tasks, onOpen, onCreate }: { weekStart: Date; events: DisplayEvent[]; tasks: TaskItem[]; onOpen: (id: string) => void; onCreate?: (d: Date) => void }) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const layout = useMemo(() => {
-    const perDay = new Map<string, { e: CalendarEvent; top: number; height: number; lane: number; lanes: number }[]>();
+    const perDay = new Map<string, { e: DisplayEvent; top: number; height: number; lane: number; lanes: number }[]>();
     for (const d of days) {
       const k = dayKey(d);
       const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -181,8 +183,8 @@ function WeekGrid({ weekStart, events, tasks, onOpen, onCreate }: { weekStart: D
                     type="button"
                     onClick={() => onOpen(e.id)}
                     className={cn('absolute overflow-hidden rounded-md border border-background bg-foreground px-1.5 py-0.5 text-left text-[11px] leading-tight text-background', e.myResponse === 'PENDING' && 'border-dashed border-foreground bg-background text-foreground', e.myResponse === 'DECLINED' && 'opacity-40')}
-                    style={{ top, height, left: `calc(${(lane / lanes) * 100}% + 1px)`, width: `calc(${100 / lanes}% - 2px)` }}
-                    title={`${e.title} · ${rangeLabel(e)}`}
+                    style={{ top, height, left: `calc(${(lane / lanes) * 100}% + 1px)`, width: `calc(${100 / lanes}% - 2px)`, ...(e.external ? { background: e.external.color, color: '#fff' } : {}) }}
+                    title={`${e.title} · ${rangeLabel(e)}${e.external ? ` · ${e.external.name}` : ''}`}
                   >
                     <span className="block truncate font-medium">{e.isPrivate ? '🔒 ' : ''}{e.title}</span>
                     {height > 30 && <span className="block truncate opacity-80">{timeLabel(e)}{e.location ? ` · ${e.location}` : ''}</span>}
@@ -207,6 +209,9 @@ export function CalendarPage() {
   const [showTasks, setShowTasks] = useState(true);
   const [mine, setMine] = useState(false);
   const [creating, setCreating] = useState<Date | null>(null);
+  const [googleOpen, setGoogleOpen] = useState(false);
+  const [showGoogle, setShowGoogle] = useState(true);
+  const [extOpen, setExtOpen] = useState<DisplayEvent | null>(null);
   const eventId = params.get('event');
   const canWrite = can('calendar.write');
 
@@ -216,6 +221,9 @@ export function CalendarPage() {
     return { from: s, to: addDays(s, 7) };
   }, [mode, cursor]);
   const q = useEvents(from, to, { tasks: showTasks && can('projects.read'), mine });
+  const externals = useExternalCalendars();
+  const hasExternal = (externals.data?.length ?? 0) > 0;
+  const ext = useExternalEvents(from, to, hasExternal && showGoogle);
   const invitations = useInvitations();
   const m = useCalendarMutations();
 
@@ -227,7 +235,10 @@ export function CalendarPage() {
   };
   const nav = (dir: -1 | 1) => setCursor(mode === 'month' ? (dir < 0 ? subMonths(cursor, 1) : addMonths(cursor, 1)) : dir < 0 ? subWeeks(cursor, 1) : addWeeks(cursor, 1));
   const title = mode === 'month' ? format(cursor, 'yyyy년 M월', { locale: ko }) : `${format(from, 'yyyy년 M월 d일', { locale: ko })} – ${format(addDays(from, 6), 'M월 d일', { locale: ko })}`;
-  const events = q.data?.events ?? [];
+  const own = q.data?.events;
+  const extEvents = hasExternal && showGoogle ? ext.data?.events : undefined;
+  const events = useMemo<DisplayEvent[]>(() => [...(own ?? []), ...(extEvents ?? [])], [own, extEvents]);
+  const openEvent = (id: string) => (id.startsWith('ext:') ? setExtOpen(events.find((e) => e.id === id) ?? null) : setEvent(id));
   const tasks = q.data?.tasks ?? [];
 
   return (
@@ -235,11 +246,18 @@ export function CalendarPage() {
       <PageHeader
         title="캘린더"
         description="팀 일정과 내 업무 마감일을 한눈에 확인하세요."
-        actions={canWrite && <Button onClick={() => setCreating(new Date())}><Plus />새 일정</Button>}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setGoogleOpen(true)}><Link2 />구글 캘린더</Button>
+            {canWrite && <Button onClick={() => setCreating(new Date())}><Plus />새 일정</Button>}
+          </>
+        }
       />
-      <DevStatus status="PARTIAL">
-        월간·주간 보기, 일정 생성/편집/삭제, 참석자 초대·응답, 비공개 일정, 업무 마감일 표시가 동작합니다. 후속: 반복 일정(RRULE) 전개, 드래그로 일정 시간 변경, 외부 캘린더 연동.
-      </DevStatus>
+      {(ext.data?.errors.length ?? 0) > 0 && showGoogle && (
+        <p role="status" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+          구글 캘린더 일부를 새로 가져오지 못했습니다 ({ext.data!.errors.map((x) => x.name).join(', ')}). <button type="button" className="underline underline-offset-2" onClick={() => setGoogleOpen(true)}>연결 확인</button>
+        </p>
+      )}
 
       {(invitations.data?.length ?? 0) > 0 && (
         <section aria-labelledby="inv-h" className="mb-5 rounded-lg border border-border p-4">
@@ -274,6 +292,7 @@ export function CalendarPage() {
             <label className="flex items-center gap-2"><Switch checked={showTasks} onCheckedChange={setShowTasks} />업무 마감일</label>
           )}
           <label className="flex items-center gap-2"><Switch checked={mine} onCheckedChange={setMine} />내 일정만</label>
+          {hasExternal && <label className="flex items-center gap-2"><Switch checked={showGoogle} onCheckedChange={setShowGoogle} />구글 일정</label>}
           <div className="inline-flex rounded-lg bg-muted p-1" role="group" aria-label="보기 전환">
             {(['month', 'week'] as const).map((k) => (
               <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={cn('rounded-md px-3 py-1 text-[13px] font-medium', mode === k ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
@@ -289,9 +308,9 @@ export function CalendarPage() {
       ) : (
         <div className={cn('transition-opacity', q.isFetching && 'opacity-70')}>
           {mode === 'month' ? (
-            <MonthGrid month={cursor} events={events} tasks={tasks} onOpen={setEvent} onCreate={canWrite ? setCreating : undefined} />
+            <MonthGrid month={cursor} events={events} tasks={tasks} onOpen={openEvent} onCreate={canWrite ? setCreating : undefined} />
           ) : (
-            <WeekGrid weekStart={from} events={events} tasks={tasks} onOpen={setEvent} onCreate={canWrite ? setCreating : undefined} />
+            <WeekGrid weekStart={from} events={events} tasks={tasks} onOpen={openEvent} onCreate={canWrite ? setCreating : undefined} />
           )}
           {!q.isLoading && events.length === 0 && tasks.length === 0 && (
             <p className="mt-3 text-center text-sm text-muted-foreground">이 기간에 표시할 일정이 없습니다.{canWrite && ' 날짜를 눌러 일정을 추가하세요.'}</p>
@@ -299,6 +318,8 @@ export function CalendarPage() {
         </div>
       )}
 
+      <GoogleSyncDialog open={googleOpen} onOpenChange={setGoogleOpen} />
+      <ExternalEventDialog event={extOpen} onClose={() => setExtOpen(null)} />
       <EventDialog
         open={!!eventId || !!creating}
         eventId={eventId}

@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { toast } from 'sonner';
-import { DevStatus, EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/admin/states';
+import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/admin/states';
 import { UserPicker } from '@/components/admin/user-picker';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -105,7 +105,7 @@ function ProjectDetailPage() {
         <TabsContent value="calendar"><CalendarView tasks={items} onOpen={openTask} /></TabsContent>
         <TabsContent value="timeline">
           <TimelineView tasks={items} onOpen={openTask} />
-          <div className="mt-4"><DevStatus status="NOT_STARTED">Gantt 차트(의존 관계 화살표, 드래그로 일정 조정)는 후속 단계입니다. 현재 타임라인은 시작일~마감일 막대만 표시합니다.</DevStatus></div>
+          <p className="mt-3 text-xs text-muted-foreground">시작일~마감일 막대로 표시합니다. 일정 변경은 업무를 열어 날짜를 수정하세요.</p>
         </TabsContent>
         <TabsContent value="overview"><Overview project={p} onUpdated={() => qc.invalidateQueries({ queryKey: ['projects', id] })} /></TabsContent>
       </Tabs>

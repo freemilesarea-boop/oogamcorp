@@ -303,16 +303,18 @@ model User {
   updatedAt           DateTime   @updatedAt
   deletedAt           DateTime?
 
-  memberships      Membership[]
-  sessions         Session[]
-  mfaRecoveryCodes MfaRecoveryCode[]
-  notifications    Notification[]
-  taskAssignments  TaskAssignee[]
-  projectMembers   ProjectMember[]
-  workspaceMembers WorkspaceMember[]
-  grants           ResourceGrant[]   @relation("GrantUser")
-  eventAttendees   EventAttendee[]
-  approvalSteps    ApprovalStep[]
+  memberships       Membership[]
+  sessions          Session[]
+  mfaRecoveryCodes  MfaRecoveryCode[]
+  notifications     Notification[]
+  taskAssignments   TaskAssignee[]
+  projectMembers    ProjectMember[]
+  workspaceMembers  WorkspaceMember[]
+  grants            ResourceGrant[]    @relation("GrantUser")
+  eventAttendees    EventAttendee[]
+  calendarFeed      CalendarFeed?
+  externalCalendars ExternalCalendar[]
+  approvalSteps     ApprovalStep[]
 
   @@index([status])
   @@map("users")
@@ -1003,6 +1005,47 @@ model EventAttendee {
   @@unique([eventId, userId])
   @@index([userId])
   @@map("event_attendees")
+}
+
+/// 내 일정 구독 주소 (구글 캘린더 'URL로 추가'용, iCal). 사용자당 1개, 토큰은 해시로 조회·암호화 보관
+model CalendarFeed {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  userId         String    @unique @db.Uuid
+  tokenHash      String    @unique
+  /// 소유자에게 주소를 다시 보여 주기 위한 암호화 토큰 (APP_ENCRYPTION_KEY)
+  tokenSealed    String
+  lastAccessedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("calendar_feeds")
+}
+
+/// 외부 캘린더(구글 '비공개 주소(iCal 형식)') 가져오기 — 본인에게만 읽기 전용으로 표시
+model ExternalCalendar {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  userId         String    @db.Uuid
+  name           String
+  color          String    @default("#4285f4")
+  /// 비공개 주소는 비밀번호와 같으므로 암호화 보관
+  urlSealed      String
+  /// 화면 표시용 (호스트 + 끝 몇 글자)
+  urlHint        String
+  /// 마지막으로 받은 iCal 원문 (캐시)
+  cacheIcs       String?
+  fetchedAt      DateTime?
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("external_calendars")
 }
 
 // ───────────────────────────── Approvals ─────────────────────────────

@@ -80,8 +80,8 @@ export function PropertyDialog({ open, onOpenChange, databaseId, property, mutat
             <NativeSelect id="prop-type" value={type} disabled={isTitle} onChange={(e) => setType(e.target.value as PropType)}>
               {isTitle && <option value="TITLE">제목</option>}
               {DB_PROPERTY_TYPES.filter((t) => t !== 'TITLE').map((t) => <option key={t} value={t}>{DB_PROPERTY_TYPE_LABELS[t]}</option>)}
-              <option value="FORMULA" disabled>수식 (후속 구현)</option>
-              <option value="ROLLUP" disabled>롤업 (후속 구현)</option>
+              <option value="FORMULA" disabled>수식 (준비 중)</option>
+              <option value="ROLLUP" disabled>롤업 (준비 중)</option>
             </NativeSelect>
           </Field>
 

@@ -48,3 +48,22 @@ export class UpdateEventDto {
 export class RespondDto {
   @IsEnum(AttendeeResponse) @IsIn(['ACCEPTED', 'DECLINED', 'TENTATIVE']) response: AttendeeResponse;
 }
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+export class AddExternalCalendarDto {
+  @IsString() @MaxLength(100) name: string;
+  /** 구글 캘린더 '비공개 주소(iCal 형식)' */
+  @IsString() @MinLength(10) @MaxLength(1000) url: string;
+  @IsOptional() @Matches(HEX_COLOR) color?: string;
+}
+
+export class UpdateExternalCalendarDto {
+  @IsOptional() @IsString() @MaxLength(100) name?: string;
+  @IsOptional() @Matches(HEX_COLOR) color?: string;
+}
+
+export class ExternalRangeQueryDto {
+  @IsDateString() from: string;
+  @IsDateString() to: string;
+}

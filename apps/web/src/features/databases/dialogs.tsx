@@ -52,7 +52,7 @@ export function ViewDialog({ open, onOpenChange, view, canEdit, mutations, onCre
             <>
               <Field label="보기 형식" htmlFor="view-type">
                 <NativeSelect id="view-type" value={type} onChange={(e) => setType(e.target.value as ViewType)}>
-                  {Object.entries(VIEW_TYPE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}{k === 'TIMELINE' ? ' (화면 후속 구현)' : ''}</option>)}
+                  {Object.entries(VIEW_TYPE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}{k === 'TIMELINE' ? ' (준비 중)' : ''}</option>)}
                 </NativeSelect>
               </Field>
               <label className="flex items-center gap-2 text-sm">
