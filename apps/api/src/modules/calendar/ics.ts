@@ -1,4 +1,5 @@
 import ICAL from 'ical.js';
+import { ruleForExport } from './recurrence';
 
 /**
  * iCalendar(RFC 5545) 생성·해석 도우미.
@@ -15,6 +16,7 @@ export interface FeedEvent {
   endAt: Date;
   allDay: boolean;
   recurrence?: string | null;
+  exdates?: Date[] | null;
   updatedAt: Date;
   url?: string;
 }
@@ -77,8 +79,11 @@ export function buildIcs(calName: string, events: FeedEvent[], now = new Date())
     if (e.description) lines.push(`DESCRIPTION:${escapeText(e.description.slice(0, 4000))}`);
     if (e.location) lines.push(`LOCATION:${escapeText(e.location)}`);
     if (e.url) lines.push(`URL:${e.url}`);
-    const rr = safeRrule(e.recurrence);
-    if (rr) lines.push(`RRULE:${rr}`);
+    const rr = safeRrule(e.recurrence ? ruleForExport(e.recurrence, e.allDay) : null);
+    if (rr) {
+      lines.push(`RRULE:${rr}`);
+      for (const x of e.exdates ?? []) lines.push(e.allDay ? `EXDATE;VALUE=DATE:${ymd(x)}` : `EXDATE:${utc(x)}`);
+    }
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');

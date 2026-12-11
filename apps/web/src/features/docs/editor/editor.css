@@ -90,3 +90,28 @@
 .collaboration-cursor__label { position: absolute; top: -1.4em; left: -1px; font-size: 11px; font-weight: 600; line-height: normal; white-space: nowrap; color: #fff; padding: 0.1rem 0.35rem; border-radius: 4px 4px 4px 0; user-select: none; }
 
 .doc-prose .ProseMirror-gapcursor::after { border-top-color: var(--fg); }
+
+/* @사람 · @문서 언급 */
+.doc-prose .mention {
+  border-radius: 0.25rem;
+  padding: 0 0.2em;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.doc-prose .mention-user {
+  background: color-mix(in oklab, #2563eb 12%, transparent);
+  color: #1d4ed8;
+}
+.dark .doc-prose .mention-user {
+  color: #93c5fd;
+}
+.doc-prose a.mention-page {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.doc-prose a.mention-page:hover {
+  background: var(--color-muted, rgba(0, 0, 0, 0.05));
+}

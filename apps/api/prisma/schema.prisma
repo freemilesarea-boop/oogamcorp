@@ -320,6 +320,7 @@ model User {
   chatMessages      ChatMessage[]
   chatReactions     ChatReaction[]
   chatPresence      ChatPresence?
+  pushSubscriptions PushSubscription[]
 
   @@index([status])
   @@map("users")
@@ -595,6 +596,10 @@ model Page {
   children  Page[]         @relation("PageTree")
   snapshots PageSnapshot[]
   updates   PageUpdate[]
+  favorites PageFavorite[]
+  visits    PageVisit[]
+  mentions  PageMention[]
+  links     PageLink[]     @relation("PageLinkSource")
 
   @@index([organizationId, workspaceId, parentId, position])
   @@index([organizationId, deletedAt])
@@ -622,6 +627,8 @@ model PageSnapshot {
 /// Yjs 증분 업데이트 로그 (공동 편집 변경 로그, 스냅샷 이후 압축 정리 대상)
 model PageUpdate {
   id        String   @id @default(uuid()) @db.Uuid
+  /// 동기화 순번 (클라이언트는 마지막으로 받은 순번 이후만 요청)
+  seq       Int      @unique @default(autoincrement())
   pageId    String   @db.Uuid
   update    Bytes
   userId    String?  @db.Uuid
@@ -630,7 +637,65 @@ model PageUpdate {
   page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
   @@index([pageId, createdAt])
+  @@index([pageId, seq])
   @@map("page_updates")
+}
+
+/// 문서 즐겨찾기 (사용자별)
+model PageFavorite {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  pageId    String   @db.Uuid
+  position  Float    @default(0)
+  createdAt DateTime @default(now())
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, pageId])
+  @@index([userId, position])
+  @@map("page_favorites")
+}
+
+/// 최근 본 문서 (사용자·문서별 마지막 방문 1건)
+model PageVisit {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  pageId    String   @db.Uuid
+  visitedAt DateTime @default(now())
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, pageId])
+  @@index([userId, visitedAt])
+  @@map("page_visits")
+}
+
+/// 본문 @멘션된 사람 (알림 중복 방지용, 본문 저장 시 갱신)
+model PageMention {
+  id        String   @id @default(uuid()) @db.Uuid
+  pageId    String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, userId])
+  @@index([userId])
+  @@map("page_mentions")
+}
+
+/// 본문 안의 다른 문서 링크 (백링크 계산용, 본문 저장 시 갱신)
+model PageLink {
+  id        String   @id @default(uuid()) @db.Uuid
+  sourceId  String   @db.Uuid
+  targetId  String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  source Page @relation("PageLinkSource", fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, targetId])
+  @@index([targetId])
+  @@map("page_links")
 }
 
 model Comment {
@@ -972,28 +1037,100 @@ model ActivityLog {
 
 // ───────────────────────────── Calendar ─────────────────────────────
 model CalendarEvent {
-  id             String    @id @default(uuid()) @db.Uuid
-  organizationId String    @db.Uuid
-  title          String
-  description    String?
-  location       String?
-  startAt        DateTime
-  endAt          DateTime
-  allDay         Boolean   @default(false)
-  isPrivate      Boolean   @default(false)
-  projectId      String?   @db.Uuid
-  departmentId   String?   @db.Uuid
-  /// RRULE (반복 일정, 후속 구현)
-  recurrence     String?
-  createdById    String    @db.Uuid
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  deletedAt      DateTime?
+  id              String     @id @default(uuid()) @db.Uuid
+  organizationId  String     @db.Uuid
+  title           String
+  description     String?
+  location        String?
+  startAt         DateTime
+  endAt           DateTime
+  allDay          Boolean    @default(false)
+  isPrivate       Boolean    @default(false)
+  projectId       String?    @db.Uuid
+  departmentId    String?    @db.Uuid
+  kind            EventKind  @default(EVENT)
+  /// 휴가 종류 (kind=LEAVE): 연차·오전 반차·오후 반차·병가·외근 등
+  leaveType       String?
+  /// RRULE (반복 일정). 시간 계산은 한국 시간 기준
+  recurrence      String?
+  /// 반복 일정에서 빠진 회차의 원래 시작 시각
+  exdates         DateTime[] @default([])
+  /// 반복 일정 중 한 회차만 바꾼 경우: 원래 반복 일정 id 와 그 회차의 원래 시작 시각
+  seriesId        String?    @db.Uuid
+  originalStartAt DateTime?
+  createdById     String     @db.Uuid
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
 
   attendees EventAttendee[]
+  resources EventResource[]
 
   @@index([organizationId, startAt, endAt])
+  @@index([seriesId])
   @@map("calendar_events")
+}
+
+enum EventKind {
+  EVENT
+  LEAVE
+}
+
+enum CalendarResourceKind {
+  ROOM
+  EQUIPMENT
+}
+
+/// 예약 가능한 회의실·장비
+model CalendarResource {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @db.Uuid
+  kind           CalendarResourceKind @default(ROOM)
+  name           String
+  location       String?
+  capacity       Int?
+  description    String?
+  color          String?
+  position       Int                  @default(0)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  archivedAt     DateTime?
+
+  bookings EventResource[]
+
+  @@unique([organizationId, name])
+  @@map("calendar_resources")
+}
+
+model EventResource {
+  id         String   @id @default(uuid()) @db.Uuid
+  eventId    String   @db.Uuid
+  resourceId String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  event    CalendarEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  resource CalendarResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, resourceId])
+  @@index([resourceId])
+  @@map("event_resources")
+}
+
+/// 휴대폰·PC 푸시 알림 구독 (Web Push)
+model PushSubscription {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 model EventAttendee {

@@ -8,6 +8,8 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { extractText, sanitizeDoc } from '../../common/utils/tiptap';
 import { DocumentAccessService } from './document-access.service';
 import { userSummary } from './documents.service';
+import { DocumentSyncService } from './document-sync.service';
+import { PageEffectsService } from './page-effects.service';
 import { replaceYContent } from './ydoc';
 
 /**
@@ -22,6 +24,8 @@ export class DocumentVersionsService {
     private readonly docAccess: DocumentAccessService,
     private readonly activity: ActivityService,
     private readonly audit: AuditService,
+    private readonly sync: DocumentSyncService,
+    private readonly effects: PageEffectsService,
   ) {}
 
   async list(auth: AuthContext, pageId: string, q: PaginationQueryDto) {
@@ -71,6 +75,7 @@ export class DocumentVersionsService {
    */
   async restore(auth: AuthContext, pageId: string, snapshotId: string, meta: { ip?: string; userAgent?: string }) {
     await this.docAccess.require(auth, pageId, 'edit');
+    let seq: number | null = null;
     const result = await this.prisma.$transaction(async (tx) => {
       // 동시 저장과 경합하지 않도록 행 잠금
       await tx.$queryRaw`SELECT id FROM pages WHERE id = ${pageId}::uuid FOR UPDATE`;
@@ -83,6 +88,7 @@ export class DocumentVersionsService {
       });
       const content = sanitizeDoc(snap.content ?? { type: 'doc', content: [] }) as Prisma.InputJsonValue;
       const version = page.version + 1;
+      const yState = page.yState ? replaceYContent(page.yState, content) : undefined;
       await tx.page.update({
         where: { id: pageId },
         data: {
@@ -91,12 +97,15 @@ export class DocumentVersionsService {
           contentText: extractText(content),
           version,
           updatedById: auth.userId,
-          ...(page.yState ? { yState: replaceYContent(page.yState, content) } : {}),
+          ...(yState ? { yState } : {}),
         },
       });
+      seq = yState && page.yState ? await this.sync.recordReplacement(tx, pageId, new Uint8Array(page.yState), yState, auth.userId) : null;
+      await this.effects.apply(tx, { organizationId: auth.organizationId, userId: auth.userId, name: auth.name }, { id: pageId, title: snap.title }, content);
       await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.PAGE, entityId: pageId, action: 'page.version_restored', actorId: auth.userId, changes: { fromVersion: snap.version, newVersion: version } }, tx);
       return { version, restoredFrom: snap.version };
     });
+    await this.sync.signalAfter(pageId, seq);
     await this.audit.forUser(auth, 'page.version_restored', { entityType: 'page', entityId: pageId, metadata: result, ...meta });
     return result;
   }

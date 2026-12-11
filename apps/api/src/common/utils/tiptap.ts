@@ -4,7 +4,11 @@ export function extractText(node: unknown, max = 100_000): string {
   let len = 0;
   const walk = (n: unknown) => {
     if (len > max || !n || typeof n !== 'object') return;
-    const obj = n as { type?: string; text?: string; content?: unknown[] };
+    const obj = n as { type?: string; text?: string; content?: unknown[]; attrs?: { label?: unknown } };
+    if (obj.type === 'mention' && typeof obj.attrs?.label === 'string') {
+      out.push(`@${obj.attrs.label}`);
+      len += obj.attrs.label.length + 1;
+    }
     if (typeof obj.text === 'string') {
       out.push(obj.text);
       len += obj.text.length;
