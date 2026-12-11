@@ -2,7 +2,7 @@
 -- 전제: oogam_app_least_privilege.sql → oogam_app_workspace.sql 을 먼저 실행.
 -- 앱 쪽 스위치: NEXT_PUBLIC_BACKOFFICE_ENABLED=1 일 때만 결재·재무 화면/API/권한이 열린다.
 -- 근거: apps/api/src/modules/approvals·finance 의 Prisma 사용 내역.
--- hr_records(민감 인사)는 여전히 권한 0.
+-- hr_records(민감 인사)는 이 파일에서는 열지 않는다 → 6단계 oogam_app_attendance.sql 에서 연다.
 
 -- 결재: 요청은 지우지 않고(회수·반려는 상태 UPDATE), 처리 기록(approval_actions)은 추가 전용
 grant select, insert, update on oogam.approval_requests to oogam_app;

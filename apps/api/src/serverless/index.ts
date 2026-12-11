@@ -37,6 +37,7 @@ import { loadConfig } from '../config/configuration';
 import { ActivityModule } from '../common/activity/activity.service';
 import { EntityAccessModule } from '../modules/access/entity-access.service';
 import { ApprovalsModule } from '../modules/approvals/approvals.module';
+import { AttendanceModule } from '../modules/attendance/attendance.module';
 import { AnnouncementsModule } from '../modules/announcements/announcements.module';
 import { AuditLogsModule } from '../modules/audit-logs/audit-logs.module';
 import { AuthModule } from '../modules/auth/auth.module';
@@ -110,6 +111,8 @@ class NoQueueModule {}
     AuditLogsModule,
     // 5단계: 전자결재(재무 모듈 포함) — NEXT_PUBLIC_BACKOFFICE_ENABLED=1 일 때만
     ...(backofficeEnabled() ? [ApprovalsModule] : []),
+    // 6단계: 출퇴근·근태·연차
+    ...(backofficeEnabled() ? [AttendanceModule] : []),
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

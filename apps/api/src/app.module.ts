@@ -16,6 +16,7 @@ import { QueueModule } from './common/queue/queue.service';
 import { RedisModule } from './common/redis/redis.service';
 import { AnnouncementsModule } from './modules/announcements/announcements.module';
 import { ApprovalsModule } from './modules/approvals/approvals.module';
+import { AttendanceModule } from './modules/attendance/attendance.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
@@ -89,6 +90,7 @@ const cfg = loadConfig();
     MessengerModule,
     ApprovalsModule,
     FinanceModule,
+    AttendanceModule,
     CmsModule,
     PublicSiteModule,
     AuditLogsModule,

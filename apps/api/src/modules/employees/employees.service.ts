@@ -7,6 +7,7 @@ import { pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ChangeRoleDto, DeactivateDto, EmployeeQueryDto, UpdateEmployeeDto, UpdateHrRecordDto } from './employees.dto';
 import { visibleProjectIds } from './project-visibility';
+import { open, seal } from '../../common/crypto/secret-box';
 import { assertCanAssignRole, assertCanManageMember, assertNotLastOwner } from './role-rules';
 
 const SORTS = ['name', 'hireDate', 'createdAt', 'lastLoginAt'] as const;
@@ -243,13 +244,31 @@ export class EmployeesService {
 
   // ───────────── 민감 인사정보 (hr.sensitive.*) ─────────────
 
-  private serializeHr(r: { annualSalary: Prisma.Decimal | null; salaryNote: string | null; bankAccount: string | null; emergencyInfo: string | null; updatedAt: Date } | null) {
+  /** 민감 필드는 AES-256-GCM 으로 봉인 저장 (직원·필드별 AAD — 다른 행/필드로 옮겨 붙이면 복호화 실패) */
+  private sealHr(membershipId: string, field: string, v: string | null | undefined): string | null | undefined {
+    if (v === undefined || v === null) return v;
+    return seal(v, `hr:${membershipId}:${field}`);
+  }
+
+  private openHr(membershipId: string, field: string, v: string | null): string | null {
+    if (!v) return v;
+    if (!v.startsWith('v1.')) return v; // 암호화 이전 평문
+    try {
+      return open(v, `hr:${membershipId}:${field}`);
+    } catch {
+      return '[복호화 실패 — 관리자에게 문의]';
+    }
+  }
+
+  private serializeHr(r: { membershipId: string; annualSalary: Prisma.Decimal | null; annualSalarySealed: string | null; salaryNote: string | null; bankAccount: string | null; emergencyInfo: string | null; updatedAt: Date } | null) {
+    if (!r) return { annualSalary: null, salaryNote: null, bankAccount: null, emergencyInfo: null, updatedAt: null };
+    const salary = r.annualSalarySealed ? this.openHr(r.membershipId, 'annualSalary', r.annualSalarySealed) : r.annualSalary ? r.annualSalary.toFixed(2) : null;
     return {
-      annualSalary: r?.annualSalary ? r.annualSalary.toFixed(2) : null,
-      salaryNote: r?.salaryNote ?? null,
-      bankAccount: r?.bankAccount ?? null,
-      emergencyInfo: r?.emergencyInfo ?? null,
-      updatedAt: r?.updatedAt ?? null,
+      annualSalary: salary,
+      salaryNote: this.openHr(r.membershipId, 'salaryNote', r.salaryNote),
+      bankAccount: this.openHr(r.membershipId, 'bankAccount', r.bankAccount),
+      emergencyInfo: this.openHr(r.membershipId, 'emergencyInfo', r.emergencyInfo),
+      updatedAt: r.updatedAt,
     };
   }
 
@@ -264,11 +283,13 @@ export class EmployeesService {
   async updateHr(auth: AuthContext, userId: string, dto: UpdateHrRecordDto, meta: { ip?: string; userAgent?: string }) {
     if (!auth.permissions.has('hr.sensitive.write')) throw new ForbiddenException('민감 인사정보 수정 권한이 없습니다.');
     const m = await this.findMember(auth, userId);
+    const salary = dto.annualSalary === undefined ? undefined : dto.annualSalary === null ? null : new Prisma.Decimal(dto.annualSalary).toFixed(2);
     const data = {
-      annualSalary: dto.annualSalary === undefined ? undefined : dto.annualSalary === null ? null : new Prisma.Decimal(dto.annualSalary),
-      salaryNote: dto.salaryNote,
-      bankAccount: dto.bankAccount,
-      emergencyInfo: dto.emergencyInfo,
+      // 연봉도 봉인 칸에 저장하고, 평문 칸(annualSalary)은 비운다
+      ...(salary !== undefined ? { annualSalary: null, annualSalarySealed: this.sealHr(m.id, 'annualSalary', salary) } : {}),
+      salaryNote: this.sealHr(m.id, 'salaryNote', dto.salaryNote),
+      bankAccount: this.sealHr(m.id, 'bankAccount', dto.bankAccount),
+      emergencyInfo: this.sealHr(m.id, 'emergencyInfo', dto.emergencyInfo),
     };
     const record = await this.prisma.hrRecord.upsert({
       where: { membershipId: m.id },

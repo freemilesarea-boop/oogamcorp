@@ -122,6 +122,25 @@ describe('File upload security', () => {
       expect((await upload(alice, PNG, 'notes.txt', 'text/plain')).status).toBe(400);
     });
 
+    it('rejects active content in allowed formats (415 + audit, nothing stored)', async () => {
+      const before = await prisma.file.count();
+      const pdf = await upload(alice, Buffer.from('%PDF-1.4\n<< /OpenAction << /S /JavaScript /JS (x) >> >>', 'latin1'), 'a.pdf', 'application/pdf');
+      expect(pdf.status).toBe(415);
+      expect(pdf.body.message).toContain('자바스크립트');
+      const local = (name: string) => {
+        const h = Buffer.alloc(30);
+        h.writeUInt32LE(0x04034b50, 0);
+        h.writeUInt16LE(Buffer.byteLength(name), 26);
+        return Buffer.concat([h, Buffer.from(name)]);
+      };
+      const docm = Buffer.concat([local('[Content_Types].xml'), local('word/document.xml'), local('word/vbaProject.bin')]);
+      const r = await upload(alice, docm, 'report.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      expect(r.status).toBe(415);
+      expect(r.body.message).toContain('매크로');
+      expect(await prisma.file.count()).toBe(before);
+      expect(await prisma.auditLog.count({ where: { action: 'file.blocked_content' } })).toBe(2);
+    });
+
     it('stores the detected type and scan status', async () => {
       const res = await upload(alice, Buffer.from('이름,금액\n홍길동,1000\n'), '정산.csv', 'text/csv');
       expect(res.status).toBe(201);

@@ -26,6 +26,8 @@ export const PERMISSIONS = {
   'employees.manage': { module: 'employees', label: '직원 계정 관리/초대', sensitive: false },
   'hr.sensitive.read': { module: 'employees', label: '민감 인사정보(급여 등) 열람', sensitive: true },
   'hr.sensitive.write': { module: 'employees', label: '민감 인사정보(급여 등) 수정', sensitive: true },
+  'attendance.use': { module: 'attendance', label: '출퇴근 기록·휴가 신청(본인)', sensitive: false },
+  'attendance.manage': { module: 'attendance', label: '전 직원 근태·휴가 열람/승인·연차 조정', sensitive: true },
   'teams.manage': { module: 'teams', label: '부서 관리', sensitive: false },
   'announcements.read': { module: 'announcements', label: '공지 열람', sensitive: false },
   'announcements.write': { module: 'announcements', label: '공지 작성', sensitive: false },
@@ -46,7 +48,7 @@ export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as PermissionKey[];
 const COLLAB: PermissionKey[] = [
   'workspace.access', 'docs.read', 'docs.write', 'databases.read', 'databases.write',
   'projects.read', 'tasks.write', 'calendar.read', 'calendar.write', 'approvals.request',
-  'employees.read', 'announcements.read', 'files.read', 'files.write',
+  'employees.read', 'announcements.read', 'files.read', 'files.write', 'attendance.use',
 ];
 
 /** 시스템 역할 기본 권한 (시드 시 role_permissions 로 저장되며 이후 관리자 화면에서 변경 가능) */
@@ -56,6 +58,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     ...COLLAB, 'docs.manage', 'projects.write', 'projects.manage', 'approvals.read_all',
     'finance.read', 'finance.write', 'finance.approve', 'employees.manage', 'teams.manage',
     'announcements.write', 'cms.read', 'cms.write', 'cms.publish', 'cms.inquiries', 'audit.read',
+    'attendance.manage',
   ],
   MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write'],
   EMPLOYEE: [...COLLAB],
