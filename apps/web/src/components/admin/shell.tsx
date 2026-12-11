@@ -11,7 +11,7 @@ import { cn, timeAgo } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar, Spinner, Tooltip } from '@/components/ui/misc';
-import { isCmsSite } from '@/lib/site-mode';
+import { isCmsSite, isWorkspace } from '@/lib/site-mode';
 import { breadcrumbFor, visibleNav } from './nav';
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -134,7 +134,7 @@ function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-background/85 px-4 backdrop-blur md:px-6">
           <button className="rounded p-1.5 hover:bg-muted lg:hidden" onClick={() => setMobileOpen(true)} aria-label="메뉴 열기"><Menu className="size-5" /></button>
           <Breadcrumb pathname={pathname} />
-          {isCmsSite ? <span className="ml-auto" /> : (<>
+          {isCmsSite && !isWorkspace ? <span className="ml-auto" /> : (<>
           <form
             className="relative ml-auto hidden w-full max-w-xs md:block"
             role="search"
@@ -165,7 +165,7 @@ function SidebarNav({ me, collapsed, pathname }: { me: Me; collapsed: boolean; p
   return (
     <nav className="flex-1 overflow-y-auto px-2 py-1">
       <ul className="space-y-0.5">
-        {visibleNav(isCmsSite).filter((n) => !n.perm || perms.has(n.perm)).map((item) => {
+        {visibleNav(isCmsSite, isWorkspace).filter((n) => !n.perm || perms.has(n.perm)).map((item, i, list) => {
           const active = item.href === '/admin' ? pathname === '/admin' : pathname.startsWith(item.href);
           const Icon = item.icon;
           const children = item.children?.filter((c) => !c.perm || perms.has(c.perm));
@@ -184,8 +184,11 @@ function SidebarNav({ me, collapsed, pathname }: { me: Me; collapsed: boolean; p
               {!collapsed && <span className="truncate">{item.label}</span>}
             </Link>
           );
+          const heading = item.section && item.section !== list[i - 1]?.section ? item.section : null;
           return (
             <li key={item.href}>
+              {heading && !collapsed && <p className={cn('px-2 pb-1 text-[11.5px] font-medium text-muted-foreground', i > 0 ? 'pt-4' : 'pt-1')}>{heading}</p>}
+              {heading && collapsed && i > 0 && <hr className="mx-2 my-2 border-border" />}
               {collapsed ? <Tooltip content={item.label}>{link}</Tooltip> : (
                 <div className="flex items-center">
                   <div className="flex-1">{link}</div>

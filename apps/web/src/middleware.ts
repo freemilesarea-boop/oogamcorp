@@ -82,6 +82,19 @@ const CMS_ADMIN_PATHS = [
 ];
 const CMS_API_PATHS = [/^\/api\/v1\/auth(\/|$)/, /^\/api\/v1\/cms(\/|$)/, /^\/api\/v1\/public(\/|$)/, /^\/api\/v1\/notifications(\/|$)/];
 
+/**
+ * 오감 워크스페이스(NEXT_PUBLIC_WORKSPACE_ENABLED=1): 사내 협업 화면·API 를 추가로 연다.
+ * 재무·전자결재는 이 배포에 모듈 자체가 없으므로 계속 404 (아래 목록에 없음).
+ */
+const WORKSPACE_ADMIN_PATHS = [
+  /^\/admin\/?$/, /^\/admin\/(my-tasks|projects|docs|databases|calendar|announcements|files|employees|teams|search|notifications)(\/|$)/,
+  /^\/admin\/settings\/(permissions|audit-logs)\/?$/,
+];
+const WORKSPACE_API_PATHS = [
+  /^\/api\/v1\/(announcements|audit-logs|calendar|comments|dashboard|databases|departments|directory|documents|employees|files|projects|search|settings|tasks|workspaces)(\/|$)/,
+];
+const workspaceEnabled = () => process.env.NEXT_PUBLIC_DATA_SOURCE === 'cms' && process.env.NEXT_PUBLIC_WORKSPACE_ENABLED === '1';
+
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const isAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
@@ -105,15 +118,16 @@ export function middleware(req: NextRequest) {
   if (process.env.NEXT_PUBLIC_DATA_SOURCE === 'cms') {
     if (pathname.startsWith('/api/')) {
       if (CMS_API_PATHS.some((r) => r.test(pathname))) return NextResponse.next();
+      if (workspaceEnabled() && WORKSPACE_API_PATHS.some((r) => r.test(pathname))) return NextResponse.next();
       return NextResponse.json({ statusCode: 404, message: 'Not Found' }, { status: 404, headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' } });
     }
-    if (pathname === '/admin' || pathname === '/admin/') {
+    if ((pathname === '/admin' || pathname === '/admin/') && !workspaceEnabled()) {
       const url = req.nextUrl.clone();
       url.pathname = '/admin/cms';
       url.search = '';
       return NextResponse.redirect(url);
     }
-    if (isAdmin && !CMS_ADMIN_PATHS.some((r) => r.test(pathname))) {
+    if (isAdmin && !CMS_ADMIN_PATHS.some((r) => r.test(pathname)) && !(workspaceEnabled() && WORKSPACE_ADMIN_PATHS.some((r) => r.test(pathname)))) {
       return new NextResponse('Not Found', { status: 404, headers: NOT_FOUND_HEADERS });
     }
   }

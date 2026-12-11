@@ -40,11 +40,11 @@ export default function DashboardPage() {
         </div>
       ) : (
         <>
-          <section aria-label="요약" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <section aria-label="요약" className={cn('grid grid-cols-2 gap-3', can('approvals.request') ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
             <StatCard label="진행 중 업무" value={d.tasks.open} icon={CheckSquare} href="/admin/my-tasks" />
             <StatCard label="지연" value={d.tasks.overdue} icon={AlarmClock} tone="danger" hint="마감일 경과" href="/admin/my-tasks" />
             <StatCard label="오늘 마감" value={d.tasks.today} icon={CalendarClock} hint={`7일 내 ${d.tasks.week}건`} href="/admin/my-tasks" />
-            <StatCard label="결재 대기" value={d.approvals.count} icon={Stamp} hint="내 차례" href="/admin/approvals" />
+            {can('approvals.request') && <StatCard label="결재 대기" value={d.approvals.count} icon={Stamp} hint="내 차례" href="/admin/approvals" />}
             <StatCard label="읽지 않은 알림" value={d.unreadNotifications} icon={Bell} href="/admin/notifications" />
           </section>
 
@@ -88,6 +88,7 @@ export default function DashboardPage() {
               )}
             </Panel>
 
+            {can('approvals.request') && (
             <Panel title="결재 대기" action={d.approvals.count > 0 ? <Badge variant="default">{d.approvals.count}</Badge> : undefined}>
               {d.approvals.items.length === 0 ? <PanelEmpty>처리할 결재가 없습니다.</PanelEmpty> : (
                 <ul>
@@ -104,6 +105,7 @@ export default function DashboardPage() {
                 </ul>
               )}
             </Panel>
+            )}
 
             {can('projects.read') && (
               <Panel title="내 프로젝트" className="lg:col-span-2" action={<Link href="/admin/projects" className="text-xs text-muted-foreground hover:text-foreground">전체 보기</Link>}>
