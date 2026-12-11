@@ -4,8 +4,17 @@ import { NextResponse, type NextRequest } from 'next/server';
  * 1) 모든 페이지에 요청별 nonce 기반 Content-Security-Policy 적용 (공개 사이트 + 관리자)
  * 2) 관리자 영역: 세션 쿠키가 없으면 로그인으로 리다이렉트 (UX 용, 실제 인증·권한은 API 가 강제)
  */
-export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string; https?: boolean }) {
+export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string; realtimeUrl?: string; https?: boolean }) {
   const connect = ["'self'"];
+  // 메신저 실시간 신호(Supabase Realtime 웹소켓) — 내용 없는 '새 소식' 신호만 오간다
+  if (opts.realtimeUrl) {
+    try {
+      const u = new URL(opts.realtimeUrl);
+      if (u.protocol === 'https:') connect.push(`wss://${u.host}`);
+    } catch {
+      /* 잘못된 설정은 무시 */
+    }
+  }
   if (opts.collabUrl) {
     try {
       const u = new URL(opts.collabUrl);
@@ -87,11 +96,11 @@ const CMS_API_PATHS = [/^\/api\/v1\/auth(\/|$)/, /^\/api\/v1\/cms(\/|$)/, /^\/ap
  * 재무·전자결재는 이 배포에 모듈 자체가 없으므로 계속 404 (아래 목록에 없음).
  */
 const WORKSPACE_ADMIN_PATHS = [
-  /^\/admin\/?$/, /^\/admin\/(my-tasks|projects|docs|databases|calendar|announcements|files|employees|teams|search|notifications)(\/|$)/,
+  /^\/admin\/?$/, /^\/admin\/(messenger|my-tasks|projects|docs|databases|calendar|announcements|files|employees|teams|search|notifications)(\/|$)/,
   /^\/admin\/settings\/(permissions|audit-logs)\/?$/,
 ];
 const WORKSPACE_API_PATHS = [
-  /^\/api\/v1\/(announcements|audit-logs|calendar|comments|dashboard|databases|departments|directory|documents|employees|files|projects|search|settings|tasks|workspaces)(\/|$)/,
+  /^\/api\/v1\/(announcements|audit-logs|calendar|comments|dashboard|databases|departments|directory|documents|employees|files|messenger|projects|search|settings|tasks|workspaces)(\/|$)/,
 ];
 const workspaceEnabled = () => process.env.NEXT_PUBLIC_DATA_SOURCE === 'cms' && process.env.NEXT_PUBLIC_WORKSPACE_ENABLED === '1';
 
@@ -147,7 +156,7 @@ export function middleware(req: NextRequest) {
 
   const nonce = btoa(crypto.randomUUID());
   const https = req.headers.get('x-forwarded-proto') === 'https' || req.nextUrl.protocol === 'https:';
-  const csp = buildCsp(nonce, { dev: process.env.NODE_ENV !== 'production', collabUrl: process.env.NEXT_PUBLIC_COLLAB_URL, https });
+  const csp = buildCsp(nonce, { dev: process.env.NODE_ENV !== 'production', collabUrl: process.env.NEXT_PUBLIC_COLLAB_URL, realtimeUrl: workspaceEnabled() ? process.env.SUPABASE_URL : undefined, https });
   const headers = new Headers(req.headers);
   headers.set('x-nonce', nonce);
   headers.set('Content-Security-Policy', csp);

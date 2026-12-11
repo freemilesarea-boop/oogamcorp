@@ -1,6 +1,6 @@
 import type { PermissionKey } from '@oogam/shared';
 import {
-  Bell, Building2, Calendar, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
+  Bell, Building2, Calendar, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -18,6 +18,7 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
   { href: '/admin', label: '대시보드', icon: LayoutDashboard, shortcut: 'G D' },
+  { href: '/admin/messenger', label: '메신저', icon: MessagesSquare, perm: 'workspace.access', shortcut: 'G M' },
   { href: '/admin/my-tasks', label: '내 업무', icon: CheckSquare, perm: 'projects.read', shortcut: 'G T' },
   { href: '/admin/projects', label: '프로젝트', icon: FolderKanban, perm: 'projects.read', shortcut: 'G P' },
   { href: '/admin/docs', label: '문서', icon: FileText, perm: 'docs.read', shortcut: 'G O' },
@@ -65,6 +66,7 @@ const WS = '오감 워크스페이스';
 const byHref = (href: string) => NAV.find((n) => n.href === href)!;
 export const WORKSPACE_NAV: NavItem[] = [
   { ...byHref('/admin'), label: '홈', section: WS },
+  { ...byHref('/admin/messenger'), section: WS },
   { ...byHref('/admin/my-tasks'), section: WS },
   { ...byHref('/admin/calendar'), section: WS },
   { ...byHref('/admin/docs'), section: WS },
@@ -99,7 +101,7 @@ export function visibleNav(cmsSite: boolean, workspace = false): NavItem[] {
 export const NotificationsIcon = Bell;
 
 const LABELS: Record<string, string> = {
-  admin: '워크스페이스', 'my-tasks': '내 업무', projects: '프로젝트', docs: '문서', databases: '데이터베이스', calendar: '캘린더',
+  admin: '워크스페이스', messenger: '메신저', 'my-tasks': '내 업무', projects: '프로젝트', docs: '문서', databases: '데이터베이스', calendar: '캘린더',
   approvals: '전자결재', finance: '재무', budgets: '예산', transactions: '매출·지출', employees: '직원', teams: '부서',
   announcements: '공지', files: '파일', cms: '홈페이지 CMS', brands: '브랜드', pages: '페이지', posts: '뉴스·채용',
   inquiries: '문의 접수', 'business-areas': '사업 영역', settings: '설정', permissions: '역할·권한', 'audit-logs': '감사 로그', notifications: '알림', search: '검색',

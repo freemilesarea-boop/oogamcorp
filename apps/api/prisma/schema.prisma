@@ -91,6 +91,7 @@ enum EntityType {
   USER
   DEPARTMENT
   CMS
+  CHAT_ROOM
 }
 
 enum DbPropertyType {
@@ -315,6 +316,10 @@ model User {
   calendarFeed      CalendarFeed?
   externalCalendars ExternalCalendar[]
   approvalSteps     ApprovalStep[]
+  chatMemberships   ChatMember[]
+  chatMessages      ChatMessage[]
+  chatReactions     ChatReaction[]
+  chatPresence      ChatPresence?
 
   @@index([status])
   @@map("users")
@@ -1049,6 +1054,143 @@ model ExternalCalendar {
 }
 
 // ───────────────────────────── Approvals ─────────────────────────────
+// ───────────────────────────── Messenger ─────────────────────────────
+enum ChatRoomType {
+  /// 채널 (공개: 게스트 외 누구나 참여 / 비공개: 초대만)
+  CHANNEL
+  /// 1:1 대화
+  DM
+  /// 3명 이상 그룹 대화
+  GROUP
+  /// 개인 알림함 (업무 배정·마감 등 시스템 알림을 대화로 받는 방, 본인 1명)
+  BOT
+}
+
+enum ChatMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+/// 대화방. DM·그룹·알림함은 참여자만 볼 수 있으며 관리자 열람 경로가 없다.
+model ChatRoom {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  type           ChatRoomType
+  /// 채널 이름 (DM 은 null, 그룹은 선택)
+  name           String?
+  topic          String?
+  isPrivate      Boolean      @default(false)
+  /// 회사 전체 채널: 활성 구성원(게스트 제외)은 자동 참여, 나갈 수 없음
+  isDefault      Boolean      @default(false)
+  /// DM/알림함 중복 방지 키 (조직 + 정렬된 사용자 id)
+  dmKey          String?      @unique
+  createdById    String?      @db.Uuid
+  lastMessageAt  DateTime?
+  archivedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@index([organizationId, type])
+  @@map("chat_rooms")
+}
+
+model ChatMember {
+  id         String         @id @default(uuid()) @db.Uuid
+  roomId     String         @db.Uuid
+  userId     String         @db.Uuid
+  role       ChatMemberRole @default(MEMBER)
+  /// 마지막으로 읽은 시각 (안 읽은 개수·읽음 표시 기준)
+  lastReadAt DateTime?
+  muted      Boolean        @default(false)
+  joinedAt   DateTime       @default(now())
+  /// 나간 시각 (기록 보존을 위해 행은 남긴다)
+  leftAt     DateTime?
+
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([userId, leftAt])
+  @@map("chat_members")
+}
+
+/// 메시지는 무기한 보관. 삭제 시 행은 남기고 내용만 지운다("삭제됨" 표시).
+model ChatMessage {
+  id          String    @id @default(uuid()) @db.Uuid
+  roomId      String    @db.Uuid
+  /// 시스템(알림함) 메시지는 null
+  authorId    String?   @db.Uuid
+  /// 스레드 답글이면 원 메시지 id
+  parentId    String?   @db.Uuid
+  body        String
+  /// 멘션된 사용자 id (본문 @표시와 별도로 서버가 확정)
+  mentions    String[]  @default([])
+  /// @채널 (방 전체 멘션)
+  mentionAll  Boolean   @default(false)
+  /// 시스템 메시지 링크 (알림함)
+  link        String?
+  replyCount  Int       @default(0)
+  lastReplyAt DateTime?
+  pinnedAt    DateTime?
+  pinnedById  String?   @db.Uuid
+  editedAt    DateTime?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  room        ChatRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  author      User?            @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  parent      ChatMessage?     @relation("ChatThread", fields: [parentId], references: [id], onDelete: Cascade)
+  replies     ChatMessage[]    @relation("ChatThread")
+  reactions   ChatReaction[]
+  attachments ChatAttachment[]
+
+  @@index([roomId, parentId, createdAt])
+  @@index([parentId, createdAt])
+  @@map("chat_messages")
+}
+
+model ChatReaction {
+  id        String   @id @default(uuid()) @db.Uuid
+  messageId String   @db.Uuid
+  userId    String   @db.Uuid
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@map("chat_reactions")
+}
+
+/// 메시지 첨부 (files 행은 대화방(CHAT_ROOM)에 연결되어 참여자만 내려받을 수 있다)
+model ChatAttachment {
+  id        String   @id @default(uuid()) @db.Uuid
+  messageId String   @db.Uuid
+  fileId    String   @unique @db.Uuid
+  createdAt DateTime @default(now())
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@map("chat_attachments")
+}
+
+/// 접속 상태 (화면이 주기적으로 갱신: 2분 이내 = 접속 중, 화면을 떠나 있으면 자리 비움)
+model ChatPresence {
+  userId     String   @id @db.Uuid
+  away       Boolean  @default(false)
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("chat_presence")
+}
+
 model ApprovalRequest {
   id               String         @id @default(uuid()) @db.Uuid
   organizationId   String         @db.Uuid

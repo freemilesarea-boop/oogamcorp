@@ -6,6 +6,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { ProjectAccessService } from '../projects/project-access.service';
 import { ProjectsModule } from '../projects/projects.module';
 import { TasksService } from '../projects/tasks.service';
+import { canViewRoom } from '../messenger/messenger-access';
 
 export type Need = 'view' | 'comment' | 'edit';
 const RANK: Record<AccessLevel, number> = { VIEW: 1, COMMENT: 2, EDIT: 3, FULL: 4 };
@@ -123,6 +124,14 @@ export class EntityAccessService {
         const involved = ev.createdById === auth.userId || ev.attendees.some((a) => a.userId === auth.userId);
         if (need === 'edit') return ev.createdById === auth.userId;
         return auth.permissions.has('calendar.read') && (!ev.isPrivate || involved);
+      }
+      case 'CHAT_ROOM': {
+        // 메신저 첨부: 대화방을 볼 수 있는 사람만 (DM·그룹은 참여자만). 첨부 파일 수정·삭제는 업로더 본인만
+        if (need === 'edit') return false;
+        const room = await this.prisma.chatRoom.findFirst({ where: { id, organizationId: auth.organizationId }, select: { type: true, isPrivate: true, organizationId: true, archivedAt: true } });
+        if (!room) return false;
+        const member = await this.prisma.chatMember.findUnique({ where: { roomId_userId: { roomId: id, userId: auth.userId } }, select: { leftAt: true } });
+        return canViewRoom(auth, room, member);
       }
       case 'CMS':
         return auth.permissions.has(need === 'edit' ? 'cms.write' : 'cms.read');

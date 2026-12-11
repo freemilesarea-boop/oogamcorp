@@ -19,6 +19,8 @@ import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
+import { MessengerModule } from './modules/messenger/messenger.controller';
+import { RealtimeModule } from './common/realtime/realtime.service';
 import { CmsModule } from './modules/cms/cms.module';
 import { CommentsModule } from './modules/comments/comments.module';
 import { EntityAccessModule } from './modules/access/entity-access.service';
@@ -67,6 +69,7 @@ const cfg = loadConfig();
     AuthCoreModule,
     AuditModule,
     ActivityModule,
+    RealtimeModule,
     NotifyModule,
     HealthModule,
     AuthModule,
@@ -83,6 +86,7 @@ const cfg = loadConfig();
     DatabasesModule,
     ProjectsModule,
     CalendarModule,
+    MessengerModule,
     ApprovalsModule,
     FinanceModule,
     CmsModule,

@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Avatar, Spinner, Tooltip } from '@/components/ui/misc';
 import { isCmsSite, isWorkspace } from '@/lib/site-mode';
 import { breadcrumbFor, visibleNav } from './nav';
+import { useMessengerSignals, usePresenceHeartbeat, useUnread } from '@/features/messenger/api';
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { data: me, error, isLoading } = useMeQuery();
@@ -43,6 +44,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 }
 
 function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
+  const messengerOn = (!isCmsSite || isWorkspace) && me.permissions.includes('workspace.access');
+  useMessengerSignals(messengerOn);
+  usePresenceHeartbeat(messengerOn);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
@@ -85,7 +89,7 @@ function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
         searchRef.current?.focus();
       } else if (e.key === '[') toggle();
       else if (pending.current === 'g') {
-        const map: Record<string, string> = { d: '/admin', t: '/admin/my-tasks', p: '/admin/projects', o: '/admin/docs', c: '/admin/calendar' };
+        const map: Record<string, string> = { m: '/admin/messenger', d: '/admin', t: '/admin/my-tasks', p: '/admin/projects', o: '/admin/docs', c: '/admin/calendar' };
         const dest = map[e.key.toLowerCase()];
         pending.current = null;
         if (dest) router.push(dest);
@@ -153,7 +157,7 @@ function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
           <ThemeToggle />
           <ProfileMenu me={me} />
         </header>
-        <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main id="main" className={pathname.startsWith('/admin/messenger') ? 'min-w-0 flex-1' : 'mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8'}>{children}</main>
       </div>
     </div>
   );
@@ -174,7 +178,7 @@ function SidebarNav({ me, collapsed, pathname }: { me: Me; collapsed: boolean; p
             <Link
               href={item.href}
               className={cn(
-                'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13.5px] transition-colors',
+                'relative flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13.5px] transition-colors',
                 active ? 'bg-gray-200/70 font-medium text-foreground dark:bg-gray-800' : 'text-gray-600 hover:bg-gray-150 hover:text-foreground dark:text-gray-400 dark:hover:bg-gray-900',
                 collapsed && 'justify-center px-0',
               )}
@@ -182,6 +186,7 @@ function SidebarNav({ me, collapsed, pathname }: { me: Me; collapsed: boolean; p
             >
               <Icon className="size-[17px] shrink-0" strokeWidth={1.75} />
               {!collapsed && <span className="truncate">{item.label}</span>}
+              {item.href === '/admin/messenger' && <MessengerBadge collapsed={collapsed} />}
             </Link>
           );
           const heading = item.section && item.section !== list[i - 1]?.section ? item.section : null;
@@ -213,6 +218,18 @@ function SidebarNav({ me, collapsed, pathname }: { me: Me; collapsed: boolean; p
         })}
       </ul>
     </nav>
+  );
+}
+
+/** 사이드바 '메신저' 안 읽은 개수 (알림 끈 대화 제외) */
+function MessengerBadge({ collapsed }: { collapsed: boolean }) {
+  const { data } = useUnread(!isCmsSite || isWorkspace);
+  const n = data?.total ?? 0;
+  if (!n) return null;
+  return (
+    <span className={cn('rounded-full bg-accent px-1.5 text-[10.5px] font-semibold leading-4 text-white', collapsed ? 'absolute right-1 top-0.5' : 'ml-auto')} aria-label={`안 읽은 메시지 ${n}건`}>
+      {n > 99 ? '99+' : n}
+    </span>
   );
 }
 
