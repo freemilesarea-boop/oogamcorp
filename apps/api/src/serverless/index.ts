@@ -40,6 +40,8 @@ import { AnnouncementsModule } from '../modules/announcements/announcements.modu
 import { AuditLogsModule } from '../modules/audit-logs/audit-logs.module';
 import { AuthModule } from '../modules/auth/auth.module';
 import { CalendarModule } from '../modules/calendar/calendar.module';
+import { MessengerModule } from '../modules/messenger/messenger.controller';
+import { RealtimeModule } from '../common/realtime/realtime.service';
 import { CommentsModule } from '../modules/comments/comments.module';
 import { DashboardModule } from '../modules/dashboard/dashboard.module';
 import { DatabasesModule } from '../modules/databases/databases.module';
@@ -79,6 +81,7 @@ class NoQueueModule {}
     NoQueueModule,
     AuthCoreModule,
     AuditModule,
+    RealtimeModule,
     NotifyModule,
     AuthModule,
     CmsModule,
@@ -99,6 +102,7 @@ class NoQueueModule {}
     DatabasesModule,
     ProjectsModule,
     CalendarModule,
+    MessengerModule,
     SearchModule,
     DashboardModule,
     SettingsModule,

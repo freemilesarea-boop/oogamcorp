@@ -1,7 +1,15 @@
-import { Global, Injectable, Module } from '@nestjs/common';
+import { Global, Injectable, Module, Optional } from '@nestjs/common';
 import { EntityType, NotificationType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { QueueService } from '../queue/queue.service';
+import { RealtimeService } from '../realtime/realtime.service';
+
+/** 메신저 '알림함'(개인 알림 대화방)에도 보내는 알림 종류 */
+const MESSENGER_TYPES: NotificationType[] = ['TASK_ASSIGNED', 'TASK_DUE', 'APPROVAL_REQUESTED', 'APPROVAL_COMPLETED', 'APPROVAL_CHANGES_REQUESTED'];
+
+export function botRoomKey(organizationId: string, userId: string): string {
+  return `bot:${organizationId}:${userId}`;
+}
 
 export interface NotifyInput {
   organizationId: string;
@@ -22,6 +30,7 @@ export class NotifyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly queue: QueueService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   async send(input: NotifyInput, tx: Prisma.TransactionClient = this.prisma): Promise<void> {
@@ -45,6 +54,29 @@ export class NotifyService {
       ),
     );
     for (const n of created) void this.queue.enqueueEmail(n.id);
+    if (MESSENGER_TYPES.includes(input.type)) {
+      for (const userId of recipients) await this.postToBotRoom(tx, input, userId);
+    }
+    await this.realtime?.signal(recipients, { kind: 'notification' });
+  }
+
+  /** 개인 알림함 대화방에 시스템 메시지 기록 (방이 없으면 만든다) */
+  private async postToBotRoom(tx: Prisma.TransactionClient, input: NotifyInput, userId: string): Promise<void> {
+    const now = new Date();
+    const dmKey = botRoomKey(input.organizationId, userId);
+    const room = await tx.chatRoom.upsert({
+      where: { dmKey },
+      update: { lastMessageAt: now },
+      create: { organizationId: input.organizationId, type: 'BOT', name: '오감 알림', dmKey, lastMessageAt: now },
+      select: { id: true },
+    });
+    await tx.chatMember.upsert({
+      where: { roomId_userId: { roomId: room.id, userId } },
+      update: { leftAt: null },
+      create: { roomId: room.id, userId, role: 'OWNER', joinedAt: new Date(now.getTime() - 1000) },
+    });
+    const body = [input.title, input.body].filter(Boolean).join('\n').slice(0, 2000);
+    await tx.chatMessage.create({ data: { roomId: room.id, authorId: null, body, link: input.link ?? null, createdAt: now } });
   }
 }
 
