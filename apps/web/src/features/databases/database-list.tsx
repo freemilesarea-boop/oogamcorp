@@ -1,5 +1,5 @@
 'use client';
-import { Database as DatabaseIcon, Plus, Search } from 'lucide-react';
+import { Database as DatabaseIcon, Import, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -13,6 +13,7 @@ import { Field } from '@/components/ui/label';
 import { apiPost } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { timeAgo } from '@/lib/utils';
+import { NotionImportDialog } from '@/features/docs/notion-import-dialog';
 import { useDatabases } from './api';
 
 function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -58,6 +59,7 @@ export function DatabaseList() {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const list = useDatabases({ q: q.trim() || undefined, page, pageSize: 24 });
   const canWrite = can('databases.write');
 
@@ -66,8 +68,14 @@ export function DatabaseList() {
       <PageHeader
         title="데이터베이스"
         description="표·보드·캘린더로 팀의 구조화된 정보를 관리하세요."
-        actions={canWrite && <Button onClick={() => setOpen(true)}><Plus />새 데이터베이스</Button>}
+        actions={canWrite && (
+          <>
+            <Button variant="outline" onClick={() => setImportOpen(true)}><Import />노션에서 가져오기</Button>
+            <Button onClick={() => setOpen(true)}><Plus />새 데이터베이스</Button>
+          </>
+        )}
       />
+      <NotionImportDialog open={importOpen} onOpenChange={setImportOpen} />
       <div className="relative mb-4 max-w-sm">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="이름 또는 설명 검색" aria-label="데이터베이스 검색" className="pl-9" />

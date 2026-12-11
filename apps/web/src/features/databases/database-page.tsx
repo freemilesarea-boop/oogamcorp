@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { DevStatus, EmptyState, ErrorState, LoadingRows, Pagination } from '@/components/admin/states';
+import { EmptyState, ErrorState, LoadingRows, Pagination } from '@/components/admin/states';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -131,11 +131,6 @@ export function DatabasePage({ id }: { id: string }) {
         <p className="mt-1 text-xs text-muted-foreground">{d.workspace?.name} · {d.rowCount.toLocaleString()}개 항목{!canEdit && ' · 읽기 전용'}</p>
       </header>
 
-      <DevStatus status="PARTIAL">
-        표·보드·캘린더·리스트·갤러리 보기, 타입별 셀 편집, 필터/정렬/그룹, 뷰 저장, CSV 가져오기/내보내기가 동작합니다.
-        후속: 타임라인 보기 화면, 수식(FORMULA)·롤업(ROLLUP) 속성, 첨부 파일 이름 미리보기(파일 API 목록 연동), 열 너비 드래그 조절.
-      </DevStatus>
-
       {/* 뷰 탭 */}
       <div className="mb-3 flex items-center gap-1 overflow-x-auto border-b border-border" role="group" aria-label="보기">
         {views.map((v) => (
@@ -202,7 +197,7 @@ export function DatabasePage({ id }: { id: string }) {
       </div>
 
       {view.type === 'TIMELINE' ? (
-        <DevStatus status="NOT_STARTED">타임라인(간트) 보기 화면은 후속 구현입니다. 뷰 설정(날짜 속성)은 저장되며, 같은 데이터를 표·캘린더 보기에서 확인할 수 있습니다.</DevStatus>
+        <EmptyState title="타임라인 보기는 준비 중입니다" description="같은 항목을 표·보드·캘린더 보기에서 확인할 수 있습니다. 보기 설정은 저장되어 있습니다." />
       ) : rows.isLoading ? (
         <LoadingRows rows={6} />
       ) : rows.error ? (
