@@ -11,6 +11,8 @@ export interface NavItem {
   /** 메뉴 표시 조건 (UX). 실제 접근 제어는 API 가 강제 */
   perm?: PermissionKey;
   shortcut?: string;
+  /** 사이드바 구역 제목. 바로 앞 항목과 다를 때 제목을 표시한다 */
+  section?: string;
   children?: { href: string; label: string; perm?: PermissionKey }[];
 }
 
@@ -56,12 +58,39 @@ export const NAV: NavItem[] = [
 ];
 
 /**
+ * 오감 워크스페이스 배포 메뉴: 사내 협업 기능을 맨 위 구역에, 홈페이지 CMS·설정을 '관리' 구역에 둔다.
+ * 재무·전자결재는 이 배포에 없으므로 표시하지 않는다(화면·API 는 미들웨어에서 404).
+ */
+const WS = '오감 워크스페이스';
+const byHref = (href: string) => NAV.find((n) => n.href === href)!;
+export const WORKSPACE_NAV: NavItem[] = [
+  { ...byHref('/admin'), label: '홈', section: WS },
+  { ...byHref('/admin/my-tasks'), section: WS },
+  { ...byHref('/admin/calendar'), section: WS },
+  { ...byHref('/admin/docs'), section: WS },
+  { ...byHref('/admin/databases'), section: WS },
+  { ...byHref('/admin/projects'), section: WS },
+  { ...byHref('/admin/announcements'), section: WS },
+  { ...byHref('/admin/files'), section: WS },
+  {
+    ...byHref('/admin/employees'), label: '구성원', section: WS,
+    children: [
+      { href: '/admin/employees', label: '구성원·초대' },
+      { href: '/admin/teams', label: '부서' },
+    ],
+  },
+  { ...byHref('/admin/cms'), section: '관리' },
+  { ...byHref('/admin/settings'), section: '관리' },
+];
+
+/**
  * 홈페이지 CMS 배포(Vercel)에서 보이는 메뉴. 사내 업무 시스템 메뉴는 표시하지 않으며,
  * 해당 화면·API 는 미들웨어에서 404 로 차단된다(메뉴 숨김에만 의존하지 않음).
  */
 const CMS_SITE_NAV_HREFS = new Set(['/admin/cms', '/admin/settings']);
-export function visibleNav(cmsSite: boolean): NavItem[] {
+export function visibleNav(cmsSite: boolean, workspace = false): NavItem[] {
   if (!cmsSite) return NAV;
+  if (workspace) return WORKSPACE_NAV;
   return NAV.filter((n) => CMS_SITE_NAV_HREFS.has(n.href)).map((n) =>
     n.href === '/admin/settings' ? { ...n, children: [{ href: '/admin/settings', label: '내 계정' }] } : n,
   );

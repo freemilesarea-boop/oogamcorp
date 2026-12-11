@@ -83,6 +83,7 @@ export class EntityAccessService {
         }
       }
       case 'APPROVAL': {
+        if (!auth.permissions.has('approvals.request')) return false;
         const req = await this.prisma.approvalRequest.findFirst({
           where: { id, organizationId: auth.organizationId, deletedAt: null },
           select: { requesterId: true, status: true, steps: { select: { approverId: true } } },

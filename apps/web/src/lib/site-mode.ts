@@ -19,3 +19,9 @@ export const isStaticSite = process.env.NEXT_PUBLIC_DATA_SOURCE === 'static';
  * - 사내 업무 시스템(재무·직원·결재·문서 등) 화면과 API 는 미들웨어에서 404 (라우트도 존재하지 않음)
  */
 export const isCmsSite = process.env.NEXT_PUBLIC_DATA_SOURCE === 'cms';
+
+/**
+ * 오감 워크스페이스: CMS 배포에 사내 협업 기능(문서·DB·프로젝트·캘린더·공지·파일·검색·구성원)을 함께 연다 (빌드 시점 값).
+ * 재무·전자결재는 이 배포에서 계속 404 이며, 해당 권한은 API 세션에서 제거된다.
+ */
+export const isWorkspace = isCmsSite && process.env.NEXT_PUBLIC_WORKSPACE_ENABLED === '1';

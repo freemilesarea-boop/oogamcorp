@@ -25,7 +25,7 @@ export class DashboardService {
     const [tasks, projects, approvals, documents, announcements, unreadNotifications, finance] = await Promise.all([
       this.tasks(auth),
       can('projects.read') ? this.projects(auth) : Promise.resolve([]),
-      this.approvals(auth),
+      can('approvals.request') ? this.approvals(auth) : Promise.resolve({ count: 0, items: [] }),
       can('docs.read') ? this.documents(auth) : Promise.resolve([]),
       can('announcements.read') ? this.announcements.latest(auth, 5) : Promise.resolve([]),
       this.prisma.notification.count({ where: { userId: auth.userId, organizationId: auth.organizationId, readAt: null } }),

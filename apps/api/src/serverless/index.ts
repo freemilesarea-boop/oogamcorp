@@ -1,15 +1,17 @@
 /**
  * 서버리스(Vercel) 전용 "홈페이지 CMS" 백엔드 진입점.
  *
- * 전체 사내 플랫폼(재무·직원·결재·문서·협업 등)은 포함하지 않고, 아래 모듈만 같은 코드로 구동한다.
+ * 재무·전자결재는 포함하지 않고, 아래 모듈을 같은 코드로 구동한다.
  *   - 인증(로그인·MFA·세션·CSRF·권한) : AuthModule + 전역 AuthGuard (기존 로직 그대로)
  *   - 홈페이지 CMS                     : CmsModule (사업 영역·이미지·변경 이력 포함)
  *   - 공개 홈페이지 API                : PublicSiteModule
- *   - 인앱 알림                        : NotificationsModule (문의 접수 알림)
- * 포함되지 않은 모듈의 API 는 이 배포에 라우트 자체가 존재하지 않는다(404).
+ *   - 인앱 알림                        : NotificationsModule
+ *   - 오감 워크스페이스                : 문서·DB·프로젝트·캘린더·공지·파일·검색·구성원 등 (웹 미들웨어 플래그로 노출 제어)
+ * 포함되지 않은 모듈(재무·결재·헬스체크)의 API 는 이 배포에 라우트 자체가 존재하지 않는다(404).
  *
  * Redis·BullMQ 는 사용하지 않는다: 이메일 큐는 비활성(No-op) — SMTP 도입 시 별도 워커로 확장.
  */
+import './env-defaults';
 import 'reflect-metadata';
 import { Global, Injectable, Logger, Module, ValidationPipe, type INestApplication } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, NestFactory } from '@nestjs/core';
@@ -32,7 +34,24 @@ import { NotifyModule } from '../common/notify/notify.service';
 import { PrismaModule } from '../common/prisma/prisma.service';
 import { QueueService } from '../common/queue/queue.service';
 import { loadConfig } from '../config/configuration';
+import { ActivityModule } from '../common/activity/activity.service';
+import { EntityAccessModule } from '../modules/access/entity-access.service';
+import { AnnouncementsModule } from '../modules/announcements/announcements.module';
+import { AuditLogsModule } from '../modules/audit-logs/audit-logs.module';
 import { AuthModule } from '../modules/auth/auth.module';
+import { CalendarModule } from '../modules/calendar/calendar.module';
+import { CommentsModule } from '../modules/comments/comments.module';
+import { DashboardModule } from '../modules/dashboard/dashboard.module';
+import { DatabasesModule } from '../modules/databases/databases.module';
+import { DirectoryModule } from '../modules/directory/directory.module';
+import { DocumentsModule } from '../modules/documents/documents.module';
+import { EmployeesModule } from '../modules/employees/employees.module';
+import { FilesModule } from '../modules/files/files.module';
+import { ProjectsModule } from '../modules/projects/projects.module';
+import { SearchModule } from '../modules/search/search.module';
+import { SettingsModule } from '../modules/settings/settings.module';
+import { TeamsModule } from '../modules/teams/teams.module';
+import { WorkspacesModule } from '../modules/workspaces/workspaces.module';
 import { CmsModule } from '../modules/cms/cms.module';
 import { NotificationsModule } from '../modules/notifications/notifications.module';
 import { PublicSiteModule } from '../modules/public-site/public-site.module';
@@ -65,6 +84,25 @@ class NoQueueModule {}
     CmsModule,
     PublicSiteModule,
     NotificationsModule,
+    // 오감 워크스페이스 (사내 협업). 화면·API 노출은 웹 미들웨어의 NEXT_PUBLIC_WORKSPACE_ENABLED 로 제어한다.
+    // 재무·전자결재 모듈은 로드하지 않으며, 관련 권한은 DISABLED_PERMISSION_PREFIXES 로 세션에서 제거된다.
+    ActivityModule,
+    EntityAccessModule,
+    DirectoryModule,
+    EmployeesModule,
+    TeamsModule,
+    WorkspacesModule,
+    DocumentsModule,
+    CommentsModule,
+    FilesModule,
+    AnnouncementsModule,
+    DatabasesModule,
+    ProjectsModule,
+    CalendarModule,
+    SearchModule,
+    DashboardModule,
+    SettingsModule,
+    AuditLogsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

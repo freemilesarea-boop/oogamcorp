@@ -1,8 +1,8 @@
 import type { Readable } from 'node:stream';
 
-/** 오브젝트 스토리지 드라이버 공통 인터페이스 (local / s3) */
+/** 오브젝트 스토리지 드라이버 공통 인터페이스 (local / s3 / supabase) */
 export interface StorageDriver {
-  readonly name: 'local' | 's3';
+  readonly name: 'local' | 's3' | 'supabase';
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   getStream(key: string): Promise<Readable>;
   delete(key: string): Promise<void>;

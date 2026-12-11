@@ -68,6 +68,9 @@ export class SessionService {
       roleId: membership.roleId,
       departmentId: membership.departmentId,
     });
+    // 이 배포에서 꺼 둔 기능(예: 재무·결재·민감 인사)은 역할과 무관하게 권한을 제거한다
+    const disabled = this.cfg.disabledPermissionPrefixes;
+    if (disabled.length) for (const p of [...permissions]) if (disabled.some((d) => p.startsWith(d))) permissions.delete(p);
 
     return {
       sessionId: session.id,

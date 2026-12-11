@@ -13,7 +13,7 @@ export interface AppConfig {
   session: { ttlHours: number; idleMinutes: number };
   login: { maxFailures: number; lockMinutes: number };
   storage: {
-    driver: 's3' | 'local';
+    driver: 's3' | 'local' | 'supabase';
     localDir: string;
     s3Endpoint?: string;
     s3Region: string;
@@ -22,12 +22,17 @@ export interface AppConfig {
     s3SecretKey?: string;
     s3ForcePathStyle: boolean;
     maxUploadMb: number;
+    supabaseUrl?: string;
+    supabaseKey?: string;
+    supabaseBucket: string;
   };
   smtp: { enabled: boolean; host?: string; port: number; user?: string; pass?: string; from?: string };
   ipHashSalt: string;
   /** 비밀값 암호화 키 (32바이트, base64/hex). MFA 비밀키·큐 페이로드 암호화에 사용 */
   encryptionKey: string;
   mfa: { requiredRoles: string[]; issuer: string; maxAttempts: number };
+  /** 이 배포에서 꺼 둔 기능의 권한 접두어 (예: 'finance.'). 세션 권한에서 제거되어 해당 기능 API·메뉴가 모두 막힌다 */
+  disabledPermissionPrefixes: string[];
   upload: {
     /** off: 검사 안 함(개발) / clamav: 검사하되 엔진 장애 시 정책 적용 / required: 엔진 장애 시 업로드 거부 */
     malwareScan: 'off' | 'clamav' | 'required';
@@ -79,7 +84,7 @@ export function loadConfig(): AppConfig {
       lockMinutes: Number(process.env.LOGIN_LOCK_MINUTES ?? 15),
     },
     storage: {
-      driver: (process.env.STORAGE_DRIVER as 's3' | 'local') ?? 'local',
+      driver: (process.env.STORAGE_DRIVER as 's3' | 'local' | 'supabase') ?? 'local',
       localDir: process.env.STORAGE_LOCAL_DIR ?? './storage',
       s3Endpoint: process.env.S3_ENDPOINT || undefined,
       s3Region: process.env.S3_REGION ?? 'ap-northeast-2',
@@ -88,6 +93,9 @@ export function loadConfig(): AppConfig {
       s3SecretKey: process.env.S3_SECRET_KEY || undefined,
       s3ForcePathStyle: bool(process.env.S3_FORCE_PATH_STYLE, true),
       maxUploadMb: Number(process.env.MAX_UPLOAD_MB ?? 25),
+      supabaseUrl: process.env.SUPABASE_URL || undefined,
+      supabaseKey: process.env.SUPABASE_SERVICE_ROLE_KEY || undefined,
+      supabaseBucket: process.env.SUPABASE_FILES_BUCKET ?? 'oogam-files',
     },
     smtp: {
       enabled: bool(process.env.SMTP_ENABLED, false),
@@ -99,6 +107,7 @@ export function loadConfig(): AppConfig {
     },
     ipHashSalt: required('IP_HASH_SALT', 'dev-only-ip-salt'),
     encryptionKey: required('APP_ENCRYPTION_KEY', 'ZGV2LW9ubHktZW5jcnlwdGlvbi1rZXktMzJieXRlcyE='),
+    disabledPermissionPrefixes: (process.env.DISABLED_PERMISSION_PREFIXES ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     mfa: {
       // 운영 기본: OWNER, EXECUTIVE 는 MFA 등록 필수. 개발/테스트는 명시 설정 시에만 강제
       requiredRoles: (process.env.MFA_REQUIRED_ROLES ?? (isProd ? 'OWNER,EXECUTIVE' : ''))
