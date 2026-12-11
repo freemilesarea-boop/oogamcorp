@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   'calendar.write': { module: 'calendar', label: '일정 생성/편집', sensitive: false },
   'approvals.request': { module: 'approvals', label: '결재 요청', sensitive: false },
   'approvals.read_all': { module: 'approvals', label: '전체 결재 문서 열람', sensitive: true },
+  'approvals.manage': { module: 'approvals', label: '결재 양식·전결 규정 관리', sensitive: false },
   'finance.read': { module: 'finance', label: '재무 정보 열람', sensitive: true },
   'finance.write': { module: 'finance', label: '재무 거래/예산 등록', sensitive: true },
   'finance.approve': { module: 'finance', label: '예산/지출 승인', sensitive: true },
@@ -55,7 +56,7 @@ const COLLAB: PermissionKey[] = [
 export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
   OWNER: [...PERMISSION_KEYS],
   EXECUTIVE: [
-    ...COLLAB, 'docs.manage', 'projects.write', 'projects.manage', 'approvals.read_all',
+    ...COLLAB, 'docs.manage', 'projects.write', 'projects.manage', 'approvals.read_all', 'approvals.manage',
     'finance.read', 'finance.write', 'finance.approve', 'employees.manage', 'teams.manage',
     'announcements.write', 'cms.read', 'cms.write', 'cms.publish', 'cms.inquiries', 'audit.read',
     'attendance.manage',
