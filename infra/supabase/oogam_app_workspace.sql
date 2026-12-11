@@ -2,9 +2,8 @@
 -- 전제: oogam_app_least_privilege.sql 을 먼저 실행 (이 파일은 그 위에 "추가"만 한다).
 -- 근거: apps/api/src/serverless 가 로드하는 워크스페이스 모듈(문서·DB·프로젝트·캘린더·공지·파일·구성원·설정)의 Prisma 사용 내역.
 --
--- 계속 차단 (권한 0): hr_records(민감 인사), business_units·budgets·budget_lines·financial_transactions·
---   transaction_allocations(재무), approval_requests·approval_steps·approval_actions(결재).
---   → 코드 경로가 실수로 닿아도 DB 가 거부한다 (앱은 finance./approvals./hr.sensitive. 권한도 제거).
+-- 계속 차단 (권한 0): hr_records(민감 인사) → 코드 경로가 실수로 닿아도 DB 가 거부한다 (앱은 hr.sensitive. 권한도 제거).
+-- 결재·재무 테이블 권한은 5단계 oogam_app_backoffice.sql 에서 연다 (이 파일은 그 권한을 건드리지 않는다).
 
 -- 조직·권한 관리 (구성원 관리·부서·권한 설정 화면)
 grant update on oogam.organizations to oogam_app;
@@ -31,6 +30,8 @@ grant select, insert, update, delete on oogam.calendar_feeds, oogam.external_cal
 -- 3단계: 메신저. 메시지·대화방은 무기한 보관 — 앱 계정은 삭제(DELETE) 권한이 없다(삭제는 내용만 지우는 UPDATE)
 grant select, insert, update on oogam.chat_rooms, oogam.chat_members, oogam.chat_messages, oogam.chat_presence to oogam_app;
 grant select, insert, update, delete on oogam.chat_reactions, oogam.chat_attachments to oogam_app;
+-- 5단계: 구글 캘린더 양방향 연동 (토큰은 앱에서 암호화해 저장)
+grant select, insert, update, delete on oogam.google_calendar_links, oogam.google_event_links to oogam_app;
 -- 4단계: 회의실·장비 예약, 문서 링크·멘션·즐겨찾기·최근 방문, 웹 푸시 구독
 grant select, insert, update on oogam.calendar_resources to oogam_app;
 grant select, insert, update, delete on oogam.event_resources, oogam.page_favorites, oogam.page_links, oogam.page_mentions, oogam.page_visits, oogam.push_subscriptions to oogam_app;
@@ -39,9 +40,7 @@ grant usage, select on sequence oogam.page_updates_seq_seq to oogam_app;
 grant select, insert on oogam.activity_logs to oogam_app;
 
 -- 민감 테이블은 명시적으로 다시 회수 (이전 실수 방지)
-revoke all on oogam.hr_records, oogam.business_units, oogam.budgets, oogam.budget_lines,
-  oogam.financial_transactions, oogam.transaction_allocations,
-  oogam.approval_requests, oogam.approval_steps, oogam.approval_actions from oogam_app;
+revoke all on oogam.hr_records from oogam_app;
 
 -- RLS 정책 재계산: 권한이 있는 테이블에만 oogam_app 정책 (least_privilege.sql 과 동일 규칙)
 do $$

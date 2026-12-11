@@ -102,6 +102,10 @@ const WORKSPACE_ADMIN_PATHS = [
 const WORKSPACE_API_PATHS = [
   /^\/api\/v1\/(announcements|audit-logs|calendar|comments|dashboard|databases|departments|directory|documents|employees|files|messenger|projects|search|settings|tasks|workspaces)(\/|$)/,
 ];
+/** 전자결재·재무 (NEXT_PUBLIC_BACKOFFICE_ENABLED=1, 워크스페이스가 켜진 배포에서만) */
+const BACKOFFICE_ADMIN_PATHS = [/^\/admin\/(approvals|finance)(\/|$)/];
+const BACKOFFICE_API_PATHS = [/^\/api\/v1\/(approvals|finance)(\/|$)/];
+const backofficeEnabled = () => workspaceEnabled() && process.env.NEXT_PUBLIC_BACKOFFICE_ENABLED === '1';
 const workspaceEnabled = () => process.env.NEXT_PUBLIC_DATA_SOURCE === 'cms' && process.env.NEXT_PUBLIC_WORKSPACE_ENABLED === '1';
 
 export function middleware(req: NextRequest) {
@@ -128,6 +132,7 @@ export function middleware(req: NextRequest) {
     if (pathname.startsWith('/api/')) {
       if (CMS_API_PATHS.some((r) => r.test(pathname))) return NextResponse.next();
       if (workspaceEnabled() && WORKSPACE_API_PATHS.some((r) => r.test(pathname))) return NextResponse.next();
+      if (backofficeEnabled() && BACKOFFICE_API_PATHS.some((r) => r.test(pathname))) return NextResponse.next();
       return NextResponse.json({ statusCode: 404, message: 'Not Found' }, { status: 404, headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' } });
     }
     if ((pathname === '/admin' || pathname === '/admin/') && !workspaceEnabled()) {
@@ -136,7 +141,7 @@ export function middleware(req: NextRequest) {
       url.search = '';
       return NextResponse.redirect(url);
     }
-    if (isAdmin && !CMS_ADMIN_PATHS.some((r) => r.test(pathname)) && !(workspaceEnabled() && WORKSPACE_ADMIN_PATHS.some((r) => r.test(pathname)))) {
+    if (isAdmin && !CMS_ADMIN_PATHS.some((r) => r.test(pathname)) && !(workspaceEnabled() && WORKSPACE_ADMIN_PATHS.some((r) => r.test(pathname))) && !(backofficeEnabled() && BACKOFFICE_ADMIN_PATHS.some((r) => r.test(pathname)))) {
       return new NextResponse('Not Found', { status: 404, headers: NOT_FOUND_HEADERS });
     }
   }

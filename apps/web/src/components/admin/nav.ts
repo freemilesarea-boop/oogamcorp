@@ -85,13 +85,23 @@ export const WORKSPACE_NAV: NavItem[] = [
   { ...byHref('/admin/settings'), section: '관리' },
 ];
 
+/** 전자결재·재무를 연 배포: 협업 구역 다음에 '경영' 구역을 둔다 (재무는 경영진 이상 권한에게만 보임) */
+const BIZ = '경영';
+export const BACKOFFICE_NAV: NavItem[] = [
+  ...WORKSPACE_NAV.filter((n) => n.section === WS),
+  { ...byHref('/admin/approvals'), section: BIZ },
+  { ...byHref('/admin/finance'), section: BIZ },
+  ...WORKSPACE_NAV.filter((n) => n.section !== WS),
+];
+
 /**
  * 홈페이지 CMS 배포(Vercel)에서 보이는 메뉴. 사내 업무 시스템 메뉴는 표시하지 않으며,
  * 해당 화면·API 는 미들웨어에서 404 로 차단된다(메뉴 숨김에만 의존하지 않음).
  */
 const CMS_SITE_NAV_HREFS = new Set(['/admin/cms', '/admin/settings']);
-export function visibleNav(cmsSite: boolean, workspace = false): NavItem[] {
+export function visibleNav(cmsSite: boolean, workspace = false, backoffice = false): NavItem[] {
   if (!cmsSite) return NAV;
+  if (workspace && backoffice) return BACKOFFICE_NAV;
   if (workspace) return WORKSPACE_NAV;
   return NAV.filter((n) => CMS_SITE_NAV_HREFS.has(n.href)).map((n) =>
     n.href === '/admin/settings' ? { ...n, children: [{ href: '/admin/settings', label: '내 계정' }] } : n,

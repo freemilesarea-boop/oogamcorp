@@ -1,7 +1,7 @@
 'use client';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, ExternalLink, MapPin, RefreshCw, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -90,6 +90,106 @@ function useGoogleMutations() {
   };
 }
 
+
+// ───────────── 구글 계정 연결 (양방향) ─────────────
+
+interface GoogleLinkStatus { configured: boolean; connected: boolean; email: string | null; lastSyncedAt: string | null; lastError: string | null }
+interface SyncResult { pulled: number; pushed: number; deleted: number; skipped?: boolean }
+
+export function useGoogleLink() {
+  return useQuery({ queryKey: [...KEY, 'link'], staleTime: 60_000, queryFn: () => apiGet<GoogleLinkStatus>('/calendar/google/status') });
+}
+
+function useGoogleLinkMutations() {
+  const qc = useQueryClient();
+  const onError = (e: Error) => toast.error(e.message);
+  return {
+    connect: useMutation({
+      mutationFn: () => apiPost<{ url: string }>('/calendar/google/connect'),
+      onSuccess: (d) => { window.location.href = d.url; },
+      onError,
+    }),
+    sync: useMutation({
+      mutationFn: () => apiPost<SyncResult>('/calendar/google/sync?force=true'),
+      onSuccess: (d) => {
+        toast.success(`동기화했습니다. 가져옴 ${d.pulled} · 보냄 ${d.pushed}`);
+        qc.invalidateQueries({ queryKey: ['calendar'] });
+      },
+      onError: (e: Error) => {
+        toast.error(e.message);
+        qc.invalidateQueries({ queryKey: [...KEY, 'link'] });
+      },
+    }),
+    disconnect: useMutation({
+      mutationFn: () => apiDelete('/calendar/google'),
+      onSuccess: () => {
+        toast.success('구글 계정 연결을 해제했습니다. 이미 구글에 보낸 일정은 구글 캘린더에서 직접 지워 주세요.');
+        qc.invalidateQueries({ queryKey: [...KEY, 'link'] });
+      },
+      onError,
+    }),
+  };
+}
+
+/** 캘린더를 열 때 한 번 조용히 동기화(서버가 1분 안의 반복 요청은 건너뜀) */
+export function useGoogleAutoSync() {
+  const link = useGoogleLink();
+  const qc = useQueryClient();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || !link.data?.connected) return;
+    done.current = true;
+    apiPost<SyncResult>('/calendar/google/sync')
+      .then((r) => {
+        if (!r.skipped && r.pulled > 0) qc.invalidateQueries({ queryKey: ['calendar', 'events'] });
+        qc.invalidateQueries({ queryKey: [...KEY, 'link'] });
+      })
+      .catch(() => qc.invalidateQueries({ queryKey: [...KEY, 'link'] }));
+  }, [link.data?.connected, qc]);
+  return link;
+}
+
+function GoogleAccountSection({ hasIcs }: { hasIcs: boolean }) {
+  const link = useGoogleLink();
+  const m = useGoogleLinkMutations();
+  const d = link.data;
+  return (
+    <section aria-labelledby="g-acc" className="space-y-3">
+      <h3 id="g-acc" className="font-semibold">구글 계정으로 연결 (양방향, 추천)</h3>
+      <p className="text-muted-foreground">
+        오감에서 만든 내 일정과 초대받은 일정이 구글 캘린더에 바로 들어가고, 구글에서 고친 내용도 오감에 반영됩니다. 구글에서 새로 만든 일정은 오감에 <b>비공개</b> 일정으로 들어옵니다.
+      </p>
+      {link.isLoading ? (
+        <Spinner />
+      ) : !d?.configured ? (
+        <p className="text-xs text-muted-foreground">아직 회사에서 구글 연동을 설정하지 않았습니다. 아래 ①·② 방식을 이용해 주세요.</p>
+      ) : d.connected ? (
+        <div className="space-y-2 rounded-lg border border-border p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline">연결됨</Badge>
+            <span className="font-medium">{d.email}</span>
+          </div>
+          <p className="text-xs text-muted-foreground">마지막 동기화 {fmt(d.lastSyncedAt)}</p>
+          {d.lastError && <p className="text-xs text-red-700 dark:text-red-300">{d.lastError}</p>}
+          {hasIcs && <p className="text-xs text-amber-700 dark:text-amber-300">아래 ②에 같은 구글 캘린더를 주소로도 연결해 두었다면 일정이 두 번 보입니다. ② 연결은 해제해 주세요.</p>}
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={m.sync.isPending} onClick={() => m.sync.mutate()}>
+              {m.sync.isPending ? <Spinner /> : <RefreshCw />}지금 동기화
+            </Button>
+            <Button size="sm" variant="ghost" disabled={m.disconnect.isPending} onClick={() => confirm('구글 계정 연결을 해제할까요? 오감 일정은 그대로 남습니다.') && m.disconnect.mutate()}>
+              <Trash2 />연결 해제
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button size="sm" disabled={m.connect.isPending} onClick={() => m.connect.mutate()}>
+          {m.connect.isPending ? <Spinner /> : null}구글 계정 연결
+        </Button>
+      )}
+    </section>
+  );
+}
+
 const COLORS = ['#4285f4', '#0f9d58', '#f4b400', '#db4437', '#8e24aa', '#616161'];
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
@@ -130,6 +230,10 @@ export function GoogleSyncDialog({ open, onOpenChange }: { open: boolean; onOpen
         </DialogHeader>
 
         <div className="space-y-6 text-sm">
+          <GoogleAccountSection hasIcs={(list.data?.length ?? 0) > 0} />
+
+          <hr className="border-border" />
+
           <section aria-labelledby="g-out" className="space-y-3">
             <h3 id="g-out" className="font-semibold">① 오감 일정 → 구글 캘린더에 보이게</h3>
             <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">

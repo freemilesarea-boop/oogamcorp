@@ -311,10 +311,12 @@ model User {
   taskAssignments   TaskAssignee[]
   projectMembers    ProjectMember[]
   workspaceMembers  WorkspaceMember[]
-  grants            ResourceGrant[]    @relation("GrantUser")
+  grants            ResourceGrant[]     @relation("GrantUser")
   eventAttendees    EventAttendee[]
   calendarFeed      CalendarFeed?
   externalCalendars ExternalCalendar[]
+  googleCalendar    GoogleCalendarLink?
+  googleEventLinks  GoogleEventLink[]
   approvalSteps     ApprovalStep[]
   chatMemberships   ChatMember[]
   chatMessages      ChatMessage[]
@@ -1063,8 +1065,9 @@ model CalendarEvent {
   updatedAt       DateTime   @updatedAt
   deletedAt       DateTime?
 
-  attendees EventAttendee[]
-  resources EventResource[]
+  attendees   EventAttendee[]
+  resources   EventResource[]
+  googleLinks GoogleEventLink[]
 
   @@index([organizationId, startAt, endAt])
   @@index([seriesId])
@@ -1798,4 +1801,53 @@ model SystemSetting {
 
   @@unique([organizationId, key])
   @@map("system_settings")
+}
+
+/// 구글 캘린더 양방향 연동 (사용자별 OAuth). 토큰은 APP_ENCRYPTION_KEY 로 암호화 보관
+model GoogleCalendarLink {
+  id                 String    @id @default(uuid()) @db.Uuid
+  organizationId     String    @db.Uuid
+  userId             String    @unique @db.Uuid
+  googleEmail        String
+  refreshTokenSealed String
+  accessTokenSealed  String?
+  accessExpiresAt    DateTime?
+  calendarId         String    @default("primary")
+  /// 구글 → 오감 증분 동기화 토큰
+  syncToken          String?
+  /// 오감 → 구글: 이 시각 이후 바뀐 일정만 보낸다
+  pushedThrough      DateTime?
+  lastSyncedAt       DateTime?
+  lastError          String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("google_calendar_links")
+}
+
+/// 오감 일정 ↔ 구글 일정 대응 (사용자별)
+model GoogleEventLink {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  eventId        String   @db.Uuid
+  googleEventId  String
+  /// OOGAM: 오감에서 만든 일정 / GOOGLE: 구글에서 가져온 일정
+  origin         String   @default("OOGAM")
+  /// 마지막 동기화 때 양쪽 수정 시각 (같으면 바뀌지 않은 것)
+  oogamUpdatedAt DateTime
+  googleUpdated  String?
+  /// 참석자가 자기 구글 캘린더에서 지운 경우: 다시 보내지 않는다
+  ignored        Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@unique([userId, googleEventId])
+  @@index([eventId])
+  @@map("google_event_links")
 }
