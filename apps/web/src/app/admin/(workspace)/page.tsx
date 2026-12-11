@@ -47,7 +47,7 @@ export default function DashboardPage() {
             <StatCard label="진행 중 업무" value={d.tasks.open} icon={CheckSquare} href="/admin/my-tasks" />
             <StatCard label="지연" value={d.tasks.overdue} icon={AlarmClock} tone="danger" hint="마감일 경과" href="/admin/my-tasks" />
             <StatCard label="오늘 마감" value={d.tasks.today} icon={CalendarClock} hint={`7일 내 ${d.tasks.week}건`} href="/admin/my-tasks" />
-            {can('approvals.request') && <StatCard label="결재 대기" value={d.approvals.count} icon={Stamp} hint="내 차례" href="/admin/approvals" />}
+            {can('approvals.request') && <StatCard label="결재 대기" value={d.approvals.count + (d.approvals.attendanceCount ?? 0)} icon={Stamp} hint={d.approvals.attendanceCount ? `결재 ${d.approvals.count} · 근태 ${d.approvals.attendanceCount}` : '내 차례'} href="/admin/approvals" />}
             <StatCard label="읽지 않은 알림" value={d.unreadNotifications} icon={Bell} href="/admin/notifications" />
           </section>
 

@@ -1,6 +1,6 @@
 'use client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Download, Paperclip, Plus } from 'lucide-react';
+import { Download, FileSpreadsheet, Paperclip, Plus } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -76,6 +76,9 @@ export function TransactionsView() {
         <div className="ml-auto flex gap-2">
           <Button variant="outline" asChild>
             <a href={`/api/v1/finance/transactions/export${qs(query)}`} download><Download /> CSV</a>
+          </Button>
+          <Button variant="outline" asChild>
+            <a href={`/api/v1/finance/transactions/export/xlsx${qs(query)}`} download title="회계 전달용 엑셀 (기간·필터 적용)"><FileSpreadsheet /> 엑셀</a>
           </Button>
           {can('finance.write') && <Button onClick={() => setCreating(true)}><Plus /> 거래 등록</Button>}
         </div>

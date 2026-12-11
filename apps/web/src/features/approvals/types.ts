@@ -43,6 +43,8 @@ export interface ApprovalDetail {
   project: { id: string; key: string; name: string } | null;
   budget: { id: string; name: string; fiscalYear: number; status: string; plannedAmount: string; approvedAmount: string } | null;
   transaction: { id: string; txDate: string; type: string; description: string; counterparty: string | null; totalAmount: string; status: string } | null;
+  template?: { id: string; name: string } | null;
+  rule?: { id: string; name: string; locked: boolean } | null;
   steps: { id: string; order: number; status: StepStatus; actedAt: string | null; approver: UserLite }[];
   actions: { id: string; action: ActionType; comment: string | null; stepId: string | null; createdAt: string; actor: UserLite | null }[];
   attachments: { id: string; originalName: string; mimeType: string; size: number; uploadedById: string; createdAt: string }[];
@@ -55,3 +57,57 @@ export const STEP_STATUS_LABELS: Record<StepStatus, string> = {
 export const ACTION_LABELS: Record<ActionType, string> = {
   SUBMIT: '상신', APPROVE: '승인', REJECT: '반려', REQUEST_CHANGES: '보완 요청', RESUBMIT: '재상신', CANCEL: '취소', COMMENT: '의견',
 };
+
+// ───────────── 7단계: 결재 양식 · 전결 규정 ─────────────
+
+export interface ApprovalTemplate {
+  id: string;
+  name: string;
+  type: ApprovalType;
+  description: string | null;
+  titleTemplate: string | null;
+  bodyTemplate: string;
+  amountRequired: boolean;
+  defaultApproverIds: string[];
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type RuleStepKind = 'USER' | 'ROLE' | 'DEPT_HEAD';
+export interface RuleStepInput { kind: RuleStepKind; userId?: string; roleKey?: string }
+
+export interface ApprovalRule {
+  id: string;
+  name: string;
+  description: string | null;
+  type: ApprovalType;
+  minAmount: string | null;
+  maxAmount: string | null;
+  departmentId: string | null;
+  department: { id: string; name: string } | null;
+  steps: { kind: RuleStepKind; userId: string | null; roleKey: string | null; user: UserLite | null; roleName: string | null }[];
+  locked: boolean;
+  priority: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RuleMatch {
+  rule: { id: string; name: string; description: string | null; locked: boolean } | null;
+  approverIds: string[];
+  steps: { kind: RuleStepKind; userId?: string; roleKey?: string; approverId: string | null; skipped?: 'requester' | 'duplicate' | 'unresolved'; approver: UserLite | null }[];
+}
+
+export interface ApprovalSummary {
+  todo: number;
+  minePending: number;
+  changesRequested: number;
+  drafts: number;
+  /** 근태 승인 대기 (근태 모듈 미사용·권한 없음이면 null) */
+  attendance: { leave: number; corrections: number; total: number } | null;
+}
+
+export const RULE_STEP_KIND_LABELS: Record<RuleStepKind, string> = { USER: '특정 사용자', ROLE: '역할', DEPT_HEAD: '요청자 부서장' };

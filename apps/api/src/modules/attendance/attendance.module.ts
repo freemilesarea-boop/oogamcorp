@@ -13,5 +13,6 @@ import { PayrollExportService } from './payroll-export.service';
   imports: [CalendarModule],
   controllers: [AttendanceController],
   providers: [AttendanceScope, AttendanceCloseService, AttendanceService, LeaveService, LeavePromotionService, PayrollExportService],
+  exports: [AttendanceService, LeaveService],
 })
 export class AttendanceModule {}

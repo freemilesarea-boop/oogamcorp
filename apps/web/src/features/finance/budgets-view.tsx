@@ -1,6 +1,6 @@
 'use client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { FileSpreadsheet, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState, ErrorState, LoadingRows, Pagination } from '@/components/admin/states';
@@ -9,10 +9,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { Field } from '@/components/ui/label';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
-import { apiDelete, apiPost } from '@/lib/api';
+import { apiDelete, apiPost, qs } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { formatDateTime } from '@/lib/utils';
-import { financeKeys, useBudget, useBudgets } from './api';
+import { financeKeys, useBudget, useBudgets, useBusinessUnits } from './api';
 import { BudgetFormDialog } from './budget-form';
 import { AMOUNT_RE, BudgetStatusBadge, cleanAmount, ExecutionBar, krw, Money } from './common';
 import { BUDGET_STATUS_LABELS, type Budget, type BudgetStatus } from './types';
@@ -24,11 +24,13 @@ export function BudgetsView() {
   const thisYear = new Date().getFullYear();
   const [fiscalYear, setFiscalYear] = useState<string>(String(thisYear));
   const [status, setStatus] = useState<string>('');
+  const [businessUnitId, setBusinessUnitId] = useState('');
+  const { data: units = [] } = useBusinessUnits(true);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const { data, isLoading, error } = useBudgets({ fiscalYear: fiscalYear || undefined, status: status || undefined, q: q || undefined, page, pageSize: 20 });
+  const { data, isLoading, error } = useBudgets({ fiscalYear: fiscalYear || undefined, status: status || undefined, businessUnitId: businessUnitId || undefined, q: q || undefined, page, pageSize: 20 });
 
   return (
     <>
@@ -41,8 +43,21 @@ export function BudgetsView() {
           <option value="">전체 상태</option>
           {(Object.keys(BUDGET_STATUS_LABELS) as BudgetStatus[]).map((s) => <option key={s} value={s}>{BUDGET_STATUS_LABELS[s]}</option>)}
         </NativeSelect>
+        <NativeSelect aria-label="사업 구분" value={businessUnitId} onChange={(e) => { setBusinessUnitId(e.target.value); setPage(1); }} className="w-36">
+          <option value="">전체 사업</option>
+          {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </NativeSelect>
         <Input aria-label="예산명 검색" placeholder="예산명 검색" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="w-48" />
-        <div className="ml-auto">
+        <div className="ml-auto flex gap-2">
+          {fiscalYear ? (
+            <Button variant="outline" asChild>
+              <a href={`/api/v1/finance/budgets/export${qs({ fiscalYear, businessUnitId: businessUnitId || undefined })}`} download title="예산 요약 · 예산 항목 · 해당 연도 거래">
+                <FileSpreadsheet /> 예산 대비 실적 엑셀
+              </a>
+            </Button>
+          ) : (
+            <Button variant="outline" disabled title="회계연도를 고르세요"><FileSpreadsheet /> 예산 대비 실적 엑셀</Button>
+          )}
           {can('finance.write') && <Button onClick={() => setCreating(true)}><Plus /> 예산 편성</Button>}
         </div>
       </div>

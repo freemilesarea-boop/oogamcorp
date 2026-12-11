@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { Prisma } from '@prisma/client';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AnnouncementsService } from '../announcements/announcements.service';
+import { attendancePending } from '../approvals/attendance-link';
 import { visibleProjectWhere } from '../employees/project-visibility';
 
 /** 한국 표준시 기준 날짜 (업무 마감일은 DATE 컬럼 — UTC 자정으로 저장됨) */
@@ -18,6 +20,7 @@ export class DashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly announcements: AnnouncementsService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   async get(auth: AuthContext) {
@@ -25,7 +28,7 @@ export class DashboardService {
     const [tasks, projects, approvals, documents, announcements, unreadNotifications, finance] = await Promise.all([
       this.tasks(auth),
       can('projects.read') ? this.projects(auth) : Promise.resolve([]),
-      can('approvals.request') ? this.approvals(auth) : Promise.resolve({ count: 0, items: [] }),
+      can('approvals.request') ? this.approvals(auth) : Promise.resolve({ count: 0, attendanceCount: 0, items: [] }),
       can('docs.read') ? this.documents(auth) : Promise.resolve([]),
       can('announcements.read') ? this.announcements.latest(auth, 5) : Promise.resolve([]),
       this.prisma.notification.count({ where: { userId: auth.userId, organizationId: auth.organizationId, readAt: null } }),
@@ -79,7 +82,7 @@ export class DashboardService {
       status: 'PENDING',
       request: { organizationId: auth.organizationId, status: 'PENDING', deletedAt: null },
     };
-    const [count, steps] = await Promise.all([
+    const [count, steps, attendance] = await Promise.all([
       this.prisma.approvalStep.count({ where }),
       this.prisma.approvalStep.findMany({
         where,
@@ -91,11 +94,14 @@ export class DashboardService {
           request: { select: { id: true, number: true, title: true, type: true, submittedAt: true, requesterId: true } },
         },
       }),
+      // 근태 승인 대기(휴가·출퇴근 정정) — 근태 모듈이 없으면 0
+      attendancePending(this.moduleRef, auth).catch(() => null),
     ]);
     const requesters = await this.prisma.user.findMany({ where: { id: { in: steps.map((s) => s.request.requesterId) } }, select: { id: true, name: true } });
     const r = new Map(requesters.map((u) => [u.id, u]));
     return {
       count,
+      attendanceCount: attendance?.total ?? 0,
       items: steps.map((s) => ({ stepId: s.id, order: s.order, ...s.request, requester: r.get(s.request.requesterId) ?? null })),
     };
   }
