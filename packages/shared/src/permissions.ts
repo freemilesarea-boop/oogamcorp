@@ -49,6 +49,10 @@ export const PERMISSIONS = {
   'crm.contracts.amount': { module: 'crm', label: '계약 금액 열람', sensitive: true },
   'payroll.manage': { module: 'payroll', label: '급여명세서 작성·발행', sensitive: true },
   'system.monitor': { module: 'settings', label: '시스템 상태(오류·성능) 모니터링', sensitive: true },
+  // 11단계: 비품·자산 관리 (구입가·감가상각은 assets.cost 권한자만)
+  'assets.read': { module: 'assets', label: '비품·자산 열람', sensitive: false },
+  'assets.manage': { module: 'assets', label: '비품·자산 등록/지급·반납/폐기', sensitive: false },
+  'assets.cost': { module: 'assets', label: '자산 구입가·감가상각 열람', sensitive: true },
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -71,8 +75,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     'reports.manage',
     'crm.read', 'crm.write', 'crm.contracts.amount',
     'system.monitor',
+    'assets.read', 'assets.manage', 'assets.cost',
   ],
-  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write'],
+  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'assets.read'],
   EMPLOYEE: [...COLLAB],
   GUEST: ['workspace.access', 'docs.read', 'projects.read', 'announcements.read', 'files.read'],
 };

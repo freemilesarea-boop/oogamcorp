@@ -69,6 +69,8 @@ export class StartChecklistDto {
   @IsIn(CHECKLIST_KINDS) kind!: (typeof CHECKLIST_KINDS)[number];
   @IsOptional() @IsUUID() templateId?: string;
   @Matches(YMD, { message: '기준일은 YYYY-MM-DD 형식이어야 합니다.' }) startDate!: string;
+  /** 양식 외에 이번에만 추가할 할 일 (예: 퇴사자 미반납 자산 '자산 반납') */
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => TemplateItemDto) extraItems?: TemplateItemDto[];
 }
 
 export class ChecklistQueryDto {

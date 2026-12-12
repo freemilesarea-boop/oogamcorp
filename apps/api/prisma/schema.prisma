@@ -93,6 +93,7 @@ enum EntityType {
   CMS
   CHAT_ROOM
   CONTRACT
+  ASSET
 }
 
 enum DbPropertyType {
@@ -2408,6 +2409,7 @@ model Client {
   activities   ClientActivity[]
   contracts    Contract[]
   transactions FinancialTransaction[]
+  assets       Asset[]
 
   @@index([organizationId, deletedAt, name])
   @@index([organizationId, businessNumber])
@@ -2765,4 +2767,158 @@ model BusinessReportRun {
 
   @@unique([organizationId, kind, period])
   @@map("business_report_runs")
+}
+
+// ───────────────────────────── 비품·자산 관리 (11단계) ─────────────────────────────
+
+enum AssetStatus {
+  IN_STOCK
+  ASSIGNED
+  IN_REPAIR
+  LOST
+  DISPOSED
+}
+
+enum AssetMaintenanceType {
+  INSPECTION
+  REPAIR
+  UPGRADE
+}
+
+/// 자산 분류 (노트북·모니터·휴대폰·매장 플레이어·소프트웨어·가구 등). 자산 번호 접두어(code)와 기본 내용연수를 정한다
+model AssetCategory {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @db.Uuid
+  name             String
+  /// 자산 번호 접두어 (예: NB → OG-NB-0001). 영문 대문자·숫자 2~6자
+  code             String
+  /// 기본 내용연수(개월) — 정액법 감가상각 기준
+  usefulLifeMonths Int      @default(60)
+  /// 소프트웨어 라이선스 분류 (라이선스 만료일·좌석 수 입력)
+  isSoftware       Boolean  @default(false)
+  /// 분류별 추가 입력 항목 정의 [{ key, label, type: text|number|date }]
+  fields           Json     @default("[]")
+  /// 마지막으로 발급한 자산 번호 순번 (번호는 재사용하지 않는다)
+  lastSeq          Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  assets Asset[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, name])
+  @@map("asset_categories")
+}
+
+/// 회사 자산. 현재 사용자(assigneeId)는 열린 지급 기록과 같게 유지한다 (asset_assignments 부분 고유 인덱스로 1명만)
+model Asset {
+  id                 String      @id @default(uuid()) @db.Uuid
+  organizationId     String      @db.Uuid
+  categoryId         String      @db.Uuid
+  /// 자산 번호 OG-<접두어>-NNNN (조직 내 고유)
+  tag                String
+  name               String
+  serialNumber       String?
+  manufacturer       String?
+  model              String?
+  status             AssetStatus @default(IN_STOCK)
+  /// 보관·설치 위치 (자유 입력)
+  location           String?
+  /// 설치 거래처 (예: 매장에 설치한 플레이어)
+  clientId           String?     @db.Uuid
+  /// 현재 사용자 (지급 중일 때만)
+  assigneeId         String?     @db.Uuid
+  purchaseDate       DateTime?   @db.Date
+  vendor             String?
+  /// 구입가 — assets.cost 권한자에게만 응답
+  purchaseCost       Decimal?    @db.Decimal(18, 2)
+  /// 내용연수(개월) — 비우면 분류 기본값
+  usefulLifeMonths   Int?
+  warrantyEndDate    DateTime?   @db.Date
+  licenseExpiryDate  DateTime?   @db.Date
+  licenseSeats       Int?
+  /// 다음 점검 예정일 (가장 최근 점검 기록의 다음 예정일 — 목록 필터·알림용)
+  nextInspectionDate DateTime?   @db.Date
+  notes              String?
+  /// 분류별 추가 항목 값 { key: value }
+  customFields       Json        @default("{}")
+  /// 분실·폐기 사유
+  statusReason       String?
+  /// 폐기 일시 (폐기는 되돌릴 수 없다)
+  disposedAt         DateTime?
+  createdById        String      @db.Uuid
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  category     AssetCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  client       Client?            @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  assignments  AssetAssignment[]
+  maintenances AssetMaintenance[]
+  alerts       AssetAlert[]
+
+  @@unique([organizationId, tag])
+  @@index([organizationId, status])
+  @@index([organizationId, categoryId])
+  @@index([assigneeId])
+  @@index([clientId])
+  @@map("assets")
+}
+
+/// 지급·반납 이력. 반납되지 않은 기록(returnedAt IS NULL)은 자산당 하나 — 부분 고유 인덱스 asset_assignments_open_key
+model AssetAssignment {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  assetId         String    @db.Uuid
+  userId          String    @db.Uuid
+  assignedAt      DateTime  @default(now())
+  returnedAt      DateTime?
+  /// 반납 시 상태 GOOD|FAIR|DAMAGED|MISSING_PARTS
+  returnCondition String?
+  note            String?
+  returnNote      String?
+  assignedById    String    @db.Uuid
+  returnedById    String?   @db.Uuid
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, assignedAt])
+  @@index([organizationId, userId, returnedAt])
+  @@map("asset_assignments")
+}
+
+/// 점검·수리·업그레이드 기록 (다음 점검 예정일은 알림 대상)
+model AssetMaintenance {
+  id          String               @id @default(uuid()) @db.Uuid
+  assetId     String               @db.Uuid
+  date        DateTime             @db.Date
+  type        AssetMaintenanceType
+  cost        Decimal?             @db.Decimal(18, 2)
+  vendor      String?
+  note        String?
+  nextDueDate DateTime?            @db.Date
+  createdById String               @db.Uuid
+  createdAt   DateTime             @default(now())
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, date])
+  @@index([nextDueDate])
+  @@map("asset_maintenances")
+}
+
+/// 만료·점검 알림 발송 기록 — (자산, 종류, 기준일, 남은 일수 기준)마다 한 번 (크론 재실행·동시 실행에도 중복 없음)
+model AssetAlert {
+  id        String   @id @default(uuid()) @db.Uuid
+  assetId   String   @db.Uuid
+  /// WARRANTY | LICENSE | INSPECTION
+  kind      String
+  dueDate   DateTime @db.Date
+  /// 남은 일수 기준 (30·7·0)
+  threshold Int
+  createdAt DateTime @default(now())
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, kind, dueDate, threshold])
+  @@map("asset_alerts")
 }

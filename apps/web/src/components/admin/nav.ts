@@ -2,6 +2,7 @@ import type { PermissionKey } from '@oogam/shared';
 import {
   Bell, Building2, Calendar, CalendarCheck, Clock, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, Handshake, Inbox, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
   ClipboardCheck, Receipt, UserRound,
+  Package,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -58,6 +59,16 @@ export const NAV: NavItem[] = [
       { href: '/admin/me/payslips', label: '내 급여명세서' },
       { href: '/admin/me/certificates', label: '증명서 발급' },
       { href: '/admin/me/checklists', label: '내 체크리스트' },
+      { href: '/admin/me/assets', label: '내 자산' },
+    ],
+  },
+  // 11단계: 비품·자산 관리 (구입가·감가상각은 assets.cost)
+  {
+    href: '/admin/assets', label: '자산', icon: Package, perm: 'assets.read',
+    children: [
+      { href: '/admin/assets', label: '자산 목록' },
+      { href: '/admin/assets/categories', label: '분류 설정' },
+      { href: '/admin/assets/import', label: 'CSV 가져오기', perm: 'assets.manage' },
     ],
   },
   {
@@ -124,6 +135,7 @@ export const BACKOFFICE_NAV: NavItem[] = [
   { ...byHref('/admin/approvals'), section: BIZ },
   { ...byHref('/admin/finance'), section: BIZ },
   { ...byHref('/admin/crm'), section: BIZ },
+  { ...byHref('/admin/assets'), section: BIZ },
   ...WORKSPACE_NAV.filter((n) => n.section !== WS),
 ];
 
@@ -153,6 +165,7 @@ const LABELS: Record<string, string> = {
   system: '시스템 상태',
   hr: '인사', payroll: '급여명세서', checklists: '체크리스트', me: '내 정보', payslips: '급여명세서', certificates: '증명서',
   'business-report': '경영 리포트',
+  assets: '자산', categories: '분류 설정', import: 'CSV 가져오기', labels: '라벨 인쇄',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {

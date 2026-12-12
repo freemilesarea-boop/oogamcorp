@@ -124,7 +124,7 @@ export class ChecklistsService {
       : await this.prisma.checklistTemplate.findFirst({ where: { organizationId: auth.organizationId, kind: dto.kind, isActive: true }, orderBy: { createdAt: 'asc' } });
     if (!template) throw new BadRequestException('사용할 체크리스트 양식이 없습니다.');
     if (template.kind !== dto.kind) throw new BadRequestException('양식 종류가 체크리스트 종류와 다릅니다.');
-    const items = templateItems(template.items);
+    const items = [...templateItems(template.items), ...cleanItems(dto.extraItems ?? [])];
     if (items.length === 0) throw new BadRequestException('양식에 할 일이 없습니다.');
 
     // MANAGER → 대상 직원 부서장 (없거나 퇴사했으면 시작한 사람), HR·미지정 → 시작한 사람, EMPLOYEE → 대상 직원

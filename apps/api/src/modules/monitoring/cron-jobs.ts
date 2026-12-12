@@ -19,6 +19,7 @@ export const CRON_JOBS: CronJobDef[] = [
   { key: 'attendance', label: '연차 자동 부여·사용 촉진', path: '/api/v1/attendance/cron', schedule: '10 15 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'attendance.') },
   { key: 'notifications.digest', label: '아침 업무 요약 알림 · 모니터링 데이터 정리', path: '/api/v1/notifications/digest/cron', schedule: '40 23 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret },
   { key: 'crm', label: '계약 만료·자동 갱신', path: '/api/v1/crm/cron', schedule: '20 0 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'crm.') },
+  { key: 'assets', label: '자산 보증·라이선스 만료·점검 알림', path: '/api/v1/assets/cron', schedule: '30 0 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'assets.') },
 ];
 
 /** 지연 판정 여유: 간격의 25% (최소 10분) */

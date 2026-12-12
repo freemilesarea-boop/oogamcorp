@@ -39,10 +39,12 @@ const PREFIXES: { value: string; label: string }[] = [
   { value: 'payroll.', label: '급여명세서' },
   { value: 'hr.checklist', label: '입사·퇴사 체크리스트' },
   { value: 'hr.certificate', label: '증명서 발급' },
+  { value: 'asset.', label: '비품·자산' },
 ];
 
 const ENTITY_TYPES = ['user', 'invitation', 'role', 'department', 'file', 'session', 'system_setting', 'announcement', 'project', 'integration_token', 'inbound_report',
-  'client', 'contract', 'payroll_run', 'payslip', 'employee_checklist', 'certificate_issue'];
+  'client', 'contract', 'payroll_run', 'payslip', 'employee_checklist', 'certificate_issue',
+  'asset', 'asset_category'];
 
 function tone(action: string): 'danger' | 'warning' | 'info' | 'muted' {
   if (/failed|locked|deactivated|deleted|revoked/.test(action)) return 'danger';
