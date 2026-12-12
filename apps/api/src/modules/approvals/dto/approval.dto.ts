@@ -24,8 +24,8 @@ export class CreateApprovalDto {
   @Transform(trim) @IsString() @MinLength(1, { message: '제목을 입력하세요.' }) @MaxLength(200) title: string;
   @IsString() @MaxLength(20_000) content: string;
   @IsOptional() @Matches(AMOUNT_REGEX, AMOUNT_MSG) amount?: string | null;
-  /** 결재선: 순서대로 결재할 사용자 ID (1~10명, 중복 불가, 기안자 제외) */
-  @IsArray() @ArrayMinSize(1, { message: '결재자를 1명 이상 지정하세요.' }) @ArrayMaxSize(10, { message: '결재자는 최대 10명입니다.' })
+  /** 결재선: 순서대로 결재할 사용자 ID (1~10명, 중복 불가, 기안자 제외). 전결권자 지정 규정이 맞으면 비워 둘 수 있다 (서버가 결재선을 만든다) */
+  @IsArray() @ArrayMaxSize(10, { message: '결재자는 최대 10명입니다.' })
   @ArrayUnique({ message: '결재자가 중복되었습니다.' }) @IsUUID('all', { each: true })
   approverIds: string[];
   @IsOptional() @IsUUID() projectId?: string | null;

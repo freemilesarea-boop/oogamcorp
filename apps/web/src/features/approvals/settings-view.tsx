@@ -181,6 +181,12 @@ const amountRange = (r: Pick<ApprovalRule, 'minAmount' | 'maxAmount'>) =>
 const stepLabel = (s: ApprovalRule['steps'][number]) =>
   s.kind === 'USER' ? s.user?.name ?? '(알 수 없음)' : s.kind === 'ROLE' ? `${s.roleName ?? s.roleKey} 역할` : '요청자 부서장';
 
+/** 규정 목록의 결재선 칸: 전결 규정이면 '부서장 계통 → 전결권자 전결' */
+const lineLabel = (r: ApprovalRule) =>
+  r.finalApprover ? `부서장 계통 → ${stepLabel(r.finalApprover)} 전결` : r.steps.map(stepLabel).join(' → ');
+
+const FINAL_KIND_LABELS: Record<RuleStepKind, string> = { DEPT_HEAD: '부서장 (팀장 전결)', ROLE: '역할 (예: 경영진·최고관리자)', USER: '특정 사용자' };
+
 function RulesPanel() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: keys.rules, queryFn: () => apiGet<ApprovalRule[]>('/approvals/settings/rules') });
@@ -202,6 +208,9 @@ function RulesPanel() {
         <p className="text-sm text-muted-foreground">
           문서 종류·금액(최소 이상, 최대 미만)·기안자 부서로 결재선을 정합니다. 여러 규정이 맞으면 부서 지정 → 금액 구간 지정 → 우선순위(작은 값) 순으로 가장 구체적인 규정 하나가 적용됩니다.
           기안자 본인은 결재선에서 빠지고 같은 사람은 한 번만 들어갑니다.
+          <br />
+          <strong className="font-medium text-foreground">전결 규정</strong>은 최종 결재자(전결권자)만 정하면 상신할 때 기안자 부서장 계통으로 결재선을 자동 구성하고 전결권자에서 끊습니다.
+          (예: 50만원 이하 → 부서장 전결, 500만원 이하 → 경영진 전결, 그 이상 → 최고관리자) 금액이 없는 문서는 상한 없는 구간으로 보며, 전결권자가 없으면 최고관리자 결재로 올립니다.
         </p>
         <Button className="ml-auto shrink-0" onClick={() => setEditing('new')}><Plus /> 규정 추가</Button>
       </div>
@@ -222,7 +231,10 @@ function RulesPanel() {
                 <TD>{APPROVAL_TYPE_LABELS[r.type]}</TD>
                 <TD className="whitespace-nowrap text-xs">{amountRange(r)}</TD>
                 <TD>{r.department?.name ?? '전체'}</TD>
-                <TD className="text-xs">{r.steps.map(stepLabel).join(' → ')}</TD>
+                <TD className="text-xs">
+                  {r.finalApprover && <Badge variant="info" className="mr-1">전결</Badge>}
+                  {lineLabel(r)}
+                </TD>
                 <TD className="tabular-nums">{r.priority}</TD>
                 <TD>{r.isActive ? <Badge variant="success">사용 중</Badge> : <Badge variant="muted">중지</Badge>}</TD>
                 <TD className="text-right">
@@ -305,6 +317,12 @@ function RuleForm({ rule, onDone }: { rule?: ApprovalRule; onDone: () => void })
   const [steps, setSteps] = useState<RuleStepInput[]>(
     rule?.steps.map((s) => (s.kind === 'USER' ? { kind: 'USER', userId: s.userId ?? undefined } : s.kind === 'ROLE' ? { kind: 'ROLE', roleKey: s.roleKey ?? undefined } : { kind: 'DEPT_HEAD' })) ?? [{ kind: 'DEPT_HEAD' }],
   );
+  const [mode, setMode] = useState<'STEPS' | 'DELEGATION'>(rule ? (rule.finalApprover ? 'DELEGATION' : 'STEPS') : 'DELEGATION');
+  const [finalApprover, setFinalApprover] = useState<RuleStepInput>(
+    rule?.finalApprover
+      ? { kind: rule.finalApprover.kind, ...(rule.finalApprover.userId ? { userId: rule.finalApprover.userId } : {}), ...(rule.finalApprover.roleKey ? { roleKey: rule.finalApprover.roleKey } : {}) }
+      : { kind: 'DEPT_HEAD' },
+  );
   const [locked, setLocked] = useState(rule?.locked ?? false);
   const [priority, setPriority] = useState(String(rule?.priority ?? 100));
   const [submitted, setSubmitted] = useState(false);
@@ -314,7 +332,9 @@ function RuleForm({ rule, onDone }: { rule?: ApprovalRule; onDone: () => void })
     name: !name.trim() ? '규정 이름을 입력하세요.' : undefined,
     min: minAmount && !AMOUNT_RE.test(amt(minAmount)) ? '금액 형식이 올바르지 않습니다.' : undefined,
     max: maxAmount && !AMOUNT_RE.test(amt(maxAmount)) ? '금액 형식이 올바르지 않습니다.' : undefined,
-    steps: steps.length === 0 ? '결재선 단계를 1개 이상 지정하세요.' : steps.some((s) => s.kind === 'USER' && !s.userId) ? '사용자를 선택하세요.' : undefined,
+    steps: mode === 'DELEGATION'
+      ? (finalApprover.kind === 'USER' && !finalApprover.userId ? '전결권자를 선택하세요.' : undefined)
+      : steps.length === 0 ? '결재선 단계를 1개 이상 지정하세요.' : steps.some((s) => s.kind === 'USER' && !s.userId) ? '사용자를 선택하세요.' : undefined,
   };
   const ok = !Object.values(errors).some(Boolean);
   const save = useMutation({
@@ -322,7 +342,8 @@ function RuleForm({ rule, onDone }: { rule?: ApprovalRule; onDone: () => void })
       const body = {
         name: name.trim(), description: description.trim() || null, type,
         minAmount: minAmount ? amt(minAmount) : null, maxAmount: maxAmount ? amt(maxAmount) : null,
-        departmentId: departmentId || null, steps, locked, priority: Number(priority) || 0,
+        departmentId: departmentId || null, locked, priority: Number(priority) || 0,
+        ...(mode === 'DELEGATION' ? { finalApprover } : { steps, finalApprover: null }),
       };
       return rule ? apiPatch(`/approvals/settings/rules/${rule.id}`, body) : apiPost('/approvals/settings/rules', body);
     },
@@ -333,7 +354,7 @@ function RuleForm({ rule, onDone }: { rule?: ApprovalRule; onDone: () => void })
     <>
       <DialogHeader>
         <DialogTitle>{rule ? '전결 규정 수정' : '전결 규정 추가'}</DialogTitle>
-        <DialogDescription>금액 구간은 최소 이상 · 최대 미만입니다. 비워 두면 제한이 없습니다. 금액이 없는 문서는 0원으로 봅니다.</DialogDescription>
+        <DialogDescription>금액 구간은 최소 이상 · 최대 미만입니다. 비워 두면 제한이 없습니다. 금액이 없는 문서는 0원으로 봅니다(전결권자 지정 규정은 상한 없는 구간).</DialogDescription>
       </DialogHeader>
       <form className="space-y-4" noValidate onSubmit={(e) => { e.preventDefault(); setSubmitted(true); if (ok) save.mutate(); }}>
         <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
@@ -367,8 +388,41 @@ function RuleForm({ rule, onDone }: { rule?: ApprovalRule; onDone: () => void })
           </Field>
         </div>
         <div>
-          <p className="mb-1.5 text-[13px] font-medium">결재선</p>
-          <RuleSteps value={steps} onChange={setSteps} />
+          <div className="mb-2 flex flex-wrap items-center gap-3 text-sm" role="radiogroup" aria-label="결재선 방식">
+            <span className="text-[13px] font-medium">결재선</span>
+            <label className="flex items-center gap-1.5">
+              <input type="radio" name="rule-mode" checked={mode === 'DELEGATION'} onChange={() => setMode('DELEGATION')} /> 전결권자 지정 (부서장 계통 자동)
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="radio" name="rule-mode" checked={mode === 'STEPS'} onChange={() => setMode('STEPS')} /> 단계 직접 지정
+            </label>
+          </div>
+          {mode === 'DELEGATION' ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-border px-2 py-2 text-sm">
+              <span className="text-xs text-muted-foreground">최종 결재자</span>
+              <NativeSelect aria-label="전결권자 종류" className="w-56" value={finalApprover.kind} onChange={(e) => {
+                const kind = e.target.value as RuleStepKind;
+                setFinalApprover(kind === 'ROLE' ? { kind, roleKey: 'EXECUTIVE' } : { kind });
+              }}>
+                {(Object.keys(FINAL_KIND_LABELS) as RuleStepKind[]).map((k) => <option key={k} value={k}>{FINAL_KIND_LABELS[k]}</option>)}
+              </NativeSelect>
+              {finalApprover.kind === 'ROLE' && (
+                <NativeSelect aria-label="전결권자 역할" className="w-36" value={finalApprover.roleKey ?? ''} onChange={(e) => setFinalApprover({ kind: 'ROLE', roleKey: e.target.value })}>
+                  {SYSTEM_ROLES.filter((r) => r !== 'GUEST').map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                </NativeSelect>
+              )}
+              {finalApprover.kind === 'USER' && (
+                <div className="min-w-48 flex-1">
+                  <UserPicker multiple={false} value={finalApprover.userId ? [finalApprover.userId] : []} onChange={(ids) => setFinalApprover({ kind: 'USER', userId: ids[0] })} placeholder="사용자 선택" />
+                </div>
+              )}
+              <p className="w-full text-xs text-muted-foreground">
+                결재선 = 기안자 부서장 → 상위 부서장 … (전결권자보다 낮은 직급까지) → 전결권자. 작성자가 넣은 결재선에 전결권자가 있으면 그 뒤는 잘라 냅니다.
+              </p>
+            </div>
+          ) : (
+            <RuleSteps value={steps} onChange={setSteps} />
+          )}
           {submitted && errors.steps && <p className="mt-1 text-xs text-danger" role="alert">{errors.steps}</p>}
         </div>
         <label className="flex items-center gap-2 text-sm">

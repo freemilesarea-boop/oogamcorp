@@ -271,6 +271,11 @@ function ApprovalForm({ approval, onDone }: { approval?: ApprovalDetail; onDone:
               <Button type="button" size="sm" variant="ghost" onClick={() => { setLineTouched(false); setApproverIds(ruleLine); }}>규정 결재선으로</Button>
             )}
           </div>
+          {rule && match.data?.summary && rule.mode === 'DELEGATION' && (
+            <p className="mb-1.5 text-xs text-muted-foreground" data-testid="approval-rule-summary">
+              {match.data.summary} · 상신할 때 결재선이 이 규정에 맞게 정리됩니다 (전결권자 뒤는 제외).
+            </p>
+          )}
           {rule && match.data && match.data.steps.some((s) => s.skipped === 'unresolved') && (
             <p className="mb-1.5 text-xs text-muted-foreground">규정의 일부 단계는 대상자가 없어 건너뛰었습니다.</p>
           )}

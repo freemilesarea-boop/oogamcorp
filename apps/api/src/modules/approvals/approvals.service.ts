@@ -2,7 +2,7 @@ import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { ApprovalActionType, ApprovalStatus, ApprovalStepStatus, Prisma } from '@prisma/client';
+import { ApprovalActionType, ApprovalStatus, ApprovalStepStatus, ApprovalType, Prisma } from '@prisma/client';
 import { APPROVAL_TYPE_LABELS } from '@oogam/shared';
 import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
@@ -191,6 +191,8 @@ export class ApprovalsService {
       transaction: transaction ? { ...transaction, totalAmount: transaction.totalAmount.toFixed(2) } : null,
       template: req.template,
       rule: req.rule,
+      /** 적용된 전결 규정 요약 (상신 당시 기준) */
+      ruleSummary: req.ruleSummary,
       steps: req.steps.map((s) => ({ id: s.id, order: s.order, status: s.status, actedAt: s.actedAt, approver: s.approver })),
       actions: req.actions.map((a) => ({ id: a.id, action: a.action, comment: a.comment, stepId: a.stepId, createdAt: a.createdAt, actor: users.get(a.actorId) ?? null })),
       attachments,
@@ -208,7 +210,8 @@ export class ApprovalsService {
 
   /** 결재선 검증: 1~10명, 중복 불가, 기안자 제외, 같은 조직의 활성 구성원 */
   private async validateApprovers(auth: AuthContext, approverIds: string[]) {
-    if (!approverIds.length || approverIds.length > 10) throw new BadRequestException('결재자는 1~10명이어야 합니다.');
+    if (!approverIds.length) throw new BadRequestException('결재자를 1명 이상 지정하세요.');
+    if (approverIds.length > 10) throw new BadRequestException('결재자는 1~10명이어야 합니다.');
     if (new Set(approverIds).size !== approverIds.length) throw new BadRequestException('결재자가 중복되었습니다.');
     if (approverIds.includes(auth.userId)) throw new BadRequestException('본인을 결재자로 지정할 수 없습니다.');
     const count = await this.prisma.membership.count({
@@ -259,6 +262,24 @@ export class ApprovalsService {
     return defaultAmount;
   }
 
+  /** 직무 분리: 연결 거래의 등록자는 최종 결재자가 될 수 없다 (전결 규정으로 결재선이 바뀐 뒤 다시 확인) */
+  private async assertSegregation(auth: AuthContext, transactionId: string | null | undefined, approverIds: string[]) {
+    if (!transactionId || !approverIds.length) return;
+    const t = await this.prisma.financialTransaction.findFirst({ where: { id: transactionId, organizationId: auth.organizationId }, select: { createdById: true } });
+    if (t && approverIds[approverIds.length - 1] === t.createdById) {
+      throw new BadRequestException('거래 등록자는 최종 결재자가 될 수 없습니다. (직무 분리)');
+    }
+  }
+
+  /** 전결 규정 적용 결재선 + 검증 */
+  private async decideLine(auth: AuthContext, type: ApprovalType, amount: string | null | undefined, manual: string[], transactionId: string | null | undefined) {
+    const line = await this.settings.resolveLine(auth.organizationId, auth.userId, type, amount, manual);
+    const changed = line.approverIds.length !== manual.length || line.approverIds.some((id, i) => manual[i] !== id);
+    if (changed || !manual.length) await this.validateApprovers(auth, line.approverIds);
+    await this.assertSegregation(auth, transactionId, line.approverIds);
+    return { ...line, changed };
+  }
+
   /** 양식이 금액 필수이면 금액이 있어야 한다 */
   private assertTemplateAmount(template: { name: string; amountRequired: boolean } | null, amount: string | null | undefined) {
     if (template?.amountRequired && !amount) throw new BadRequestException(`「${template.name}」 양식은 금액을 입력해야 합니다.`);
@@ -268,7 +289,8 @@ export class ApprovalsService {
 
   async create(auth: AuthContext, dto: CreateApprovalDto) {
     const type = dto.type ?? 'GENERAL';
-    await this.validateApprovers(auth, dto.approverIds);
+    // 직접 지정한 결재선 검증 (비어 있으면 전결 규정 결재선을 만든 뒤 검증)
+    if (dto.approverIds.length) await this.validateApprovers(auth, dto.approverIds);
     const defaultAmount = await this.validateLinks(auth, { ...dto, type });
     const amount = dto.amount ?? defaultAmount;
     if (amount && amount.startsWith('-')) throw new BadRequestException('금액은 0 이상이어야 합니다.');
@@ -276,8 +298,8 @@ export class ApprovalsService {
       const template = await this.settings.activeTemplate(auth.organizationId, dto.templateId);
       this.assertTemplateAmount(template, amount);
     }
-    // 전결 규정: 잠긴 규정이면 결재선이 규정과 같아야 한다
-    const ruleId = await this.settings.enforce(auth.organizationId, auth.userId, type, amount, dto.approverIds);
+    // 전결 규정: 잠긴 규정이면 결재선이 규정과 같아야 하고, 전결권자 지정 규정이면 결재선을 만들거나 전결권자에서 끊는다
+    const line = await this.decideLine(auth, type, amount, dto.approverIds, dto.transactionId);
 
     // 문서 번호(APR-YYYY-NNNN)는 (organizationId, number) 고유 제약 + 충돌 시 재시도로 동시성 안전 확보
     for (let attempt = 0; ; attempt++) {
@@ -297,8 +319,9 @@ export class ApprovalsService {
               budgetId: dto.budgetId ?? null,
               transactionId: dto.transactionId ?? null,
               templateId: dto.templateId ?? null,
-              ruleId,
-              steps: { create: dto.approverIds.map((approverId, i) => ({ order: i + 1, approverId })) },
+              ruleId: line.ruleId,
+              ruleSummary: line.summary,
+              steps: { create: line.approverIds.map((approverId, i) => ({ order: i + 1, approverId })) },
             },
           });
           await this.audit.forUser(auth, 'approval.created', { entityType: 'approval', entityId: req.id, metadata: { number, type } }, tx);
@@ -337,7 +360,7 @@ export class ApprovalsService {
       const template = await this.prisma.approvalTemplate.findFirst({ where: { id: req.templateId, organizationId: auth.organizationId } });
       this.assertTemplateAmount(template, finalAmount);
     }
-    const ruleId = await this.settings.enforce(auth.organizationId, auth.userId, type, finalAmount, approverIds);
+    const line = await this.decideLine(auth, type, finalAmount, approverIds, merged.transactionId);
     const expected = dto.version ?? req.version;
     await this.prisma.$transaction(async (tx) => {
       const res = await tx.approvalRequest.updateMany({
@@ -350,14 +373,15 @@ export class ApprovalsService {
           projectId: merged.projectId,
           budgetId: merged.budgetId,
           transactionId: merged.transactionId,
-          ruleId,
+          ruleId: line.ruleId,
+          ruleSummary: line.summary,
           version: { increment: 1 },
         },
       });
       if (res.count === 0) throw new ConflictException('문서가 변경되었습니다. 새로고침 후 다시 시도하세요.');
-      if (dto.approverIds) {
+      if (dto.approverIds || line.changed) {
         await tx.approvalStep.deleteMany({ where: { requestId: id } });
-        await tx.approvalStep.createMany({ data: dto.approverIds.map((approverId, i) => ({ requestId: id, order: i + 1, approverId })) });
+        await tx.approvalStep.createMany({ data: line.approverIds.map((approverId, i) => ({ requestId: id, order: i + 1, approverId })) });
       }
     });
     return this.get(auth, id);
@@ -420,11 +444,18 @@ export class ApprovalsService {
       const template = await this.prisma.approvalTemplate.findFirst({ where: { id: req.templateId, organizationId: auth.organizationId } });
       this.assertTemplateAmount(template, amount);
     }
-    const ruleId = await this.settings.enforce(auth.organizationId, auth.userId, req.type, amount, req.steps.map((s) => s.approverId));
+    // 전결 규정 재적용: 작성 이후 규정·조직이 바뀌었으면 상신 시점 기준으로 결재선을 다시 만든다
+    const line = await this.decideLine(auth, req.type, amount, req.steps.map((s) => s.approverId), req.transactionId);
     const resubmit = req.status === 'CHANGES_REQUESTED';
     await this.prisma.$transaction(async (tx) => {
+      if (line.changed) {
+        await tx.approvalStep.deleteMany({ where: { requestId: id } });
+        await tx.approvalStep.createMany({ data: line.approverIds.map((approverId, i) => ({ requestId: id, order: i + 1, approverId })) });
+      }
       await this.doSubmit(tx, auth, id, dto.version ?? req.version, resubmit);
-      if (ruleId !== req.ruleId) await tx.approvalRequest.update({ where: { id }, data: { ruleId } });
+      if (line.ruleId !== req.ruleId || line.summary !== req.ruleSummary) {
+        await tx.approvalRequest.update({ where: { id }, data: { ruleId: line.ruleId, ruleSummary: line.summary } });
+      }
       await this.audit.forUser(auth, resubmit ? 'approval.resubmitted' : 'approval.submitted', { entityType: 'approval', entityId: id }, tx);
     });
     return this.get(auth, id);
