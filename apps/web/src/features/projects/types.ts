@@ -31,7 +31,44 @@ export interface Task {
   checklist: ChecklistItem[]; assignees: UserLite[]; subtaskCount: number;
   customStatus: { id: string; name: string; color: string | null; category: TaskStatus } | null;
   project: { id: string; key: string; name: string } | null;
+  recurrence?: RecurrenceRule | null;
+  recurrenceSourceId?: string | null;
   createdAt: string; updatedAt: string;
+}
+
+/** 반복 규칙 (요일: 0=일 … 6=토) */
+export interface RecurrenceRule {
+  freq: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  interval?: number;
+  weekdays?: number[];
+  monthDay?: number;
+  until?: string | null;
+}
+
+export interface GanttData {
+  project: { id: string; name: string; startDate: string | null; endDate: string | null };
+  access: 'view' | 'edit' | 'manage';
+  milestones: Milestone[];
+  tasks: Task[];
+  dependencies: { id: string; taskId: string; dependsOnId: string }[];
+}
+
+export interface WorkTemplate {
+  id: string;
+  kind: 'TASK' | 'PROJECT';
+  name: string;
+  description: string | null;
+  content: {
+    title?: string;
+    dueOffsetDays?: number | null;
+    durationDays?: number | null;
+    milestones?: unknown[];
+    tasks?: unknown[];
+    subtasks?: unknown[];
+  };
+  createdBy: UserLite | null;
+  canDelete: boolean;
+  updatedAt: string;
 }
 
 export interface TaskDetail extends Task {

@@ -2,7 +2,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { PRIORITIES, PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS } from '@oogam/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, Link2, Paperclip, Plus, Trash2, X } from 'lucide-react';
+import { BookmarkPlus, FileText, Link2, Paperclip, Plus, Repeat, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -12,9 +12,11 @@ import { Button } from '@/components/ui/button';
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { Avatar, Checkbox } from '@/components/ui/misc';
 import { api, apiDelete, apiGet, apiPatch, apiPost, csrfToken } from '@/lib/api';
+import { useCan } from '@/lib/auth';
 import { useDirectory } from '@/lib/directory';
 import { cn, formatDateTime, timeAgo, toDateInput } from '@/lib/utils';
-import type { ChecklistItem, CustomStatus, Milestone, Task, TaskDetail } from './types';
+import { describeRecurrence, WEEKDAY_NAMES } from './recurrence';
+import type { ChecklistItem, CustomStatus, Milestone, RecurrenceRule, Task, TaskDetail } from './types';
 import { PriorityIcon, TaskStatusBadge } from './ui';
 
 export function useTaskMutations(projectId?: string | null) {
@@ -65,6 +67,13 @@ function TaskPanelBody({ taskId, onClose, statuses, milestones, onOpenTask }: { 
   const { data: task, error, isLoading } = useQuery({ queryKey: ['task', taskId], queryFn: () => apiGet<TaskDetail>(`/tasks/${taskId}`) });
   const { update, create, remove } = useTaskMutations(task?.projectId);
   const { data: users = [] } = useDirectory();
+  const can = useCan();
+  const qc = useQueryClient();
+  const saveTemplate = useMutation({
+    mutationFn: (name: string) => apiPost(`/projects/templates/from-task/${taskId}`, { name }),
+    onSuccess: () => { toast.success('업무 템플릿으로 저장했습니다.'); qc.invalidateQueries({ queryKey: ['work-templates'] }); },
+    onError: (e) => toast.error((e as Error).message),
+  });
   const userName = (id: string | null) => users.find((u) => u.id === id)?.name ?? '알 수 없음';
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
@@ -92,6 +101,9 @@ function TaskPanelBody({ taskId, onClose, statuses, milestones, onOpenTask }: { 
           {task.parent && <><span>/</span><button className="hover:text-foreground" onClick={() => onOpenTask?.(task.parent!.id)}>{task.parent.title}</button></>}
         </div>
         <div className="flex items-center gap-1">
+          {can('projects.write') && (
+            <Button variant="ghost" size="icon-sm" aria-label="템플릿으로 저장" title="템플릿으로 저장" loading={saveTemplate.isPending} onClick={() => { const name = prompt('업무 템플릿 이름', task.title); if (name?.trim()) saveTemplate.mutate(name.trim()); }}><BookmarkPlus /></Button>
+          )}
           <Button variant="ghost" size="icon-sm" aria-label="업무 삭제" onClick={() => { if (confirm('이 업무와 하위 업무를 삭제할까요?')) remove.mutate(task.id, { onSuccess: onClose }); }}><Trash2 /></Button>
           <DialogPrimitive.Close asChild><Button variant="ghost" size="icon-sm" aria-label="닫기"><X /></Button></DialogPrimitive.Close>
         </div>
@@ -120,6 +132,8 @@ function TaskPanelBody({ taskId, onClose, statuses, milestones, onOpenTask }: { 
           <dd><Input type="date" className="h-8 w-auto" aria-label="시작일" value={toDateInput(task.startDate)} onChange={(e) => patch({ startDate: e.target.value || null })} /></dd>
           <dt className="text-muted-foreground">마감일</dt>
           <dd><Input type="date" className="h-8 w-auto" aria-label="마감일" value={toDateInput(task.dueDate)} onChange={(e) => patch({ dueDate: e.target.value || null })} /></dd>
+          <dt className="text-muted-foreground">반복</dt>
+          <dd><RecurrenceEditor task={task} onSave={(recurrence) => patch({ recurrence })} /></dd>
           {task.projectId && (
             <>
               <dt className="text-muted-foreground">마일스톤</dt>
@@ -217,10 +231,14 @@ function Dependencies({ task }: { task: TaskDetail }) {
   });
   const add = useMutation({
     mutationFn: (dependsOnId: string) => apiPost(`/tasks/${task.id}/dependencies`, { dependsOnId }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['task', task.id] }); setAdding(false); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['task', task.id] }); qc.invalidateQueries({ queryKey: ['projects', task.projectId, 'gantt'] }); setAdding(false); },
     onError: (e) => toast.error((e as Error).message),
   });
-  const remove = useMutation({ mutationFn: (depId: string) => apiDelete(`/tasks/${task.id}/dependencies/${depId}`), onSuccess: () => qc.invalidateQueries({ queryKey: ['task', task.id] }) });
+  const remove = useMutation({
+    mutationFn: (depId: string) => apiDelete(`/tasks/${task.id}/dependencies/${depId}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['task', task.id] }); qc.invalidateQueries({ queryKey: ['projects', task.projectId, 'gantt'] }); },
+    onError: (e) => toast.error((e as Error).message),
+  });
   return (
     <Section title="선행 업무" action={<Button size="sm" variant="ghost" onClick={() => setAdding((a) => !a)}><Plus />연결</Button>}>
       {adding && (
@@ -236,6 +254,76 @@ function Dependencies({ task }: { task: TaskDetail }) {
         {task.dependencies.length === 0 && !adding && <li className="text-xs text-muted-foreground">선행 업무 없음</li>}
       </ul>
     </Section>
+  );
+}
+
+/** 반복 규칙 보기·편집 (설정/변경/중지) */
+function RecurrenceEditor({ task, onSave }: { task: TaskDetail; onSave: (rule: RecurrenceRule | null) => void }) {
+  const initial = (): RecurrenceRule => {
+    const base = task.dueDate ?? task.startDate;
+    const d = base ? new Date(base) : new Date();
+    return task.recurrence ?? { freq: 'WEEKLY', interval: 1, weekdays: [d.getUTCDay()], monthDay: d.getUTCDate(), until: null };
+  };
+  const [editing, setEditing] = useState(false);
+  const [rule, setRule] = useState<RecurrenceRule>(initial);
+  const set = (p: Partial<RecurrenceRule>) => setRule((r) => ({ ...r, ...p }));
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {task.recurrence ? <span className="inline-flex items-center gap-1 text-sm" data-testid="task-recurrence"><Repeat className="size-3.5 text-muted-foreground" />{describeRecurrence(task.recurrence)}</span> : <span className="text-sm text-muted-foreground">반복 안 함</span>}
+        <Button size="sm" variant="ghost" onClick={() => { setRule(initial()); setEditing(true); }}>{task.recurrence ? '변경' : '반복 설정'}</Button>
+        {task.recurrence && <Button size="sm" variant="ghost" onClick={() => { if (confirm('반복을 중지할까요? 이미 만들어진 업무는 그대로 남습니다.')) onSave(null); }}>반복 중지</Button>}
+      </div>
+    );
+  }
+  const save = () => {
+    const out: RecurrenceRule = { freq: rule.freq, interval: Math.max(1, Number(rule.interval) || 1), until: rule.until || null };
+    if (rule.freq === 'WEEKLY') {
+      if (!rule.weekdays?.length) return toast.error('요일을 하나 이상 선택하세요.');
+      out.weekdays = rule.weekdays;
+    }
+    if (rule.freq === 'MONTHLY') out.monthDay = Math.min(31, Math.max(1, Number(rule.monthDay) || 1));
+    onSave(out);
+    setEditing(false);
+  };
+  return (
+    <div className="space-y-2 rounded-md border border-border p-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <NativeSelect className="h-8 w-auto" aria-label="반복 주기" value={rule.freq} onChange={(e) => set({ freq: e.target.value as RecurrenceRule['freq'] })}>
+          <option value="DAILY">매일</option>
+          <option value="WEEKLY">매주</option>
+          <option value="MONTHLY">매월</option>
+        </NativeSelect>
+        <Input type="number" min={1} max={365} className="h-8 w-16" aria-label="반복 간격" value={rule.interval ?? 1} onChange={(e) => set({ interval: Number(e.target.value) })} />
+        <span className="text-muted-foreground">{rule.freq === 'DAILY' ? '일마다' : rule.freq === 'WEEKLY' ? '주마다' : '개월마다'}</span>
+        {rule.freq === 'MONTHLY' && (
+          <>
+            <Input type="number" min={1} max={31} className="h-8 w-16" aria-label="매월 반복일" value={rule.monthDay ?? 1} onChange={(e) => set({ monthDay: Number(e.target.value) })} />
+            <span className="text-muted-foreground">일</span>
+          </>
+        )}
+      </div>
+      {rule.freq === 'WEEKLY' && (
+        <div className="flex gap-1" role="group" aria-label="반복 요일">
+          {WEEKDAY_NAMES.map((n, i) => {
+            const on = rule.weekdays?.includes(i);
+            return (
+              <button key={n} type="button" aria-pressed={on} onClick={() => set({ weekdays: on ? rule.weekdays!.filter((x) => x !== i) : [...(rule.weekdays ?? []), i].sort((a, b) => a - b) })}
+                className={cn('size-8 rounded-full border text-xs', on ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground')}>{n}</button>
+            );
+          })}
+        </div>
+      )}
+      <label className="flex items-center gap-2 text-sm">
+        <span className="text-muted-foreground">종료일 (선택)</span>
+        <Input type="date" className="h-8 w-auto" aria-label="반복 종료일" value={toDateInput(rule.until ?? null)} onChange={(e) => set({ until: e.target.value || null })} />
+      </label>
+      <p className="text-xs text-muted-foreground">완료하면 다음 회차 업무가 한 번 만들어집니다. ({describeRecurrence({ ...rule, until: rule.until || null })})</p>
+      <div className="flex gap-2">
+        <Button size="sm" onClick={save}>저장</Button>
+        <Button size="sm" variant="outline" onClick={() => setEditing(false)}>취소</Button>
+      </div>
+    </div>
   );
 }
 

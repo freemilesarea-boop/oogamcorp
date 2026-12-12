@@ -116,7 +116,7 @@ export const NotificationsIcon = Bell;
 
 const LABELS: Record<string, string> = {
   admin: '워크스페이스', messenger: '메신저', 'my-tasks': '내 업무', projects: '프로젝트', docs: '문서', databases: '데이터베이스', calendar: '캘린더',
-  approvals: '전자결재', attendance: '출퇴근', leave: '휴가', finance: '재무', budgets: '예산', transactions: '매출·지출', employees: '직원', teams: '부서',
+  approvals: '전자결재', policies: '양식·규정', attendance: '출퇴근', leave: '휴가', finance: '재무', budgets: '예산', transactions: '매출·지출', employees: '직원', teams: '부서',
   announcements: '공지', files: '파일', cms: '홈페이지 CMS', brands: '브랜드', pages: '페이지', posts: '뉴스·채용',
   inquiries: '문의 접수', 'business-areas': '사업 영역', settings: '설정', permissions: '역할·권한', 'audit-logs': '감사 로그', notifications: '알림', search: '검색',
 };

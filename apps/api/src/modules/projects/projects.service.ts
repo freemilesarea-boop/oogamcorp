@@ -9,7 +9,7 @@ import {
   AddMemberDto, CreateProjectDto, CustomStatusDto, LinkDto, MilestoneDto, ProjectQueryDto, UpdateMilestoneDto, UpdateProjectDto,
 } from './dto/project.dto';
 import { ProjectAccessService } from './project-access.service';
-import { ProjectsRepository, userSummary } from './projects.repository';
+import { ProjectsRepository, taskInclude, userSummary } from './projects.repository';
 
 const d = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(v));
 
@@ -79,34 +79,70 @@ export class ProjectsService {
     await this.assertOrgUsers(auth, [dto.managerId, ...(dto.memberIds ?? [])]);
     await this.assertOrgRefs(auth, dto);
     if (dto.startDate && dto.endDate && dto.startDate > dto.endDate) throw new BadRequestException('종료일은 시작일 이후여야 합니다.');
-    return this.prisma.$transaction(async (tx) => {
-      const key = dto.key ?? (await this.repo.nextKey(auth.organizationId, tx));
-      const managerId = dto.managerId ?? auth.userId;
-      const project = await tx.project.create({
-        data: {
-          organizationId: auth.organizationId,
-          key,
-          name: dto.name,
-          description: dto.description,
-          departmentId: dto.departmentId ?? auth.departmentId,
-          managerId,
-          status: dto.status,
-          priority: dto.priority,
-          startDate: d(dto.startDate),
-          endDate: d(dto.endDate),
-          budgetId: dto.budgetId,
-          createdById: auth.userId,
-        },
-      });
-      const memberIds = new Set([auth.userId, managerId, ...(dto.memberIds ?? [])]);
-      await tx.projectMember.createMany({
-        data: [...memberIds].map((userId) => ({ projectId: project.id, userId, role: userId === managerId ? 'MANAGER' : 'MEMBER' })),
-        skipDuplicates: true,
-      });
-      await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.PROJECT, entityId: project.id, action: 'project.created', actorId: auth.userId, changes: { name: dto.name } }, tx);
-      await this.audit.forUser(auth, 'project.created', { entityType: 'project', entityId: project.id }, tx);
-      return project;
+    return this.prisma.$transaction((tx) => this.createWithin(tx, auth, dto));
+  }
+
+  /** 프로젝트 생성 본체 (템플릿으로 만들 때 같은 트랜잭션에서 재사용). 입력 검증은 호출 측에서 끝낸 상태여야 한다. */
+  async createWithin(tx: Prisma.TransactionClient, auth: AuthContext, dto: CreateProjectDto) {
+    const key = dto.key ?? (await this.repo.nextKey(auth.organizationId, tx));
+    const managerId = dto.managerId ?? auth.userId;
+    const project = await tx.project.create({
+      data: {
+        organizationId: auth.organizationId,
+        key,
+        name: dto.name,
+        description: dto.description,
+        departmentId: dto.departmentId ?? auth.departmentId,
+        managerId,
+        status: dto.status,
+        priority: dto.priority,
+        startDate: d(dto.startDate),
+        endDate: d(dto.endDate),
+        budgetId: dto.budgetId,
+        createdById: auth.userId,
+      },
     });
+    const memberIds = new Set([auth.userId, managerId, ...(dto.memberIds ?? [])]);
+    await tx.projectMember.createMany({
+      data: [...memberIds].map((userId) => ({ projectId: project.id, userId, role: userId === managerId ? 'MANAGER' : 'MEMBER' })),
+      skipDuplicates: true,
+    });
+    await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.PROJECT, entityId: project.id, action: 'project.created', actorId: auth.userId, changes: { name: dto.name } }, tx);
+    await this.audit.forUser(auth, 'project.created', { entityType: 'project', entityId: project.id }, tx);
+    return project;
+  }
+
+  /** 검증 공개용 (템플릿 서비스) */
+  async validateCreate(auth: AuthContext, dto: CreateProjectDto) {
+    await this.assertOrgUsers(auth, [dto.managerId, ...(dto.memberIds ?? [])]);
+    await this.assertOrgRefs(auth, dto);
+  }
+
+  /** 간트 차트 데이터: 최상위 업무 + 마일스톤 + 업무 간 의존 관계 */
+  async gantt(auth: AuthContext, id: string) {
+    const project = await this.projectAccess.require(auth, id, 'view');
+    const access = await this.projectAccess.level(auth, project);
+    const [milestones, tasks] = await Promise.all([
+      this.prisma.milestone.findMany({ where: { projectId: id }, orderBy: [{ position: 'asc' }, { dueDate: 'asc' }] }),
+      this.prisma.task.findMany({
+        where: { projectId: id, deletedAt: null, parentId: null },
+        include: taskInclude,
+        orderBy: [{ startDate: { sort: 'asc', nulls: 'last' } }, { dueDate: { sort: 'asc', nulls: 'last' } }, { position: 'asc' }],
+        take: 1000,
+      }),
+    ]);
+    const ids = tasks.map((t) => t.id);
+    const dependencies = await this.prisma.taskDependency.findMany({
+      where: { taskId: { in: ids }, dependsOnId: { in: ids } },
+      select: { id: true, taskId: true, dependsOnId: true },
+    });
+    return {
+      project: { id: project.id, name: project.name, startDate: project.startDate, endDate: project.endDate },
+      access,
+      milestones,
+      tasks: tasks.map(({ assignees, _count, ...t }) => ({ ...t, assignees: assignees.map((a) => a.user), subtaskCount: _count.subtasks })),
+      dependencies,
+    };
   }
 
   async get(auth: AuthContext, id: string) {

@@ -31,6 +31,8 @@ export class CreateApprovalDto {
   @IsOptional() @IsUUID() projectId?: string | null;
   @IsOptional() @IsUUID() budgetId?: string | null;
   @IsOptional() @IsUUID() transactionId?: string | null;
+  /** 작성에 사용한 결재 양식 (금액 필수 양식이면 금액 검증) */
+  @IsOptional() @IsUUID() templateId?: string | null;
   /** true 이면 저장과 동시에 상신 */
   @IsOptional() @IsBoolean() submit?: boolean;
 }

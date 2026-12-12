@@ -111,6 +111,27 @@ export class BudgetsService {
     );
   }
 
+  /**
+   * 보고서(엑셀)용 예산 목록: 회계연도 + 사업 구분/부서 필터, 페이지 없이 전체.
+   * 목록·상세와 같은 직렬화(serialize)와 집행 집계(executedByLine)를 그대로 쓴다.
+   */
+  async report(auth: AuthContext, f: { fiscalYear: number; businessUnitId?: string; departmentId?: string }) {
+    const items = await this.prisma.budget.findMany({
+      where: {
+        organizationId: auth.organizationId,
+        deletedAt: null,
+        fiscalYear: f.fiscalYear,
+        ...(f.businessUnitId ? { businessUnitId: f.businessUnitId } : {}),
+        ...(f.departmentId ? { departmentId: f.departmentId } : {}),
+      },
+      orderBy: [{ period: 'asc' }, { quarter: 'asc' }, { name: 'asc' }, { createdAt: 'asc' }],
+      include: budgetInclude,
+    });
+    const executed = await this.repo.executedByLine(auth.organizationId, items.flatMap((b) => b.lines.map((l) => l.id)));
+    const projects = await this.repo.projectNames(auth.organizationId, items.map((b) => b.projectId));
+    return items.map((b) => this.serialize(b, executed, { project: b.projectId ? projects.get(b.projectId) ?? null : null }));
+  }
+
   private async find(auth: AuthContext, id: string, db: Prisma.TransactionClient | PrismaService = this.prisma): Promise<BudgetWithLines> {
     const b = await db.budget.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, include: budgetInclude });
     if (!b) throw new NotFoundException('예산을 찾을 수 없습니다.');

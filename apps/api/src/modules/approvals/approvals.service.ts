@@ -1,6 +1,7 @@
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { ApprovalActionType, ApprovalStatus, ApprovalStepStatus, Prisma } from '@prisma/client';
 import { APPROVAL_TYPE_LABELS } from '@oogam/shared';
 import { AuditService } from '../../common/audit/audit.service';
@@ -11,7 +12,9 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { EntityAccessService } from '../access/entity-access.service';
 import { BudgetsService } from '../finance/budgets.service';
 import { TransactionsService } from '../finance/transactions.service';
+import { ApprovalSettingsService } from './approval-settings.service';
 import { ApprovalsRepository, detailInclude, type ApprovalWithSteps } from './approvals.repository';
+import { attendancePending } from './attendance-link';
 import {
   ApprovalActionDto, ApprovalCommentDto, ApprovalQueryDto, CreateApprovalDto, RequiredCommentActionDto, UpdateApprovalDto,
 } from './dto/approval.dto';
@@ -36,6 +39,8 @@ export class ApprovalsService {
     private readonly audit: AuditService,
     private readonly budgets: BudgetsService,
     private readonly transactions: TransactionsService,
+    private readonly settings: ApprovalSettingsService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   // ───────────────────────── 조회 ─────────────────────────
@@ -121,7 +126,9 @@ export class ApprovalsService {
       this.prisma.approvalRequest.count({ where: { ...base, requesterId: auth.userId, status: 'CHANGES_REQUESTED' } }),
       this.prisma.approvalRequest.count({ where: { ...base, requesterId: auth.userId, status: 'DRAFT' } }),
     ]);
-    return { todo, minePending, changesRequested, drafts };
+    // 근태 승인 대기(휴가·출퇴근 정정) — 근태 모듈이 없거나 권한이 없으면 null
+    const attendance = await attendancePending(this.moduleRef, auth).catch(() => null);
+    return { todo, minePending, changesRequested, drafts, attendance };
   }
 
   /** 접근 확인 후 문서 로드. 접근 불가/타인의 임시저장은 404 (존재 여부 노출 방지) */
@@ -182,6 +189,8 @@ export class ApprovalsService {
       project,
       budget: budget ? { ...budget, plannedAmount: budget.plannedAmount.toFixed(2), approvedAmount: budget.approvedAmount.toFixed(2) } : null,
       transaction: transaction ? { ...transaction, totalAmount: transaction.totalAmount.toFixed(2) } : null,
+      template: req.template,
+      rule: req.rule,
       steps: req.steps.map((s) => ({ id: s.id, order: s.order, status: s.status, actedAt: s.actedAt, approver: s.approver })),
       actions: req.actions.map((a) => ({ id: a.id, action: a.action, comment: a.comment, stepId: a.stepId, createdAt: a.createdAt, actor: users.get(a.actorId) ?? null })),
       attachments,
@@ -250,6 +259,11 @@ export class ApprovalsService {
     return defaultAmount;
   }
 
+  /** 양식이 금액 필수이면 금액이 있어야 한다 */
+  private assertTemplateAmount(template: { name: string; amountRequired: boolean } | null, amount: string | null | undefined) {
+    if (template?.amountRequired && !amount) throw new BadRequestException(`「${template.name}」 양식은 금액을 입력해야 합니다.`);
+  }
+
   // ───────────────────────── 작성/수정 ─────────────────────────
 
   async create(auth: AuthContext, dto: CreateApprovalDto) {
@@ -258,6 +272,12 @@ export class ApprovalsService {
     const defaultAmount = await this.validateLinks(auth, { ...dto, type });
     const amount = dto.amount ?? defaultAmount;
     if (amount && amount.startsWith('-')) throw new BadRequestException('금액은 0 이상이어야 합니다.');
+    if (dto.templateId) {
+      const template = await this.settings.activeTemplate(auth.organizationId, dto.templateId);
+      this.assertTemplateAmount(template, amount);
+    }
+    // 전결 규정: 잠긴 규정이면 결재선이 규정과 같아야 한다
+    const ruleId = await this.settings.enforce(auth.organizationId, auth.userId, type, amount, dto.approverIds);
 
     // 문서 번호(APR-YYYY-NNNN)는 (organizationId, number) 고유 제약 + 충돌 시 재시도로 동시성 안전 확보
     for (let attempt = 0; ; attempt++) {
@@ -276,6 +296,8 @@ export class ApprovalsService {
               projectId: dto.projectId ?? null,
               budgetId: dto.budgetId ?? null,
               transactionId: dto.transactionId ?? null,
+              templateId: dto.templateId ?? null,
+              ruleId,
               steps: { create: dto.approverIds.map((approverId, i) => ({ order: i + 1, approverId })) },
             },
           });
@@ -310,6 +332,12 @@ export class ApprovalsService {
     };
     const defaultAmount = await this.validateLinks(auth, merged);
     if (dto.amount && dto.amount.startsWith('-')) throw new BadRequestException('금액은 0 이상이어야 합니다.');
+    const finalAmount = dto.amount === undefined ? (req.amount ? req.amount.toFixed(2) : defaultAmount) : dto.amount;
+    if (req.templateId) {
+      const template = await this.prisma.approvalTemplate.findFirst({ where: { id: req.templateId, organizationId: auth.organizationId } });
+      this.assertTemplateAmount(template, finalAmount);
+    }
+    const ruleId = await this.settings.enforce(auth.organizationId, auth.userId, type, finalAmount, approverIds);
     const expected = dto.version ?? req.version;
     await this.prisma.$transaction(async (tx) => {
       const res = await tx.approvalRequest.updateMany({
@@ -322,6 +350,7 @@ export class ApprovalsService {
           projectId: merged.projectId,
           budgetId: merged.budgetId,
           transactionId: merged.transactionId,
+          ruleId,
           version: { increment: 1 },
         },
       });
@@ -385,9 +414,17 @@ export class ApprovalsService {
     if (!EDITABLE.includes(req.status)) throw new ConflictException('임시저장 또는 보완 요청 상태에서만 상신할 수 있습니다.');
     // 연결 대상 상태 재검증 (작성 이후 변경되었을 수 있음)
     await this.validateLinks(auth, { type: req.type, projectId: null, budgetId: req.budgetId, transactionId: req.transactionId, approverIds: req.steps.map((s) => s.approverId) });
+    // 양식 금액 필수·잠긴 전결 규정 재검증 (작성 이후 규정이 바뀌었을 수 있음)
+    const amount = req.amount ? req.amount.toFixed(2) : null;
+    if (req.templateId) {
+      const template = await this.prisma.approvalTemplate.findFirst({ where: { id: req.templateId, organizationId: auth.organizationId } });
+      this.assertTemplateAmount(template, amount);
+    }
+    const ruleId = await this.settings.enforce(auth.organizationId, auth.userId, req.type, amount, req.steps.map((s) => s.approverId));
     const resubmit = req.status === 'CHANGES_REQUESTED';
     await this.prisma.$transaction(async (tx) => {
       await this.doSubmit(tx, auth, id, dto.version ?? req.version, resubmit);
+      if (ruleId !== req.ruleId) await tx.approvalRequest.update({ where: { id }, data: { ruleId } });
       await this.audit.forUser(auth, resubmit ? 'approval.resubmitted' : 'approval.submitted', { entityType: 'approval', entityId: id }, tx);
     });
     return this.get(auth, id);

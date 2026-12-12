@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, Header, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import {
+  Body, Controller, Delete, Get, Header, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, StreamableFile, UnauthorizedException,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { timingSafeEqual } from 'node:crypto';
@@ -8,10 +10,14 @@ import { clientIp } from '../../common/utils/request';
 import { loadConfig } from '../../config/configuration';
 import { kstDate } from './attendance-rules';
 import {
-  AdjustLeaveDto, ClockDto, CreateCorrectionDto, CreateLeaveDto, DayQueryDto, DecideDto, ExportQueryDto, MonthQueryDto, SetBalanceDto, StatusQueryDto, UpdatePolicyDto,
+  AdjustLeaveDto, ClockDto, CloseMonthDto, CreateCorrectionDto, CreateLeaveDto, DayQueryDto, DecideDto, DesignateDto, ExportQueryDto, MonthQueryDto,
+  PromotionPlanDto, ReopenMonthDto, RunPromotionDto, SetBalanceDto, StatusQueryDto, UpdatePolicyDto, YearQueryDto,
 } from './attendance.dto';
+import { AttendanceCloseService } from './attendance-close.service';
 import { AttendanceService } from './attendance.service';
+import { LeavePromotionService } from './leave-promotion.service';
 import { LeaveService } from './leave.service';
+import { PayrollExportService, XLSX_MIME } from './payroll-export.service';
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -25,7 +31,13 @@ const thisYear = () => Number(kstDate(new Date()).slice(0, 4));
 @RequirePermissions('attendance.use')
 @Controller('attendance')
 export class AttendanceController {
-  constructor(private readonly att: AttendanceService, private readonly leave: LeaveService) {}
+  constructor(
+    private readonly att: AttendanceService,
+    private readonly leave: LeaveService,
+    private readonly closes: AttendanceCloseService,
+    private readonly promotion: LeavePromotionService,
+    private readonly payroll: PayrollExportService,
+  ) {}
 
   // ── 출퇴근 ──
   @Get('today')
@@ -67,6 +79,34 @@ export class AttendanceController {
     const csv = await this.att.exportCsv(u, q.month);
     res.setHeader('Content-Disposition', `attachment; filename="attendance-${q.month}.csv"`);
     return csv;
+  }
+
+  /** 급여용 엑셀 (근태 관리자 전용, 감사 기록). 미마감 달은 시트 이름에 '(미마감)' */
+  @Get('export/payroll')
+  @Header('Cache-Control', 'no-store')
+  async exportPayroll(@CurrentUser() u: AuthContext, @Query() q: ExportQueryDto, @Res({ passthrough: true }) res: Response) {
+    const { buffer, filename } = await this.payroll.build(u, q.month);
+    res.setHeader('Content-Type', XLSX_MIME);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return new StreamableFile(buffer);
+  }
+
+  // ── 월말 마감 ──
+  @Get('close')
+  closeStatus(@CurrentUser() u: AuthContext, @Query() q: CloseMonthDto) {
+    return this.closes.status(u.organizationId, q.month);
+  }
+
+  @Post('close')
+  @HttpCode(200)
+  closeMonth(@CurrentUser() u: AuthContext, @Body() dto: CloseMonthDto) {
+    return this.closes.close(u, dto.month);
+  }
+
+  @Post('close/reopen')
+  @HttpCode(200)
+  reopenMonth(@CurrentUser() u: AuthContext, @Body() dto: ReopenMonthDto) {
+    return this.closes.reopen(u, dto.month, dto.reason);
   }
 
   // ── 근무 정책 ──
@@ -153,13 +193,52 @@ export class AttendanceController {
     return this.leave.setBalance(u, dto);
   }
 
-  /** Vercel Cron: 월차·연차 자동 부여 (CRON_SECRET 필요) */
+  // ── 연차 사용 촉진 (근로기준법 제61조) ──
+  @Get('leave/promotion/mine')
+  promotionMine(@CurrentUser() u: AuthContext, @Query() q: YearQueryDto) {
+    return this.promotion.mine(u, q.year ?? thisYear());
+  }
+
+  @Post('leave/promotion/plan')
+  submitPlan(@CurrentUser() u: AuthContext, @Body() dto: PromotionPlanDto) {
+    return this.promotion.submitPlan(u, dto);
+  }
+
+  @Get('leave/promotion')
+  promotionOverview(@CurrentUser() u: AuthContext, @Query() q: YearQueryDto) {
+    return this.promotion.overview(u, q.year ?? thisYear());
+  }
+
+  @Post('leave/promotion/run')
+  @HttpCode(200)
+  runPromotion(@CurrentUser() u: AuthContext, @Body() dto: RunPromotionDto) {
+    return this.promotion.runManual(u, dto.round);
+  }
+
+  @Post('leave/promotion/designate')
+  designate(@CurrentUser() u: AuthContext, @Body() dto: DesignateDto) {
+    return this.promotion.designate(u, dto);
+  }
+
+  @Get('leave/promotion/export')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Cache-Control', 'no-store')
+  async exportPromotion(@CurrentUser() u: AuthContext, @Query() q: YearQueryDto, @Res({ passthrough: true }) res: Response) {
+    const year = q.year ?? thisYear();
+    const csv = await this.promotion.exportCsv(u, year);
+    res.setHeader('Content-Disposition', `attachment; filename="leave-promotion-${year}.csv"`);
+    return csv;
+  }
+
+  /** Vercel Cron: 월차·연차 자동 부여 + 연차 사용 촉진 통보 (CRON_SECRET 필요) */
   @Public()
   @Get('cron')
   async cron(@Headers('authorization') authz?: string) {
     const secret = loadConfig().cronSecret;
     if (!secret) throw new NotFoundException();
     if (!authz || !safeEqual(authz, `Bearer ${secret}`)) throw new UnauthorizedException();
-    return this.leave.runAccrual();
+    const accrual = await this.leave.runAccrual();
+    const promotion = await this.promotion.runDue();
+    return { ...accrual, promotion };
   }
 }

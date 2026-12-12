@@ -1,7 +1,7 @@
 'use client';
 import { PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from '@oogam/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, FileText, GanttChart, KanbanSquare, List, Plus, Settings2, Trash2, UserPlus, X } from 'lucide-react';
+import { BookmarkPlus, CalendarDays, ChartGantt, FileText, GanttChart, KanbanSquare, LayoutTemplate, List, Plus, Settings2, Trash2, UserPlus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
@@ -14,12 +14,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, NativeSelect } from '@/components/ui/input';
 import { Avatar } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { GanttView } from '@/features/projects/gantt';
 import { ProjectFormDialog } from '@/features/projects/project-form';
 import { TaskPanel, useTaskMutations } from '@/features/projects/task-panel';
 import type { ProjectDetail, Task } from '@/features/projects/types';
+import { TaskTemplateDialog, useSaveProjectTemplate } from '@/features/projects/templates';
 import { ProgressBar, ProjectStatusBadge } from '@/features/projects/ui';
 import { CalendarView, KanbanView, TaskListView, TimelineView } from '@/features/projects/views';
 import { apiDelete, apiGet, apiPost, type Paginated } from '@/lib/api';
+import { useCan } from '@/lib/auth';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { formatKRW } from '@oogam/shared';
 
@@ -33,6 +36,9 @@ function ProjectDetailPage() {
   const [newTitle, setNewTitle] = useState('');
   const [newStatus, setNewStatus] = useState<TaskStatus>('TODO');
   const [assigneeFilter, setAssigneeFilter] = useState('');
+  const [tplOpen, setTplOpen] = useState(false);
+  const can = useCan();
+  const saveTemplate = useSaveProjectTemplate(id);
 
   const project = useQuery({ queryKey: ['projects', id], queryFn: () => apiGet<ProjectDetail>(`/projects/${id}`) });
   const tasks = useQuery({
@@ -64,6 +70,9 @@ function ProjectDetailPage() {
           <>
             <ProjectStatusBadge status={p.status} />
             <Badge variant="outline">우선순위 {PRIORITY_LABELS[p.priority]}</Badge>
+            {canEdit && can('projects.write') && (
+              <Button variant="outline" size="sm" loading={saveTemplate.isPending} onClick={() => { const name = prompt('프로젝트 템플릿 이름', p.name); if (name?.trim()) saveTemplate.mutate(name.trim()); }}><BookmarkPlus />템플릿으로 저장</Button>
+            )}
             {p.access === 'manage' && <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}><Settings2 />설정</Button>}
           </>
         }
@@ -80,6 +89,7 @@ function ProjectDetailPage() {
             <TabsTrigger value="kanban"><KanbanSquare />칸반</TabsTrigger>
             <TabsTrigger value="calendar"><CalendarDays />캘린더</TabsTrigger>
             <TabsTrigger value="timeline"><GanttChart />타임라인</TabsTrigger>
+            <TabsTrigger value="gantt" data-testid="tab-gantt"><ChartGantt />간트</TabsTrigger>
             <TabsTrigger value="overview">개요</TabsTrigger>
           </TabsList>
           <NativeSelect className="h-8 w-40" value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} aria-label="담당자 필터">
@@ -93,6 +103,7 @@ function ProjectDetailPage() {
             <Input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="새 업무 제목을 입력하고 Enter" aria-label="새 업무 제목" data-testid="new-task-title" />
             <NativeSelect className="w-32" value={newStatus} onChange={(e) => setNewStatus(e.target.value as TaskStatus)} aria-label="새 업무 상태">{TASK_STATUSES.map((s) => <option key={s} value={s}>{TASK_STATUS_LABELS[s]}</option>)}</NativeSelect>
             <Button type="submit" loading={create.isPending}><Plus />추가</Button>
+            <Button type="button" variant="outline" onClick={() => setTplOpen(true)} title="템플릿에서 업무 추가"><LayoutTemplate /><span className="hidden sm:inline">템플릿</span></Button>
           </form>
         )}
 
@@ -107,10 +118,12 @@ function ProjectDetailPage() {
           <TimelineView tasks={items} onOpen={openTask} />
           <p className="mt-3 text-xs text-muted-foreground">시작일~마감일 막대로 표시합니다. 일정 변경은 업무를 열어 날짜를 수정하세요.</p>
         </TabsContent>
+        <TabsContent value="gantt"><GanttView projectId={id} onOpen={openTask} /></TabsContent>
         <TabsContent value="overview"><Overview project={p} onUpdated={() => qc.invalidateQueries({ queryKey: ['projects', id] })} /></TabsContent>
       </Tabs>
 
       <TaskPanel taskId={taskId} onClose={() => { setTaskId(null); router.replace(`/admin/projects/${id}`); }} statuses={p.statuses} milestones={p.milestones} onOpenTask={openTask} />
+      {canEdit && <TaskTemplateDialog open={tplOpen} onOpenChange={setTplOpen} projectId={id} milestones={p.milestones} />}
       <ProjectFormDialog open={editOpen} onOpenChange={setEditOpen} project={p} />
       {update.isPending && <span className="sr-only" role="status">저장 중</span>}
     </>
@@ -232,6 +245,7 @@ const ACTION_LABELS: Record<string, string> = {
   'project.created': '프로젝트 생성', 'project.updated': '프로젝트 정보 변경', 'project.deleted': '프로젝트 삭제',
   'project.member.added': '멤버 추가', 'project.member.removed': '멤버 제외',
   'task.created': '업무 생성', 'task.updated': '업무 변경', 'task.deleted': '업무 삭제',
+  'task.recurred': '반복 업무 다음 회차 생성', 'project.created_from_template': '템플릿으로 프로젝트 생성',
 };
 
 export default function Page() {

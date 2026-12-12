@@ -1,6 +1,6 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Download, Pencil } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Lock, LockOpen, Pencil } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -17,7 +17,7 @@ import { useCan } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { ClockCard } from './clock-card';
 import {
-  DayBadges, dow, dur, hm, kstIso, kstYmd, shiftMonth, StatusBadge, thisMonth, type Correction, type DayRow, type Member, type MonthSummary, type Policy,
+  closeLabel, DayBadges, dow, dur, hm, kstIso, kstYmd, shiftMonth, StatusBadge, thisMonth, type Correction, type DayRow, type Member, type MonthClose, type MonthSummary, type Policy,
 } from './common';
 
 type Tab = 'me' | 'team' | 'approvals' | 'policy';
@@ -90,6 +90,8 @@ function SummaryTiles({ s }: { s: MonthSummary }) {
     ['근무 시간', dur(s.workMinutes)],
     ['출근일 / 근무일', `${s.attendedDays} / ${s.workDays}일`],
     ['연장', dur(s.overtimeMinutes)],
+    ['야간', dur(s.nightMinutes)],
+    ['휴일 근무', dur(s.holidayMinutes)],
     ['지각', `${s.lateCount}회`, s.lateCount > 0],
     ['퇴근 누락', `${s.missingOutCount}회`, s.missingOutCount > 0],
     ['결근', `${s.absentCount}일`, s.absentCount > 0],
@@ -97,7 +99,7 @@ function SummaryTiles({ s }: { s: MonthSummary }) {
   ];
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-9">
         {tiles.map(([label, value, warn]) => (
           <div key={label} className="rounded-lg border border-border px-3 py-2">
             <p className="text-[11px] text-muted-foreground">{label}</p>
@@ -154,7 +156,7 @@ function MyAttendance() {
   const qc = useQueryClient();
   const [month, setMonth] = useState(thisMonth());
   const [fix, setFix] = useState<DayRow | null>(null);
-  const data = useQuery({ queryKey: ['attendance', 'month', 'me', month], queryFn: () => apiGet<{ days: DayRow[]; summary: MonthSummary }>('/attendance/month', { month }) });
+  const data = useQuery({ queryKey: ['attendance', 'month', 'me', month], queryFn: () => apiGet<{ days: DayRow[]; summary: MonthSummary; close: MonthClose }>('/attendance/month', { month }) });
   const mine = useQuery({ queryKey: ['attendance', 'corrections', 'mine'], queryFn: () => apiGet<Correction[]>('/attendance/corrections') });
   const cancel = useMutation({
     mutationFn: (id: string) => apiDelete(`/attendance/corrections/${id}`),
@@ -168,11 +170,15 @@ function MyAttendance() {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-semibold">월별 기록</h2>
           <MonthNav month={month} onChange={setMonth} />
+          {data.data && <CloseBadge close={data.data.close} />}
         </div>
         {data.error ? <ErrorState error={data.error} /> : !data.data ? <LoadingRows /> : (
           <>
+            {data.data.close.closed && (
+              <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">이 달 근태는 마감되어 수정 요청을 보낼 수 없습니다. 고칠 내용이 있으면 근태 관리자에게 마감 해제를 요청해 주세요.</p>
+            )}
             <SummaryTiles s={data.data.summary} />
-            <MonthTable days={data.data.days} onFix={setFix} />
+            <MonthTable days={data.data.days} onFix={data.data.close.closed ? undefined : setFix} />
           </>
         )}
       </section>
@@ -253,11 +259,24 @@ const BOARD_STATUS: Record<Board['rows'][number]['status'], { label: string; var
   OFF: { label: '휴무', variant: 'outline' },
 };
 
+function CloseBadge({ close }: { close: MonthClose }) {
+  if (!close.closed) return close.reopenedAt ? <Badge variant="outline" title={closeLabel(close)}>마감 해제됨</Badge> : null;
+  return <Badge variant="muted" title={closeLabel(close)}><Lock className="size-3" /> 마감됨 · {close.closedBy}</Badge>;
+}
+
 function TeamAttendance({ board }: { board?: Board }) {
   const [month, setMonth] = useState(thisMonth());
   const [view, setView] = useState<Member | null>(null);
   const can = useCan();
-  const team = useQuery({ queryKey: ['attendance', 'team', month], queryFn: () => apiGet<{ rows: { member: Member; summary: MonthSummary }[] }>('/attendance/team/month', { month }) });
+  const qc = useQueryClient();
+  const team = useQuery({ queryKey: ['attendance', 'team', month], queryFn: () => apiGet<{ rows: { member: Member; summary: MonthSummary }[]; close: MonthClose }>('/attendance/team/month', { month }) });
+  const close = team.data?.close;
+  const toggle = useMutation({
+    mutationFn: (reason?: string) => (reason === undefined ? apiPost<MonthClose>('/attendance/close', { month }) : apiPost<MonthClose>('/attendance/close/reopen', { month, reason })),
+    onSuccess: (c) => { toast.success(c.closed ? `${month} 근태를 마감했습니다.` : `${month} 마감을 해제했습니다.`); qc.invalidateQueries({ queryKey: ['attendance'] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const manager = can('attendance.manage');
   return (
     <div className="space-y-6">
       {board && (
@@ -288,12 +307,35 @@ function TeamAttendance({ board }: { board?: Board }) {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-semibold">월별 리포트</h2>
           <MonthNav month={month} onChange={setMonth} />
-          {can('attendance.manage') && (
-            <Button size="sm" variant="outline" className="ml-auto" asChild>
-              <a href={`/api/v1/attendance/export?month=${month}`} download><Download /> CSV 내려받기</a>
-            </Button>
+          {close && <CloseBadge close={close} />}
+          {manager && (
+            <div className="ml-auto flex flex-wrap gap-2">
+              {close && !close.closed && month < thisMonth() && (
+                <Button size="sm" variant="outline" disabled={toggle.isPending} onClick={() => window.confirm(`${month} 근태를 마감할까요? 마감하면 이 달의 출퇴근 수정 요청·승인이 막힙니다.`) && toggle.mutate(undefined)}>
+                  <Lock /> 월 마감
+                </Button>
+              )}
+              {close?.closed && (
+                <Button size="sm" variant="outline" disabled={toggle.isPending} onClick={() => {
+                  const reason = window.prompt('마감 해제 사유 (감사 로그에 남습니다)');
+                  if (reason && reason.trim().length >= 2) toggle.mutate(reason.trim());
+                  else if (reason !== null) toast.error('사유를 2자 이상 입력해 주세요.');
+                }}>
+                  <LockOpen /> 마감 해제
+                </Button>
+              )}
+              <Button size="sm" variant="outline" asChild>
+                <a href={`/api/v1/attendance/export/payroll?month=${month}`} download title={close?.closed ? undefined : '미마감 달은 시트 이름에 (미마감)이 붙습니다'}>
+                  <FileSpreadsheet /> 급여용 엑셀{close && !close.closed ? ' (미마감)' : ''}
+                </a>
+              </Button>
+              <Button size="sm" variant="outline" asChild>
+                <a href={`/api/v1/attendance/export?month=${month}`} download><Download /> CSV</a>
+              </Button>
+            </div>
           )}
         </div>
+        {close?.closed && <p className="text-xs text-muted-foreground">{closeLabel(close)}</p>}
         {team.error ? <ErrorState error={team.error} /> : !team.data ? <LoadingRows /> : team.data.rows.length === 0 ? <EmptyState title="볼 수 있는 직원이 없습니다." /> : (
           <div className="overflow-x-auto rounded-lg border border-border">
             <Table>
@@ -303,6 +345,8 @@ function TeamAttendance({ board }: { board?: Board }) {
                   <TH>근무 시간</TH>
                   <TH>출근일</TH>
                   <TH>연장</TH>
+                  <TH>야간</TH>
+                  <TH>휴일</TH>
                   <TH>지각</TH>
                   <TH>퇴근 누락</TH>
                   <TH>결근</TH>
@@ -319,6 +363,8 @@ function TeamAttendance({ board }: { board?: Board }) {
                     <TD className="tabular-nums">{dur(s.workMinutes)}{s.weeks.some((w) => w.over52) && <Badge variant="danger" className="ml-1">52h 초과</Badge>}</TD>
                     <TD className="tabular-nums">{s.attendedDays}/{s.workDays}</TD>
                     <TD className="tabular-nums">{dur(s.overtimeMinutes)}</TD>
+                    <TD className="tabular-nums">{dur(s.nightMinutes)}</TD>
+                    <TD className="tabular-nums">{dur(s.holidayMinutes)}</TD>
                     <TD className={cn('tabular-nums', s.lateCount && 'text-amber-700 dark:text-amber-400')}>{s.lateCount}</TD>
                     <TD className={cn('tabular-nums', s.missingOutCount && 'text-amber-700 dark:text-amber-400')}>{s.missingOutCount}</TD>
                     <TD className={cn('tabular-nums', s.absentCount && 'text-red-700 dark:text-red-400')}>{s.absentCount}</TD>
@@ -400,7 +446,7 @@ function CorrectionApprovals() {
 function PolicyForm() {
   const qc = useQueryClient();
   const policy = useQuery({ queryKey: ['attendance', 'policy'], queryFn: () => apiGet<Policy>('/attendance/policy') });
-  const [draft, setDraft] = useState<Partial<Record<'earliestStart' | 'latestStart' | 'dailyHours' | 'breakMinutes' | 'officeIps' | 'holidays', string>>>({});
+  const [draft, setDraft] = useState<Partial<Record<'earliestStart' | 'latestStart' | 'dailyHours' | 'breakMinutes' | 'officeIps' | 'holidays' | 'promotionFirstDate' | 'promotionSecondDate' | 'promotionReplyDays', string>>>({});
   const save = useMutation({
     mutationFn: () => {
       const p = policy.data!;
@@ -412,6 +458,9 @@ function PolicyForm() {
         breakMinutes: draft.breakMinutes !== undefined ? Number(draft.breakMinutes) : p.breakMinutes,
         officeIps: lines(draft.officeIps, p.officeIps),
         holidays: lines(draft.holidays, p.holidays),
+        promotionFirstDate: draft.promotionFirstDate ?? p.promotionFirstDate,
+        promotionSecondDate: draft.promotionSecondDate ?? p.promotionSecondDate,
+        promotionReplyDays: draft.promotionReplyDays !== undefined ? Number(draft.promotionReplyDays) : p.promotionReplyDays,
       });
     },
     onSuccess: (p) => { qc.setQueryData(['attendance', 'policy'], p); qc.invalidateQueries({ queryKey: ['attendance'] }); setDraft({}); toast.success('근무 정책을 저장했습니다.'); },
@@ -435,6 +484,20 @@ function PolicyForm() {
       <Field label="휴무일 (공휴일·회사 휴무)" htmlFor="p-hol" hint="YYYY-MM-DD, 한 줄에 하나. 연차 일수 계산과 결근 판정에서 빠집니다.">
         <Textarea id="p-hol" rows={6} className="font-mono text-xs" value={draft.holidays ?? p.holidays.join('\n')} onChange={set('holidays')} />
       </Field>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">연차 사용 촉진 (근로기준법 제61조)</legend>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="1차 통보일 (MM-DD)" htmlFor="p-promo1" hint="기본 07-01 (연말 6개월 전)">
+            <Input id="p-promo1" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])" value={draft.promotionFirstDate ?? p.promotionFirstDate} onChange={set('promotionFirstDate')} />
+          </Field>
+          <Field label="2차 통보일 (MM-DD)" htmlFor="p-promo2" hint="기본 11-01 (연말 2개월 전)">
+            <Input id="p-promo2" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])" value={draft.promotionSecondDate ?? p.promotionSecondDate} onChange={set('promotionSecondDate')} />
+          </Field>
+          <Field label="계획 제출 기한 (일)" htmlFor="p-promo-days" hint="1차 통보 후 며칠 안에">
+            <Input id="p-promo-days" type="number" min={1} max={60} value={draft.promotionReplyDays ?? String(p.promotionReplyDays)} onChange={set('promotionReplyDays')} />
+          </Field>
+        </div>
+      </fieldset>
       <div className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
         연차 차감 종류: {p.deductTypes.map((t) => ({ ANNUAL: '연차', HALF_AM: '오전 반차', HALF_PM: '오후 반차' } as Record<string, string>)[t] ?? t).join(', ')} ·
         월차·연차 자동 부여 시작일 {p.accrualStart} · 자동 부여 제외 역할: {p.accrualExcludeRoles.join(', ') || '없음'}

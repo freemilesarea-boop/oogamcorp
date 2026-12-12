@@ -10,6 +10,8 @@ export interface DayMetrics {
   workMinutes: number;
   requiredMinutes: number;
   overtimeMinutes: number;
+  nightMinutes: number;
+  holidayMinutes: number;
   late: boolean;
   short: boolean;
   missingOut: boolean;
@@ -41,6 +43,8 @@ export interface DayRow extends Omit<Rec, 'workDate'> {
 export interface MonthSummary {
   workMinutes: number;
   overtimeMinutes: number;
+  nightMinutes: number;
+  holidayMinutes: number;
   workDays: number;
   attendedDays: number;
   lateCount: number;
@@ -109,6 +113,32 @@ export interface Policy {
   deductTypes: string[];
   accrualStart: string;
   accrualExcludeRoles: string[];
+  promotionFirstDate: string;
+  promotionSecondDate: string;
+  promotionReplyDays: number;
+}
+export interface MonthClose {
+  month: string;
+  closed: boolean;
+  closedAt: string | null;
+  closedBy: string | null;
+  reopenedAt: string | null;
+  reopenedBy: string | null;
+  reopenReason: string | null;
+}
+export interface Promotion {
+  id: string;
+  userId: string;
+  year: number;
+  round: number;
+  kind: 'NOTICE' | 'PLAN' | 'DESIGNATION';
+  unusedDays: number;
+  dates: string[];
+  memo: string | null;
+  dueDate: string | null;
+  auto: boolean;
+  deliveredAt: string | null;
+  createdAt: string;
 }
 
 const KST = 'Asia/Seoul';
@@ -182,7 +212,20 @@ export function DayBadges({ row }: { row: Pick<DayRow, 'leave' | 'metrics' | 'ad
       {m.short && !m.missingOut && <Badge variant="warning">근무 부족</Badge>}
       {m.absent && <Badge variant="danger">결근</Badge>}
       {m.overtimeMinutes > 0 && <Badge variant="muted">연장 {dur(m.overtimeMinutes)}</Badge>}
+      {m.nightMinutes > 0 && <Badge variant="muted">야간 {dur(m.nightMinutes)}</Badge>}
+      {m.holidayMinutes > 0 && <Badge variant="muted">휴일 {dur(m.holidayMinutes)}</Badge>}
       {row.adjusted && <Badge variant="outline">정정됨</Badge>}
     </span>
   );
+}
+
+/** 마감 정보 한 줄: "마감됨 · 홍길동 · 2027-01-03 10:00" */
+export function closeLabel(c: MonthClose): string {
+  if (!c.closed) return c.reopenedAt ? `마감 해제됨 · ${c.reopenedBy ?? ''} · ${stamp(c.reopenedAt)}${c.reopenReason ? ` · 사유: ${c.reopenReason}` : ''}` : '미마감';
+  return `마감됨 · ${c.closedBy ?? ''} · ${c.closedAt ? stamp(c.closedAt) : ''}`;
+}
+
+/** 한국 시각 YYYY-MM-DD HH:mm */
+export function stamp(iso: string): string {
+  return `${kstYmd(new Date(iso))} ${hm(iso)}`;
 }

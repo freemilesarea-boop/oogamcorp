@@ -39,6 +39,12 @@ export class ProjectsController {
     return this.projects.remove(u, id);
   }
 
+  /** 간트 차트 보기 데이터 */
+  @Get(':id/gantt')
+  gantt(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.projects.gantt(u, id);
+  }
+
   @Get(':id/activity')
   activity(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.projects.activityLog(u, id);

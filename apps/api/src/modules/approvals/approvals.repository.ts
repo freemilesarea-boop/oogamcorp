@@ -11,6 +11,8 @@ export const stepsInclude = {
 export const detailInclude = {
   ...stepsInclude,
   actions: { orderBy: { createdAt: 'asc' } },
+  template: { select: { id: true, name: true } },
+  rule: { select: { id: true, name: true, locked: true } },
 } satisfies Prisma.ApprovalRequestInclude;
 
 export type ApprovalWithSteps = Prisma.ApprovalRequestGetPayload<{ include: typeof stepsInclude }>;

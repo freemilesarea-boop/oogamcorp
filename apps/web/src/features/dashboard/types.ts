@@ -6,6 +6,8 @@ export interface DashboardData {
   projects: { id: string; key: string; name: string; status: string; progress: number; endDate: string | null; updatedAt: string; _count: { tasks: number } }[];
   approvals: {
     count: number;
+    /** 근태 승인 대기(휴가·출퇴근 정정) 건수 */
+    attendanceCount?: number;
     items: { stepId: string; order: number; id: string; number: string; title: string; type: string; submittedAt: string | null; requester: { id: string; name: string } | null }[];
   };
   documents: { id: string; title: string; icon: string | null; updatedAt: string }[];

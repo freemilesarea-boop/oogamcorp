@@ -68,6 +68,15 @@ export class AttendanceScope {
       where: { organizationId_userId: { organizationId, userId } },
       select: { department: { select: { managerId: true, deletedAt: true } } },
     });
+    const ids = new Set(await this.managerIds(organizationId));
+    const head = m?.department && !m.department.deletedAt ? m.department.managerId : null;
+    if (head) ids.add(head);
+    ids.delete(userId);
+    return [...ids];
+  }
+
+  /** attendance.manage 보유자 (역할·개별·부서 부여 포함, 퇴사자 제외) */
+  async managerIds(organizationId: string): Promise<string[]> {
     const managers = await this.prisma.membership.findMany({
       where: {
         organizationId,
@@ -90,11 +99,7 @@ export class AttendanceScope {
     const deptMembers = grantDepts.length
       ? await this.prisma.membership.findMany({ where: { organizationId, departmentId: { in: grantDepts }, employmentStatus: { not: 'RESIGNED' } }, select: { userId: true } })
       : [];
-    const ids = new Set([...managers.map((x) => x.userId), ...grants.map((g) => g.userId).filter((x): x is string => !!x), ...deptMembers.map((x) => x.userId)]);
-    const head = m?.department && !m.department.deletedAt ? m.department.managerId : null;
-    if (head) ids.add(head);
-    ids.delete(userId);
-    return [...ids];
+    return [...new Set([...managers.map((x) => x.userId), ...grants.map((g) => g.userId).filter((x): x is string => !!x), ...deptMembers.map((x) => x.userId)])];
   }
 
   async policy(organizationId: string): Promise<AttendancePolicy> {
