@@ -96,11 +96,11 @@ const CMS_API_PATHS = [/^\/api\/v1\/auth(\/|$)/, /^\/api\/v1\/cms(\/|$)/, /^\/ap
  * 재무·전자결재는 이 배포에 모듈 자체가 없으므로 계속 404 (아래 목록에 없음).
  */
 const WORKSPACE_ADMIN_PATHS = [
-  /^\/admin\/?$/, /^\/admin\/(messenger|my-tasks|projects|docs|databases|calendar|announcements|files|employees|teams|search|notifications)(\/|$)/,
-  /^\/admin\/settings\/(permissions|audit-logs)\/?$/,
+  /^\/admin\/?$/, /^\/admin\/(messenger|my-tasks|projects|docs|databases|calendar|announcements|files|employees|teams|search|notifications|reports)(\/|$)/,
+  /^\/admin\/settings\/(permissions|audit-logs|integrations)\/?$/,
 ];
 const WORKSPACE_API_PATHS = [
-  /^\/api\/v1\/(announcements|audit-logs|calendar|comments|dashboard|databases|departments|directory|documents|employees|files|messenger|projects|search|settings|tasks|workspaces)(\/|$)/,
+  /^\/api\/v1\/(announcements|audit-logs|calendar|comments|dashboard|databases|departments|directory|documents|employees|files|integrations|messenger|projects|reports|search|settings|tasks|workspaces)(\/|$)/,
 ];
 /** 전자결재·재무·근태 (NEXT_PUBLIC_BACKOFFICE_ENABLED=1, 워크스페이스가 켜진 배포에서만) */
 const BACKOFFICE_ADMIN_PATHS = [/^\/admin\/(approvals|finance|attendance|leave)(\/|$)/];
@@ -112,7 +112,8 @@ export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const isAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
 
-  const denied = accessDenied(req);
+  // 외부 연동 리포트 수신은 자체 연동 토큰으로 인증한다 (사이트 접근 비밀번호의 Basic 인증과 겹치지 않게 제외)
+  const denied = pathname === '/api/v1/integrations/reports' ? null : accessDenied(req);
   if (denied) return denied;
 
   // 백엔드 미연결 배포: 관리자·내부 API 는 서버에서 차단 (메뉴 숨김이 아닌 요청 자체 거부)

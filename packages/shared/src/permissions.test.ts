@@ -11,6 +11,11 @@ describe('default role permissions', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.EMPLOYEE).not.toContain('finance.read');
     expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('finance.read');
   });
+  it('reports are readable by executives; integration tokens are owner-only', () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).toContain('reports.read');
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).not.toContain('integrations.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('reports.read');
+  });
   it('only references defined permission keys', () => {
     for (const perms of Object.values(DEFAULT_ROLE_PERMISSIONS)) {
       for (const p of perms) expect(PERMISSION_KEYS).toContain(p);

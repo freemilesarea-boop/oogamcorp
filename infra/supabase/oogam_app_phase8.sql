@@ -1,10 +1,17 @@
--- 8단계: 알림·대시보드 고도화
--- oogam_app_phase7.sql 다음에 실행한다.
--- 근거: notifications/notification-preferences.service, notifications/digest.service 의 Prisma 사용 내역.
+-- 8단계: 알림·대시보드 고도화, 받은 리포트(외부 연동)
+-- oogam_app_phase7.sql 다음에 실행한다. 마이그레이션 적용 후 실행.
 
 -- 알림 설정
--- 개인 알림 설정: upsert(아침 요약·푸시 끄기·이메일) + 요약 발송일 기록, 계정 삭제 시 함께 삭제
+-- 근거: notifications/notification-preferences.service, notifications/digest.service 의 Prisma 사용 내역.
 grant select, insert, update, delete on oogam.notification_preferences to oogam_app;
+
+-- 받은 리포트 / 외부 연동
+-- 근거: integrations/integration-tokens.service, integrations/reports.service 의 Prisma 사용 내역.
+-- 연동 토큰: 삭제하지 않고 폐기(revokedAt)만 한다. 사용 시각(lastUsedAt) UPDATE
+grant select, insert, update on oogam.integration_tokens to oogam_app;
+-- 받은 리포트: 수신(INSERT), 외부 연동 관리 권한자의 삭제
+grant select, insert, update, delete on oogam.inbound_reports to oogam_app;
+-- notifications 는 enum 값(REPORT)만 늘었으므로 기존 grant 로 충분하다.
 
 -- RLS 정책 재계산 (oogam_app_workspace.sql 과 동일 규칙)
 do $$
