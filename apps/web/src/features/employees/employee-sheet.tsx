@@ -16,6 +16,7 @@ import { useCan, useMe } from '@/lib/auth';
 import { useDepartments } from '@/lib/directory';
 import { formatDate, formatDateTime, timeAgo, toDateInput } from '@/lib/utils';
 import { ConfirmDialog } from './confirm-dialog';
+import { EmployeeHrActions } from '@/features/hr/employee-hr-actions';
 import { HrPanel } from './hr-panel';
 import { Sheet } from './sheet';
 import { ACCOUNT_LABELS, EMPLOYMENT_LABELS, type EmployeeDetail, type EmploymentStatus, type RoleLite } from './types';
@@ -177,6 +178,8 @@ function Overview({ e, roles }: { e: EmployeeDetail; roles: RoleLite[] }) {
           )}
         </>
       )}
+
+      {canManage && <EmployeeHrActions userId={e.id} name={e.name} resigned={e.employmentStatus === 'RESIGNED'} />}
 
       <ConfirmDialog
         open={confirm === 'deactivate'}

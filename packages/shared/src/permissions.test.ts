@@ -16,6 +16,11 @@ describe('default role permissions', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).not.toContain('integrations.manage');
     expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('reports.read');
   });
+  it('payroll is owner-only by default', () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.OWNER).toContain('payroll.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).not.toContain('payroll.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('payroll.manage');
+  });
   it('only references defined permission keys', () => {
     for (const perms of Object.values(DEFAULT_ROLE_PERMISSIONS)) {
       for (const p of perms) expect(PERMISSION_KEYS).toContain(p);

@@ -43,6 +43,7 @@ export const PERMISSIONS = {
   'permissions.manage': { module: 'settings', label: '역할·권한 정책 관리', sensitive: true },
   'reports.read': { module: 'reports', label: '받은 리포트 열람', sensitive: true },
   'integrations.manage': { module: 'settings', label: '외부 연동 토큰 관리', sensitive: true },
+  'payroll.manage': { module: 'payroll', label: '급여명세서 작성·발행', sensitive: true },
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
