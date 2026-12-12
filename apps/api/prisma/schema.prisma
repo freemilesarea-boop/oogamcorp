@@ -312,7 +312,7 @@ model User {
   taskAssignments   TaskAssignee[]
   projectMembers    ProjectMember[]
   workspaceMembers  WorkspaceMember[]
-  grants            ResourceGrant[]        @relation("GrantUser")
+  grants            ResourceGrant[]          @relation("GrantUser")
   eventAttendees    EventAttendee[]
   calendarFeed      CalendarFeed?
   externalCalendars ExternalCalendar[]
@@ -324,6 +324,7 @@ model User {
   chatReactions     ChatReaction[]
   chatPresence      ChatPresence?
   pushSubscriptions PushSubscription[]
+  notificationPrefs NotificationPreference[]
   leaveRequests     LeaveRequest[]
   leaveLedger       LeaveLedger[]
   attendance        AttendanceRecord[]
@@ -1882,6 +1883,31 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
+}
+
+/// 개인 알림 설정 (행이 없으면 기본값: 아침 요약 받음, 푸시 모두 받음, 이메일 받음)
+model NotificationPreference {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @db.Uuid
+  userId         String             @db.Uuid
+  /// 아침 업무 요약 알림 받기
+  digestEnabled  Boolean            @default(true)
+  /// 받고 싶은 시각(한국 시간, 안내용 — 발송은 매일 1회 크론)
+  digestHour     Int                @default(8)
+  /// 휴대폰·PC 푸시를 보내지 않을 알림 종류 (인앱 알림은 그대로 생성)
+  pushMutedTypes NotificationType[] @default([])
+  /// 알림 이메일 받기 (SMTP 사용 배포에서만 의미)
+  emailEnabled   Boolean            @default(true)
+  /// 아침 요약을 마지막으로 보낸 날짜(한국 날짜) — 크론 재시도 시 중복 발송 방지
+  digestSentOn   DateTime?          @db.Date
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("notification_preferences")
 }
 
 model AuditLog {
