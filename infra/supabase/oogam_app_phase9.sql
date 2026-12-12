@@ -21,6 +21,23 @@ grant select, insert, update on oogam.contracts to oogam_app;
 -- financial_transactions.clientId 는 컬럼만 늘었으므로 기존 grant 로 충분하다.
 -- 계약 첨부 파일은 files(targetType=CONTRACT)를 쓰므로 기존 grant 로 충분하다.
 
+
+-- 인사 고도화
+-- 근거: hr/payroll.service, hr/checklists.service, hr/certificates.service 의 Prisma 사용 내역.
+-- 급여명세서 묶음: 생성·지급일 수정·발행/취소(UPDATE), 초안 삭제
+grant select, insert, update, delete on oogam.payroll_runs to oogam_app;
+-- 급여명세서: 묶음 생성 시 일괄 INSERT, 항목 수정·열람 시각(UPDATE), 초안 삭제 시 연쇄 삭제
+grant select, insert, update, delete on oogam.payslips to oogam_app;
+-- 체크리스트 양식: 기본 양식 자동 생성, 편집·삭제
+grant select, insert, update, delete on oogam.checklist_templates to oogam_app;
+-- 직원 체크리스트: 시작, 완료 시각(UPDATE), 삭제
+grant select, insert, update, delete on oogam.employee_checklists to oogam_app;
+-- 체크리스트 할 일: 시작 시 생성, 완료 처리(UPDATE), 체크리스트 삭제 시 연쇄 삭제
+grant select, insert, update, delete on oogam.employee_checklist_items to oogam_app;
+-- 증명서 발급 대장: 발급(INSERT)만 — 고치거나 지우지 않는다
+grant select, insert on oogam.certificate_issues to oogam_app;
+-- notifications 는 기존 SYSTEM 종류를 그대로 쓰므로 기존 grant 로 충분하다.
+
 -- RLS 정책 재계산 (oogam_app_workspace.sql 과 동일 규칙)
 do $$
 declare t text;

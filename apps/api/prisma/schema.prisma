@@ -2452,3 +2452,142 @@ model Contract {
   @@index([ownerId])
   @@map("contracts")
 }
+
+// ───────────────────────────── 인사 고도화 (9단계) ─────────────────────────────
+
+enum PayrollRunStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// 월 급여명세서 묶음 (조직·월마다 하나). 발행하면 직원이 본인 명세서를 볼 수 있다 — payroll.manage 전용
+model PayrollRun {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  /// YYYY-MM (귀속 월)
+  month          String
+  payDate        DateTime         @db.Date
+  status         PayrollRunStatus @default(DRAFT)
+  publishedAt    DateTime?
+  publishedById  String?          @db.Uuid
+  createdById    String           @db.Uuid
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  payslips Payslip[]
+
+  @@unique([organizationId, month])
+  @@map("payroll_runs")
+}
+
+/// 직원별 급여명세서 (근로기준법 제48조 임금명세서). 항목은 [{kind, code, label, amount}] — 합계는 서버가 다시 계산
+model Payslip {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  runId           String    @db.Uuid
+  userId          String    @db.Uuid
+  items           Json      @default("[]")
+  grossPay        Decimal   @default(0) @db.Decimal(18, 2)
+  totalDeduction  Decimal   @default(0) @db.Decimal(18, 2)
+  netPay          Decimal   @default(0) @db.Decimal(18, 2)
+  workDays        Int?
+  workMinutes     Int?
+  overtimeMinutes Int?
+  nightMinutes    Int?
+  holidayMinutes  Int?
+  memo            String?
+  /// 직원이 처음 열어 본 시각 (교부 확인)
+  viewedAt        DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  run PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, userId])
+  @@index([userId])
+  @@map("payslips")
+}
+
+enum ChecklistKind {
+  ONBOARDING
+  OFFBOARDING
+}
+
+/// 입사·퇴사 체크리스트 양식. items = [{title, assigneeRole?: EMPLOYEE|MANAGER|HR, dueOffsetDays}]
+model ChecklistTemplate {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  kind           ChecklistKind
+  name           String
+  items          Json          @default("[]")
+  isActive       Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  checklists EmployeeChecklist[]
+
+  @@index([organizationId, kind])
+  @@map("checklist_templates")
+}
+
+/// 직원 한 명의 입사·퇴사 체크리스트 (startDate = 입사일·퇴사일 기준일)
+model EmployeeChecklist {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  /// 대상 직원
+  userId         String        @db.Uuid
+  kind           ChecklistKind
+  templateId     String?       @db.Uuid
+  startDate      DateTime      @db.Date
+  completedAt    DateTime?
+  createdById    String        @db.Uuid
+  createdAt      DateTime      @default(now())
+
+  template ChecklistTemplate?      @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  items    EmployeeChecklistItem[]
+
+  @@index([organizationId, completedAt])
+  @@index([userId])
+  @@index([templateId])
+  @@map("employee_checklists")
+}
+
+model EmployeeChecklistItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  checklistId String    @db.Uuid
+  title       String
+  assigneeId  String?   @db.Uuid
+  dueDate     DateTime? @db.Date
+  doneAt      DateTime?
+  doneById    String?   @db.Uuid
+  order       Int       @default(0)
+
+  checklist EmployeeChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+
+  @@index([checklistId, order])
+  @@index([assigneeId, doneAt])
+  @@map("employee_checklist_items")
+}
+
+enum CertificateType {
+  EMPLOYMENT
+  CAREER
+}
+
+/// 재직·경력증명서 발급 대장. 발급 번호 OG-YYYY-0001 (조직·연도별 일련번호), 발급 시점 내용을 snapshot 에 고정
+model CertificateIssue {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  userId         String          @db.Uuid
+  type           CertificateType
+  purpose        String
+  number         String
+  issuedById     String          @db.Uuid
+  issuedAt       DateTime        @default(now())
+  snapshot       Json
+
+  @@unique([organizationId, number])
+  @@index([organizationId, issuedAt])
+  @@index([userId])
+  @@map("certificate_issues")
+}

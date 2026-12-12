@@ -47,6 +47,7 @@ export const PERMISSIONS = {
   'crm.read': { module: 'crm', label: '거래처·계약 열람', sensitive: false },
   'crm.write': { module: 'crm', label: '거래처·계약 등록/편집', sensitive: false },
   'crm.contracts.amount': { module: 'crm', label: '계약 금액 열람', sensitive: true },
+  'payroll.manage': { module: 'payroll', label: '급여명세서 작성·발행', sensitive: true },
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;

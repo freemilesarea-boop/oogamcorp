@@ -1,6 +1,7 @@
 import type { PermissionKey } from '@oogam/shared';
 import {
   Bell, Building2, Calendar, CalendarCheck, Clock, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, Handshake, Inbox, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
+  ClipboardCheck, Receipt, UserRound,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -47,6 +48,17 @@ export const NAV: NavItem[] = [
   { href: '/admin/announcements', label: '공지', icon: Megaphone, perm: 'announcements.read' },
   { href: '/admin/files', label: '파일', icon: Folder, perm: 'files.read' },
   { href: '/admin/reports', label: '받은 리포트', icon: Inbox, perm: 'reports.read' },
+  // 9단계: 인사 고도화
+  { href: '/admin/hr/payroll', label: '급여명세서', icon: Receipt, perm: 'payroll.manage' },
+  { href: '/admin/hr/checklists', label: '입사·퇴사', icon: ClipboardCheck, perm: 'employees.manage' },
+  {
+    href: '/admin/me', label: '내 정보', icon: UserRound,
+    children: [
+      { href: '/admin/me/payslips', label: '내 급여명세서' },
+      { href: '/admin/me/certificates', label: '증명서 발급' },
+      { href: '/admin/me/checklists', label: '내 체크리스트' },
+    ],
+  },
   {
     href: '/admin/cms', label: '홈페이지 CMS', icon: Globe, perm: 'cms.read',
     children: [
@@ -103,6 +115,9 @@ export const BACKOFFICE_NAV: NavItem[] = [
   ...WORKSPACE_NAV.filter((n) => n.section === WS),
   { ...byHref('/admin/attendance'), section: '근태' },
   { ...byHref('/admin/leave'), section: '근태' },
+  { ...byHref('/admin/me'), section: '근태' },
+  { ...byHref('/admin/hr/payroll'), section: '인사' },
+  { ...byHref('/admin/hr/checklists'), section: '인사' },
   { ...byHref('/admin/approvals'), section: BIZ },
   { ...byHref('/admin/finance'), section: BIZ },
   { ...byHref('/admin/crm'), section: BIZ },
@@ -132,6 +147,7 @@ const LABELS: Record<string, string> = {
   inquiries: '문의 접수', 'business-areas': '사업 영역', settings: '설정', permissions: '역할·권한', 'audit-logs': '감사 로그', notifications: '알림', search: '검색',
   reports: '받은 리포트', integrations: '외부 연동',
   crm: '거래처', contracts: '계약',
+  hr: '인사', payroll: '급여명세서', checklists: '체크리스트', me: '내 정보', payslips: '급여명세서', certificates: '증명서',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {
