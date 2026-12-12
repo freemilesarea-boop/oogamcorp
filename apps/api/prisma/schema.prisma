@@ -343,6 +343,9 @@ model User {
   assignedReports   InboundReport[]          @relation("InboundReportAssignee")
 
   @@index([status])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "users_name_trgm_idx")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "users_email_trgm_idx")
   @@map("users")
 }
 
@@ -632,6 +635,9 @@ model Page {
   @@index([organizationId, deletedAt])
   @@index([createdById])
   @@index([workspaceId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "pages_title_trgm_idx")
+  @@index([contentText(ops: raw("gin_trgm_ops"))], type: Gin, map: "pages_contentText_trgm_idx")
   @@map("pages")
 }
 
@@ -771,6 +777,8 @@ model File {
 
   @@index([organizationId, targetType, targetId])
   @@index([uploadedById])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([originalName(ops: raw("gin_trgm_ops"))], type: Gin, map: "files_originalName_trgm_idx")
   @@map("files")
 }
 
@@ -930,6 +938,10 @@ model Project {
 
   @@unique([organizationId, key])
   @@index([organizationId, status, deletedAt])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "projects_name_trgm_idx")
+  @@index([key(ops: raw("gin_trgm_ops"))], type: Gin, map: "projects_key_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "projects_description_trgm_idx")
   @@map("projects")
 }
 
@@ -1027,6 +1039,9 @@ model Task {
   @@index([parentId])
   @@index([dueDate])
   @@index([projectId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "tasks_title_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "tasks_description_trgm_idx")
   @@map("tasks")
 }
 
@@ -1867,6 +1882,9 @@ model Announcement {
   reads AnnouncementRead[]
 
   @@index([organizationId, scope, publishedAt])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "announcements_title_trgm_idx")
+  @@index([body(ops: raw("gin_trgm_ops"))], type: Gin, map: "announcements_body_trgm_idx")
   @@map("announcements")
 }
 
@@ -2260,6 +2278,9 @@ model InboundReport {
   @@index([tokenId])
   @@index([organizationId, status])
   @@index([assigneeId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "inbound_reports_title_trgm_idx")
+  @@index([body(ops: raw("gin_trgm_ops"))], type: Gin, map: "inbound_reports_body_trgm_idx")
   @@map("inbound_reports")
 }
 
@@ -2377,6 +2398,12 @@ model Client {
   @@index([parentId])
   @@index([businessUnitId])
   @@index([ownerId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_name_trgm_idx")
+  @@index([businessNumber(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_businessNumber_trgm_idx")
+  @@index([representative(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_representative_trgm_idx")
+  @@index([phone(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_phone_trgm_idx")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_email_trgm_idx")
   @@map("clients")
 }
 
@@ -2396,6 +2423,10 @@ model ClientContact {
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@index([clientId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "client_contacts_name_trgm_idx")
+  @@index([phone(ops: raw("gin_trgm_ops"))], type: Gin, map: "client_contacts_phone_trgm_idx")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "client_contacts_email_trgm_idx")
   @@map("client_contacts")
 }
 
@@ -2450,6 +2481,9 @@ model Contract {
   @@index([clientId])
   @@index([businessUnitId])
   @@index([ownerId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "contracts_title_trgm_idx")
+  @@index([number(ops: raw("gin_trgm_ops"))], type: Gin, map: "contracts_number_trgm_idx")
   @@map("contracts")
 }
 
