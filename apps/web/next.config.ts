@@ -11,6 +11,27 @@ if (process.env.VERCEL) {
 
 const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
 
+/**
+ * CMS 업로드 이미지 저장소(Supabase Storage 공개 버킷) 호스트 — next/image 최적화(AVIF/WebP·리사이즈) 허용 대상.
+ * 비밀값이 아닌 SUPABASE_URL 의 호스트만 쓴다. 그 밖의 외부 이미지 URL 은 최적화 없이 그대로 표시한다(열린 이미지 프록시 방지).
+ */
+function cmsImageHosts(): string[] {
+  const hosts = new Set<string>();
+  for (const v of [process.env.SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.CMS_IMAGE_HOSTS]) {
+    for (const part of (v ?? '').split(',')) {
+      const t = part.trim();
+      if (!t) continue;
+      try {
+        hosts.add(new URL(t.includes('://') ? t : `https://${t}`).hostname);
+      } catch {
+        /* 잘못된 값은 무시 */
+      }
+    }
+  }
+  return [...hosts];
+}
+const imageHosts = cmsImageHosts();
+
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
@@ -42,7 +63,18 @@ const nextConfig: NextConfig = {
     '/**/*': ['../../node_modules/.pnpm/@prisma+client@*/node_modules/.prisma/client/**/*'],
   },
   outputFileTracingRoot: join(__dirname, '../../'),
-  images: { remotePatterns: [{ protocol: 'https', hostname: '**' }] },
+  // 빌드 시점 값을 클라이언트·서버 번들에 함께 넣어 next/image 최적화 대상 판단이 설정과 일치하게 한다
+  env: { CMS_IMAGE_HOSTS: imageHosts.join(',') },
+  images: {
+    formats: ['image/avif', 'image/webp'],
+    deviceSizes: [640, 828, 1080, 1280, 1600, 1920, 2560],
+    imageSizes: [64, 128, 256, 384],
+    // 업로드 키는 매번 새 UUID 라 내용이 바뀌지 않는다
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+    remotePatterns: imageHosts.map((hostname) => ({ protocol: 'https' as const, hostname, pathname: '/storage/v1/object/public/**' })),
+    // 로컬 저장소 드라이버(개발·테스트)의 공개 이미지 경로
+    localPatterns: [{ pathname: '/api/v1/public/media/**', search: '' }],
+  },
   async rewrites() {
     // 정적 사이트 모드(백엔드 없음)에서는 API 프록시를 만들지 않는다 (요청은 미들웨어가 503 으로 차단)
     if (process.env.NEXT_PUBLIC_DATA_SOURCE === 'static' || process.env.NEXT_PUBLIC_DATA_SOURCE === 'cms') return [];

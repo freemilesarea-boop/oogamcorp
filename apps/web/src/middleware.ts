@@ -113,7 +113,8 @@ export function middleware(req: NextRequest) {
   const isAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
 
   // 외부 연동 리포트 수신은 자체 연동 토큰으로 인증한다 (사이트 접근 비밀번호의 Basic 인증과 겹치지 않게 제외)
-  const denied = pathname === '/api/v1/integrations/reports' ? null : accessDenied(req);
+  // 공개 사이트 캐시 갱신(/api/revalidate)도 자체 Bearer 비밀값(REVALIDATE_SECRET)으로 인증한다
+  const denied = pathname === '/api/v1/integrations/reports' || pathname === '/api/revalidate' ? null : accessDenied(req);
   if (denied) return denied;
 
   // 백엔드 미연결 배포: 관리자·내부 API 는 서버에서 차단 (메뉴 숨김이 아닌 요청 자체 거부)

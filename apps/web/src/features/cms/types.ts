@@ -2,7 +2,7 @@ import type { ContentStatus } from '@oogam/shared';
 
 export type { ContentStatus };
 export type PostType = 'NEWS' | 'INSIGHT' | 'CAREER';
-export type InquiryStatus = 'NEW' | 'IN_PROGRESS' | 'RESOLVED' | 'SPAM';
+export type InquiryStatus = 'NEW' | 'IN_PROGRESS' | 'RESOLVED' | 'ARCHIVED' | 'SPAM';
 
 export interface Brand {
   id: string;
@@ -88,15 +88,22 @@ export interface InquiryRow {
   status: InquiryStatus;
   createdAt: string;
   updatedAt: string;
+  assigneeId?: string | null;
+  assignee?: { id: string; name: string } | null;
+  clientId?: string | null;
 }
 
 export interface InquiryDetail extends InquiryRow {
   phone: string | null;
   message: string;
   consentAt: string;
+  consentVersion: string | null;
   userAgent: string | null;
   internalNote: string | null;
   handledBy: { id: string; name: string } | null;
+  convertedAt: string | null;
+  /** 거래처로 등록된 경우 (삭제된 거래처면 null) */
+  client: { id: string; name: string } | null;
 }
 
 type Counts = Record<ContentStatus, number>;
@@ -111,7 +118,8 @@ export interface Overview {
 }
 
 export const POST_TYPE_LABELS: Record<PostType, string> = { NEWS: '뉴스', INSIGHT: '인사이트', CAREER: '채용' };
-export const INQUIRY_STATUS_LABELS: Record<InquiryStatus, string> = { NEW: '신규', IN_PROGRESS: '처리 중', RESOLVED: '완료', SPAM: '스팸' };
+/** 처리 흐름: 새 문의 → 확인 → 답변 완료 → 보관 (스팸은 별도) */
+export const INQUIRY_STATUS_LABELS: Record<InquiryStatus, string> = { NEW: '새 문의', IN_PROGRESS: '확인', RESOLVED: '답변 완료', ARCHIVED: '보관', SPAM: '스팸' };
 export const INQUIRY_CATEGORY_LABELS: Record<string, string> = {
   PROJECT: '프로젝트', PARTNERSHIP: '제휴·파트너십', CAREER: '채용', PRESS: '언론', GENERAL: '기타',
 };

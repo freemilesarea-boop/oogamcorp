@@ -13,6 +13,7 @@ import { OverviewService } from './overview.service';
 import { PagesService } from './pages.service';
 import { PortfolioService } from './portfolio.service';
 import { PostsService } from './posts.service';
+import { RevalidateOnWriteInterceptor, SiteRevalidateService } from './site-revalidate';
 
 /** 홈페이지 CMS (관리자): 브랜드·포트폴리오·고정 페이지·게시물·문의·사업 영역·이미지·변경 이력 */
 @Module({
@@ -22,8 +23,8 @@ import { PostsService } from './posts.service';
   ],
   providers: [
     BrandsService, PortfolioService, PostsService, PagesService, InquiriesService, OverviewService,
-    BusinessAreasService, RevisionsService, MediaService, MediaUploadInterceptor,
+    BusinessAreasService, RevisionsService, MediaService, MediaUploadInterceptor, SiteRevalidateService, RevalidateOnWriteInterceptor,
   ],
-  exports: [MediaService],
+  exports: [MediaService, InquiriesService, SiteRevalidateService],
 })
 export class CmsModule {}

@@ -14,6 +14,21 @@ const int = (v: string | null, d: number, min: number, max: number) => {
  * preview=true 는 호출자가 세션(cms.read)을 검증한 경우에만 전달한다.
  */
 export async function cmsFetch(path: string, preview: boolean): Promise<unknown> {
+  try {
+    return await cmsQuery(path, preview);
+  } catch (e) {
+    // DB·백엔드 장애 시 공개 홈페이지가 비지 않도록 번들된 정적 콘텐츠로 대체 (관리자 기능에는 영향 없음)
+    logFallback(path, e);
+    return preview ? null : staticFetch(path);
+  }
+}
+
+export function logFallback(path: string, e: unknown) {
+  console.error('[cms-fetch] 조회 실패 → 정적 콘텐츠로 대체', path, String((e as Error)?.message ?? e).replace(/(postgres(?:ql)?:\/\/)[^@\s]*@/gi, '$1***@'));
+}
+
+/** cmsFetch 와 같지만 404 외 오류는 던진다 (캐시 계층이 실패 결과를 캐시하지 않도록) */
+export async function cmsQuery(path: string, preview: boolean): Promise<unknown> {
   const url = new URL(path, 'http://cms');
   const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const q = url.searchParams;
@@ -52,8 +67,6 @@ export async function cmsFetch(path: string, preview: boolean): Promise<unknown>
   } catch (e) {
     const status = (e as { status?: number; getStatus?: () => number }).getStatus?.() ?? (e as { status?: number }).status;
     if (status === 404) return null;
-    // DB·백엔드 장애 시 공개 홈페이지가 비지 않도록 번들된 정적 콘텐츠로 대체 (관리자 기능에는 영향 없음)
-    console.error('[cms-fetch] 조회 실패 → 정적 콘텐츠로 대체', path, String((e as Error)?.message ?? e).replace(/(postgres(?:ql)?:\/\/)[^@\s]*@/gi, '$1***@'));
-    return preview ? null : staticFetch(path);
+    throw e;
   }
 }

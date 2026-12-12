@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, UseInterceptors } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import type { AuthContext } from '../../common/auth/auth.types';
@@ -15,6 +15,7 @@ import { PagesService } from './pages.service';
 import { PortfolioService } from './portfolio.service';
 import { PostsService } from './posts.service';
 import { RevisionsService } from './revisions.service';
+import { RevalidateOnWriteInterceptor } from './site-revalidate';
 
 /**
  * 홈페이지 CMS (관리자).
@@ -35,6 +36,7 @@ export class CmsOverviewController {
 
 @ApiTags('CMS')
 @RequirePermissions('cms.read')
+@UseInterceptors(RevalidateOnWriteInterceptor)
 @Controller('cms/brands')
 export class CmsBrandsController {
   constructor(
@@ -93,6 +95,7 @@ export class CmsBrandsController {
 
 @ApiTags('CMS')
 @RequirePermissions('cms.read')
+@UseInterceptors(RevalidateOnWriteInterceptor)
 @Controller('cms/portfolio')
 export class CmsPortfolioController {
   constructor(
@@ -144,6 +147,7 @@ export class CmsPortfolioController {
 
 @ApiTags('CMS')
 @RequirePermissions('cms.read')
+@UseInterceptors(RevalidateOnWriteInterceptor)
 @Controller('cms/posts')
 export class CmsPostsController {
   constructor(
@@ -195,6 +199,7 @@ export class CmsPostsController {
 
 @ApiTags('CMS')
 @RequirePermissions('cms.read')
+@UseInterceptors(RevalidateOnWriteInterceptor)
 @Controller('cms/pages')
 export class CmsPagesController {
   constructor(
@@ -266,9 +271,31 @@ export class CmsInquiriesController {
     return this.inquiries.list(u, q);
   }
 
+  /** 담당자 후보 (cms.inquiries 보유 활성 사용자) */
+  @Get('assignees')
+  assignees(@CurrentUser() u: AuthContext) {
+    return this.inquiries.assignees(u);
+  }
+
+  /** 필터 적용 CSV (개인정보 반출 → 감사 로그) */
+  @Get('export')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', `attachment; filename="oogam-inquiries.csv"; filename*=UTF-8''${encodeURIComponent('홈페이지_문의.csv')}`)
+  @Header('Cache-Control', 'no-store')
+  exportCsv(@CurrentUser() u: AuthContext, @Query() q: InquiryQueryDto, @Req() req: Request) {
+    return this.inquiries.exportCsv(u, q, reqMeta(req));
+  }
+
   @Get(':id')
   get(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
     return this.inquiries.get(u, id, reqMeta(req));
+  }
+
+  /** 거래처로 등록 (crm.write 추가 필요 — 서비스에서 검사) */
+  @Post(':id/convert')
+  @HttpCode(201)
+  convert(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    return this.inquiries.convertToClient(u, id, reqMeta(req));
   }
 
   @Patch(':id')

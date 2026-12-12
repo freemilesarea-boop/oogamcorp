@@ -239,6 +239,8 @@ enum InquiryStatus {
   IN_PROGRESS
   RESOLVED
   SPAM
+  /// 10단계: 보관 (기본 목록에서 숨김)
+  ARCHIVED
 }
 
 enum AnnouncementScope {
@@ -1841,10 +1843,19 @@ model ContactInquiry {
   userAgent      String?
   handledById    String?       @db.Uuid
   internalNote   String?
+  /// 10단계: 동의한 개인정보 수집·이용 안내문 버전
+  consentVersion String?
+  /// 10단계: 담당자 (사용자)
+  assigneeId     String?       @db.Uuid
+  /// 10단계: "거래처로 등록" 으로 만든 CRM 거래처
+  clientId       String?       @db.Uuid
+  convertedAt    DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
   @@index([organizationId, status, createdAt])
+  @@index([organizationId, assigneeId])
+  @@index([organizationId, ipHash, createdAt])
   @@map("contact_inquiries")
 }
 

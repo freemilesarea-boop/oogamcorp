@@ -1,7 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsObject, IsOptional, IsString, IsUrl, IsUUID,
-  Matches, Max, MaxLength, Min, MinLength,
+  Matches, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { ContentStatus, InquiryStatus, PostType } from '@prisma/client';
 import { SLUG_PATTERN } from '@oogam/shared';
@@ -136,14 +136,22 @@ export class SavePageDto {
 }
 
 // ───────────── 문의 ─────────────
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** status 미지정: 보관·스팸 제외 / ALL: 전체. assignee: me | none | 사용자 ID. from·to: 접수일(한국 시간, 포함) */
 export class InquiryQueryDto extends PaginationQueryDto {
-  @IsOptional() @IsEnum(InquiryStatus) status?: InquiryStatus;
+  @IsOptional() @IsIn([...Object.values(InquiryStatus), 'ALL']) status?: InquiryStatus | 'ALL';
   @IsOptional() @IsString() @MaxLength(40) category?: string;
+  @IsOptional() @Matches(/^(me|none|[0-9a-f-]{36})$/i, { message: '담당자 필터가 올바르지 않습니다.' }) assignee?: string;
+  @IsOptional() @Matches(DATE_ONLY, { message: '날짜는 YYYY-MM-DD 형식이어야 합니다.' }) from?: string;
+  @IsOptional() @Matches(DATE_ONLY, { message: '날짜는 YYYY-MM-DD 형식이어야 합니다.' }) to?: string;
 }
 
 export class UpdateInquiryDto {
   @IsOptional() @IsEnum(InquiryStatus) status?: InquiryStatus;
   @IsOptional() @IsString() @MaxLength(5000) internalNote?: string | null;
+  /** 담당자 지정(cms.inquiries 권한 보유자만) / null 이면 해제 */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() assigneeId?: string | null;
 }
 
 // ───────────── 사업 영역 ─────────────

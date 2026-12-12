@@ -1,10 +1,14 @@
-import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { NotificationType, PostType, Prisma, ResourceType } from '@prisma/client';
+import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { NotificationType, PostType, Prisma } from '@prisma/client';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { hashIp } from '../../common/utils/request';
 import { loadConfig } from '../../config/configuration';
+import { InquiriesService } from '../cms/inquiries.service';
 import { CreateInquiryDto, PublicPortfolioQueryDto, PublicPostsQueryDto } from './public-site.dto';
+import { countLinks, INQUIRY_CONSENT_VERSION, inquiryRateLimit, issueFormToken, MAX_LINKS, MIN_FILL_MS, RATE_WINDOW_MS, verifyFormToken } from './inquiry-guard';
+
+const CATEGORY_LABEL: Record<string, string> = { PROJECT: '프로젝트', PARTNERSHIP: '제휴·파트너십', CAREER: '채용', PRESS: '언론', GENERAL: '기타' };
 
 /** 공개 응답에서 내부 필드(관계 메모, 작성자, 조직 ID 등)는 제외한다 */
 const brandPublic = {
@@ -50,6 +54,7 @@ export class PublicSiteService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notify: NotifyService,
+    private readonly inquiries: InquiriesService,
   ) {}
 
   /** 공개 사이트 조직: SITE_ORG_SLUG (기본 'oogam') */
@@ -96,7 +101,9 @@ export class PublicSiteService {
 
   async site(opts?: ReadOpts) {
     const org = await this.org();
-    const [settings, home] = await Promise.all([this.publishedPage(org.id, 'site', opts), this.publishedPage(org.id, 'home', opts)]);
+    const [settings, home, media] = await Promise.all([
+      this.publishedPage(org.id, 'site', opts), this.publishedPage(org.id, 'home', opts), this.publishedMedia(org.id, opts),
+    ]);
     const footer = (settings?.content ?? null) as Record<string, unknown> | null;
     const siteSeo = settings?.seo;
     const homeSeo = home?.seo ?? { title: null, description: null, ogImageUrl: null };
@@ -107,6 +114,8 @@ export class PublicSiteService {
         ? { label: footer.headerCtaLabel, href: footer.headerCtaHref }
         : null,
       footer,
+      // 게시 콘텐츠가 참조하는 업로드 이미지의 대체 텍스트·원본 크기 (공개 화면 alt·레이아웃 안정용)
+      media,
       // 사이트 기본 SEO(site 페이지) → 없으면 홈 SEO
       seo: {
         title: siteSeo?.title || homeSeo.title,
@@ -114,6 +123,45 @@ export class PublicSiteService {
         ogImageUrl: siteSeo?.ogImageUrl || homeSeo.ogImageUrl,
       },
     };
+  }
+
+  /**
+   * 게시(미리보기면 초안 포함) 콘텐츠가 실제로 참조하는 업로드 이미지만 → { url: { alt, width, height } }.
+   * 게시 전 콘텐츠에만 쓰인 이미지의 설명이 공개되지 않도록 참조 여부를 확인한다.
+   */
+  private async publishedMedia(orgId: string, opts?: ReadOpts): Promise<Record<string, { alt: string | null; width: number; height: number }>> {
+    const media = await this.prisma.cmsMedia.findMany({
+      where: { organizationId: orgId, deletedAt: null },
+      select: { url: true, alt: true, width: true, height: true },
+      orderBy: { createdAt: 'desc' },
+      take: 2000,
+    });
+    if (!media.length) return {};
+    const live = this.live(orgId, opts);
+    const [pages, brands, items, posts, areas] = await Promise.all([
+      this.prisma.websitePage.findMany({
+        where: opts?.preview ? { organizationId: orgId } : { organizationId: orgId, status: 'PUBLISHED' },
+        select: { publishedContent: true, content: !!opts?.preview, ogImageUrl: true },
+      }),
+      this.prisma.brand.findMany({ where: live, select: { logoUrl: true, imageUrl: true } }),
+      this.prisma.portfolioItem.findMany({ where: live, select: { imageUrl: true } }),
+      this.prisma.websitePost.findMany({ where: live, select: { coverImageUrl: true }, take: 5000 }),
+      this.prisma.businessArea.findMany({ where: live, select: { imageUrl: true } }),
+    ]);
+    const used = new Set<string>();
+    const add = (u: string | null | undefined) => u && used.add(u);
+    for (const p of pages) {
+      add(p.ogImageUrl);
+      const json = JSON.stringify(opts?.preview ? (p as { content?: unknown }).content ?? null : p.publishedContent ?? null);
+      for (const m of json.match(/https?:\/\/[^"\s\\]+/g) ?? []) used.add(m);
+    }
+    for (const b of brands) { add(b.logoUrl); add(b.imageUrl); }
+    for (const i of items) add(i.imageUrl);
+    for (const p of posts) add(p.coverImageUrl);
+    for (const a of areas) add(a.imageUrl);
+    const out: Record<string, { alt: string | null; width: number; height: number }> = {};
+    for (const m of media) if (used.has(m.url)) out[m.url] = { alt: m.alt, width: m.width, height: m.height };
+    return out;
   }
 
   /** CMS 메뉴(site.nav) — 숨김 제외, 링크 형식 재검증. 비어 있으면 기본 메뉴 */
@@ -239,14 +287,46 @@ export class PublicSiteService {
     return { pages, brands, businessAreas, posts };
   }
 
-  /** 공개 문의 접수. 원본 IP 는 저장하지 않고 솔트 해시만 저장 */
+  /** 문의 양식 정보: 서명 토큰(작성 시간 검사용)과 현재 개인정보 안내문 버전 */
+  inquiryForm() {
+    return { token: issueFormToken(), consentVersion: INQUIRY_CONSENT_VERSION, minFillSeconds: MIN_FILL_MS / 1000 };
+  }
+
+  /**
+   * 공개 문의 접수. 원본 IP 는 저장하지 않고 솔트 해시만 저장.
+   * 봇 의심(허니팟·너무 빠른 제출)은 성공처럼 응답하고 저장하지 않는다. 링크가 많은 문의는 스팸 상태로 저장(알림 없음).
+   */
   async createInquiry(dto: CreateInquiryDto, meta: { ip: string; userAgent?: string }): Promise<{ ok: true }> {
     // 허니팟이 채워졌으면 봇으로 간주: 성공처럼 응답하고 저장하지 않음
     if (dto.website && dto.website.trim() !== '') {
       this.logger.warn('허니팟 필드가 채워진 문의를 폐기했습니다.');
       return { ok: true };
     }
+    const token = verifyFormToken(dto.formToken);
+    if (!token.ok) {
+      throw new BadRequestException(
+        token.reason === 'expired'
+          ? '문의 양식이 만료되었습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.'
+          : '문의 양식 정보가 올바르지 않습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.',
+      );
+    }
+    if (dto.consentVersion !== INQUIRY_CONSENT_VERSION) {
+      throw new BadRequestException('개인정보 수집·이용 안내가 변경되었습니다. 페이지를 새로고침한 뒤 다시 동의해 주세요.');
+    }
+    if (token.ageMs < MIN_FILL_MS) {
+      this.logger.warn('작성 시간이 너무 짧은 문의를 폐기했습니다.');
+      return { ok: true };
+    }
     const org = await this.org();
+    const ipHash = meta.ip ? hashIp(meta.ip, loadConfig().ipHashSalt) : null;
+    // 같은 IP(해시) 접수 제한 — 서버리스 인스턴스 간에도 동작하도록 DB 기준
+    if (ipHash) {
+      const recent = await this.prisma.contactInquiry.count({
+        where: { organizationId: org.id, ipHash, createdAt: { gt: new Date(Date.now() - RATE_WINDOW_MS) } },
+      });
+      if (recent >= inquiryRateLimit()) throw new HttpException('문의가 너무 자주 접수되었습니다. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    const spam = countLinks(dto.message) > MAX_LINKS;
     const inquiry = await this.prisma.contactInquiry.create({
       data: {
         organizationId: org.id,
@@ -256,56 +336,29 @@ export class PublicSiteService {
         company: dto.company || null,
         category: dto.category ?? 'GENERAL',
         message: dto.message,
+        status: spam ? 'SPAM' : 'NEW',
         consentAt: new Date(),
-        ipHash: meta.ip ? hashIp(meta.ip, loadConfig().ipHashSalt) : null,
+        consentVersion: INQUIRY_CONSENT_VERSION,
+        ipHash,
         userAgent: meta.userAgent?.slice(0, 255),
       },
       select: { id: true, category: true },
     });
+    if (spam) return { ok: true };
     try {
-      const recipients = await this.inquiryRecipients(org.id);
+      const recipients = await this.inquiries.handlerIds(org.id);
       await this.notify.send({
         organizationId: org.id,
         userIds: recipients,
         type: NotificationType.SYSTEM,
         // 알림에는 개인정보(이름·연락처·내용)를 담지 않는다
         title: '새 홈페이지 문의가 접수되었습니다.',
-        body: `분류: ${inquiry.category}`,
-        link: '/admin/cms/inquiries',
+        body: `분류: ${CATEGORY_LABEL[inquiry.category] ?? inquiry.category}`,
+        link: `/admin/cms/inquiries?id=${inquiry.id}`,
       });
     } catch (e) {
       this.logger.error(`문의 알림 발송 실패: ${(e as Error).message}`);
     }
     return { ok: true };
-  }
-
-  /** cms.inquiries 권한 보유자 (역할 권한 ∪ 모듈 단위 명시 부여), 활성 사용자만 */
-  private async inquiryRecipients(orgId: string): Promise<string[]> {
-    const now = new Date();
-    const [byRole, grants] = await Promise.all([
-      this.prisma.membership.findMany({
-        where: {
-          organizationId: orgId, employmentStatus: 'ACTIVE', user: { status: 'ACTIVE' },
-          role: { permissions: { some: { permission: { key: 'cms.inquiries' } } } },
-        },
-        select: { userId: true },
-      }),
-      this.prisma.resourceGrant.findMany({
-        where: {
-          organizationId: orgId, resourceType: ResourceType.MODULE, resourceId: 'cms.inquiries',
-          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-        },
-        select: { userId: true, departmentId: true },
-      }),
-    ]);
-    const deptIds = grants.map((g) => g.departmentId).filter((d): d is string => !!d);
-    const byDept = deptIds.length
-      ? await this.prisma.membership.findMany({
-          where: { organizationId: orgId, departmentId: { in: deptIds }, employmentStatus: 'ACTIVE', user: { status: 'ACTIVE' } },
-          select: { userId: true },
-        })
-      : [];
-    const direct = grants.map((g) => g.userId).filter((u): u is string => !!u);
-    return [...new Set([...byRole.map((m) => m.userId), ...byDept.map((m) => m.userId), ...direct])];
   }
 }
