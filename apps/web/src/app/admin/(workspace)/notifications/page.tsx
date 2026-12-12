@@ -1,6 +1,6 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AtSign, Bell, CheckCheck, CheckSquare, Clock, Megaphone, MessageSquare, Stamp, Trash2 } from 'lucide-react';
+import { AtSign, Bell, CheckCheck, CheckSquare, Clock, Inbox, Megaphone, MessageSquare, Stamp, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -32,6 +32,7 @@ const TYPES: Record<string, { label: string; icon: typeof Bell }> = {
   ANNOUNCEMENT: { label: '공지', icon: Megaphone },
   COMMENT: { label: '댓글', icon: MessageSquare },
   SYSTEM: { label: '시스템', icon: Bell },
+  REPORT: { label: '리포트', icon: Inbox },
 };
 
 export default function NotificationsPage() {

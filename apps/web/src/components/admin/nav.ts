@@ -1,6 +1,6 @@
 import type { PermissionKey } from '@oogam/shared';
 import {
-  Bell, Building2, Calendar, CalendarCheck, Clock, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
+  Bell, Building2, Calendar, CalendarCheck, Clock, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, Inbox, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -39,6 +39,7 @@ export const NAV: NavItem[] = [
   { href: '/admin/teams', label: '부서', icon: Building2, perm: 'employees.read' },
   { href: '/admin/announcements', label: '공지', icon: Megaphone, perm: 'announcements.read' },
   { href: '/admin/files', label: '파일', icon: Folder, perm: 'files.read' },
+  { href: '/admin/reports', label: '받은 리포트', icon: Inbox, perm: 'reports.read' },
   {
     href: '/admin/cms', label: '홈페이지 CMS', icon: Globe, perm: 'cms.read',
     children: [
@@ -56,6 +57,7 @@ export const NAV: NavItem[] = [
       { href: '/admin/settings', label: '내 계정' },
       { href: '/admin/settings/permissions', label: '역할·권한', perm: 'permissions.manage' },
       { href: '/admin/settings/audit-logs', label: '감사 로그', perm: 'audit.read' },
+      { href: '/admin/settings/integrations', label: '외부 연동', perm: 'integrations.manage' },
     ],
   },
 ];
@@ -83,6 +85,7 @@ export const WORKSPACE_NAV: NavItem[] = [
       { href: '/admin/teams', label: '부서' },
     ],
   },
+  { ...byHref('/admin/reports'), section: '관리' },
   { ...byHref('/admin/cms'), section: '관리' },
   { ...byHref('/admin/settings'), section: '관리' },
 ];
@@ -119,6 +122,7 @@ const LABELS: Record<string, string> = {
   approvals: '전자결재', policies: '양식·규정', attendance: '출퇴근', leave: '휴가', finance: '재무', budgets: '예산', transactions: '매출·지출', employees: '직원', teams: '부서',
   announcements: '공지', files: '파일', cms: '홈페이지 CMS', brands: '브랜드', pages: '페이지', posts: '뉴스·채용',
   inquiries: '문의 접수', 'business-areas': '사업 영역', settings: '설정', permissions: '역할·권한', 'audit-logs': '감사 로그', notifications: '알림', search: '검색',
+  reports: '받은 리포트', integrations: '외부 연동',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {
