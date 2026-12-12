@@ -122,3 +122,16 @@ curl -X POST https://oogam.co.kr/api/v1/integrations/reports \
 - 받은 리포트 화면: 왼쪽 메뉴 **받은 리포트** (`/admin/reports`). 출처·중요도·검색어로 거를 수 있고, `?id=<리포트 ID>` 로 바로 열 수 있습니다.
 - 토큰이 새어 나갔다고 의심되면 **설정 › 외부 연동** 에서 즉시 **폐기** 하고 새 토큰을 발급해 루틴의 네트워크 비밀값을 바꾸세요.
 - DB 권한(Supabase): `infra/supabase/oogam_app_phase8.sql` 을 마이그레이션 적용 후 실행해야 합니다.
+
+## 6. 받은 리포트 처리 흐름 (9단계)
+
+- **처리 상태**: 신규(NEW) → 확인함(ACKNOWLEDGED) → 처리 중(IN_PROGRESS) → 해결(RESOLVED) / 무시(IGNORED). 새로 들어온 리포트는 모두 `신규` 입니다.
+- **권한**: `reports.read` 는 열람·메모 남기기·업무로 만들기(업무 작성 권한 `tasks.write` 도 필요), `reports.manage`(받은 리포트 처리, 기본 최고관리자·임원)는 상태·담당자 변경과 일괄 처리를 합니다.
+- **담당자**: `reports.read` 가 있는 활성 구성원만 지정할 수 있고, 지정되면 그 사람에게 알림이 갑니다. 담당 리포트에 다른 사람이 메모를 남겨도 알림이 갑니다.
+- **메모·처리 기록**: 상세 화면 아래에 메모와 상태·담당자 변경, 업무 등록 기록이 시간순으로 쌓입니다.
+- **빠른 필터**: 전체 / 열린 것 / 내 담당 / 미배정. 대시보드 '오늘 할 일' 에도 내 담당·미배정 열린 리포트 수가 보입니다.
+- **묶어 보기**: 출처·종류가 같고 제목에서 숫자·날짜·시각·UUID 를 뺀 모양이 같은 리포트를 한 묶음으로 보여 줍니다 (예: `NOC 경보: 3곳 응답 없음` 과 `NOC 경보: 12곳 응답 없음`). 묶음을 누르면 목록이 그 묶음으로 걸러지고, **모두 해결** 로 묶음의 열린 리포트를 한 번에 해결합니다.
+- **자동 해결**: `kind: "brand_player_recovered"` 리포트가 오면 같은 출처의 열린 `brand_player_down` 리포트 중 대상이 같은 것을 `해결` 로 바꾸고 "복구 알림으로 자동 해결" 기록을 남깁니다. 대상은 제목의 마지막 대시(` - `) 또는 콜론 뒤 글자(예: `브랜드 플레이어 중단 - 강남점` ↔ `브랜드 플레이어 복구 - 강남점`)나, 종류 이름을 뺀 `dedupeKey`(예: `brand_player_down:store-42` ↔ `brand_player_recovered:store-42`)로 맞춥니다. 루틴에서 두 알림의 제목 끝이나 dedupeKey 의 대상 부분을 똑같이 보내 주세요.
+- **통계**: 목록 위 **통계** 탭에서 일별 중요도별 건수, 종류별 합계, 열린 건수, 평균 해결 시간을 봅니다.
+- API: `PATCH /api/v1/reports/:id` `{status?, assigneeId?}`, `POST /api/v1/reports/bulk` `{ids (≤200) | groupKey, status?, assigneeId?}`, `GET|POST /api/v1/reports/:id/notes`, `GET /api/v1/reports/groups?days=7`, `GET /api/v1/reports/stats?days=30`, `GET /api/v1/reports/assignees`, `POST /api/v1/reports/:id/task` `{projectId?, title?, assigneeIds?, dueDate?}`. 목록 필터: `status=NEW,IN_PROGRESS`, `open=true`, `assignee=me|unassigned|<사용자 ID>`, `kind=`, `group=<묶음 key>`.
+- DB 권한(Supabase): `infra/supabase/oogam_app_phase9.sql` 을 마이그레이션 적용 후 실행합니다.

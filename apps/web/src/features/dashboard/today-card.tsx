@@ -61,6 +61,8 @@ export function TodayCard({ today, className, showClock = true }: { today: Dashb
           <Chip label="일정" value={t.events.length} href="/admin/calendar" />
           {t.approvals.count > 0 && <Chip label="결재" value={t.approvals.count} href="/admin/approvals" />}
           {!!t.attendance?.total && <Chip label="근태 승인" value={t.attendance.total} href="/admin/leave?tab=approvals" />}
+          {!!t.reports?.mine && <Chip label="내 담당 리포트" value={t.reports.mine} href="/admin/reports?quick=mine" danger />}
+          {!!t.reports?.unassigned && <Chip label="미배정 리포트" value={t.reports.unassigned} href="/admin/reports?quick=unassigned" />}
         </div>
       </div>
 

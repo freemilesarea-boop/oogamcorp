@@ -339,6 +339,7 @@ model User {
   attendance        AttendanceRecord[]
   attendanceFixes   AttendanceCorrection[]
   leavePromotions   LeavePromotion[]
+  assignedReports   InboundReport[]          @relation("InboundReportAssignee")
 
   @@index([status])
   @@map("users")
@@ -2218,29 +2219,74 @@ model IntegrationToken {
 
 /// 외부에서 받은 리포트 ("받은 리포트")
 model InboundReport {
-  id             String         @id @default(uuid()) @db.Uuid
-  organizationId String         @db.Uuid
-  tokenId        String?        @db.Uuid
+  id              String         @id @default(uuid()) @db.Uuid
+  organizationId  String         @db.Uuid
+  tokenId         String?        @db.Uuid
   /// 출처 (예: 듣다)
-  source         String
+  source          String
   /// 종류 (예: store_check)
-  kind           String?
-  severity       ReportSeverity @default(INFO)
-  title          String
+  kind            String?
+  severity        ReportSeverity @default(INFO)
+  title           String
   /// 마크다운 본문
-  body           String         @default("")
+  body            String         @default("")
   /// 원문 링크 (https 만)
-  link           String?
+  link            String?
   /// 중복 방지 키 — 같은 조직에서 24시간 안에 같은 키가 오면 새로 만들지 않는다
-  dedupeKey      String?
-  occurredAt     DateTime
-  createdAt      DateTime       @default(now())
+  dedupeKey       String?
+  occurredAt      DateTime
+  createdAt       DateTime       @default(now())
+  /// 9단계: 처리 상태·담당자
+  status          ReportStatus   @default(NEW)
+  assigneeId      String?        @db.Uuid
+  resolvedAt      DateTime?
+  resolvedById    String?        @db.Uuid
+  statusChangedAt DateTime?
 
-  token IntegrationToken? @relation(fields: [tokenId], references: [id], onDelete: SetNull)
+  token    IntegrationToken?   @relation(fields: [tokenId], references: [id], onDelete: SetNull)
+  assignee User?               @relation("InboundReportAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  notes    InboundReportNote[]
 
   @@index([organizationId, createdAt(sort: Desc)])
   @@index([organizationId, source])
   @@index([organizationId, dedupeKey])
   @@index([tokenId])
+  @@index([organizationId, status])
+  @@index([assigneeId])
   @@map("inbound_reports")
+}
+
+/// 받은 리포트 처리 상태
+enum ReportStatus {
+  NEW
+  ACKNOWLEDGED
+  IN_PROGRESS
+  RESOLVED
+  IGNORED
+}
+
+/// 받은 리포트 메모·처리 기록 종류
+enum ReportNoteKind {
+  NOTE
+  STATUS
+  ASSIGN
+  TASK
+}
+
+/// 받은 리포트 메모·처리 기록 (상태·담당자 변경, 업무 등록은 시스템 기록으로 남긴다)
+model InboundReportNote {
+  id        String         @id @default(uuid()) @db.Uuid
+  reportId  String         @db.Uuid
+  /// 작성자 — 자동 처리(복구 알림 등)는 null
+  authorId  String?        @db.Uuid
+  kind      ReportNoteKind @default(NOTE)
+  body      String
+  /// 부가 정보 (예: { from, to } / { taskId })
+  meta      Json?
+  createdAt DateTime       @default(now())
+
+  report InboundReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, createdAt])
+  @@map("inbound_report_notes")
 }

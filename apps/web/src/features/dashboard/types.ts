@@ -52,6 +52,8 @@ export interface TodayAttendanceItem {
 
 export interface DashboardToday {
   date: string;
+  /** 받은 리포트 중 열린 것: 내 담당 / 미배정 (권한이 없으면 null) */
+  reports?: { mine: number; unassigned: number } | null;
   events: TodayEvent[];
   tasks: { overdueCount: number; dueTodayCount: number; items: TodayTask[] };
   approvals: { count: number; items: DashboardData['approvals']['items'] };

@@ -15,6 +15,8 @@ describe('default role permissions', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).toContain('reports.read');
     expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).not.toContain('integrations.manage');
     expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('reports.read');
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).toContain('reports.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('reports.manage');
   });
   it('only references defined permission keys', () => {
     for (const perms of Object.values(DEFAULT_ROLE_PERMISSIONS)) {
