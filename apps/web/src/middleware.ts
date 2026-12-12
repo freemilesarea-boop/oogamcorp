@@ -106,10 +106,14 @@ const WORKSPACE_ADMIN_PATHS = [
   /^\/admin\/settings\/(permissions|audit-logs|integrations)\/?$/,
   // 11단계: 목표·성과 관리(OKR)
   /^\/admin\/goals(\/|$)/,
+  // 11단계: 회의실·장비 예약
+  /^\/admin\/reservations(\/|$)/,
 ];
 const WORKSPACE_API_PATHS = [
   /^\/api\/v1\/(announcements|audit-logs|calendar|comments|dashboard|databases|departments|directory|documents|employees|files|integrations|messenger|projects|reports|search|settings|tasks|workspaces)(\/|$)/,
   /^\/api\/v1\/goals(\/|$)/,
+  // 11단계: 회의실·장비 예약
+  /^\/api\/v1\/reservations(\/|$)/,
 ];
 /** 전자결재·재무·근태 (NEXT_PUBLIC_BACKOFFICE_ENABLED=1, 워크스페이스가 켜진 배포에서만) */
 const BACKOFFICE_ADMIN_PATHS = [/^\/admin\/(approvals|finance|attendance|leave)(\/|$)/, /^\/admin\/crm(\/|$)/, /^\/admin\/(hr|me)(\/|$)/];

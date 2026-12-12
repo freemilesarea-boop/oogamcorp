@@ -13,12 +13,14 @@ import { objectiveVisibleWhere } from '../goals/goals-access';
 export const SEARCH_TYPES = [
   'pages', 'tasks', 'projects', 'clients', 'contracts', 'contacts', 'employees', 'announcements', 'files', 'reports', 'databases', 'rows',
   'goals',
+  'resources',
 ] as const;
 export type SearchType = (typeof SEARCH_TYPES)[number];
 export const SEARCH_LABELS: Record<SearchType, string> = {
   pages: '문서', tasks: '업무', projects: '프로젝트', clients: '거래처', contracts: '계약', contacts: '거래처 담당자', employees: '직원',
   announcements: '공지', files: '파일', reports: '받은 리포트', databases: '데이터베이스', rows: '데이터베이스 항목',
   goals: '목표',
+  resources: '회의실·장비',
 };
 
 export interface SearchHit { type: SearchType; id: string; title: string; snippet: string | null; href: string; meta?: string | null; updatedAt?: Date | null }
@@ -108,6 +110,7 @@ export class SearchService {
       databases: (c) => this.databases(c),
       rows: (c) => this.rows(c),
       goals: (c) => this.goals(c),
+      resources: (c) => this.resources(c),
     };
     const groups: SearchGroup[] = await Promise.all(
       SEARCH_TYPES.filter((t) => types.has(t)).map(async (type) => {
@@ -485,7 +488,32 @@ export class SearchService {
       }),
     );
   }
+
+  // ───────────── 회의실·장비 (예약 자원, reservations.read — 사용 중인 자원만) ─────────────
+  private async resources(c: Ctx): Promise<RankedPage<SearchHit>> {
+    if (!this.can(c.auth, 'reservations.read')) return { items: [], hasMore: false };
+    return this.run(
+      c,
+      {
+        from: Prisma.sql`reservation_resources t`, id: Prisma.sql`t.id`,
+        where: Prisma.sql`t."organizationId" = ${c.auth.organizationId}::uuid AND t.active = true`,
+        primary: Prisma.sql`t.name`, secondary: [Prisma.sql`t.location`, Prisma.sql`t.description`], recency: Prisma.sql`t."updatedAt"`,
+      },
+      (ids) =>
+        this.prisma.reservationResource.findMany({
+          where: { id: { in: ids }, organizationId: c.auth.organizationId, active: true },
+          select: { id: true, name: true, type: true, location: true, capacity: true, description: true, updatedAt: true },
+        }),
+      (r) => ({
+        type: 'resources', id: r.id, title: r.name, snippet: snippet(r.description, c.q),
+        meta: join([RESOURCE_TYPE[r.type] ?? r.type, r.location, r.capacity ? `${r.capacity}명` : null]),
+        href: `/admin/reservations?resource=${r.id}`, updatedAt: r.updatedAt,
+      }),
+    );
+  }
 }
+
+const RESOURCE_TYPE: Record<string, string> = { ROOM: '회의실', EQUIPMENT: '장비', VEHICLE: '차량', OTHER: '기타' };
 
 const TARGET_LABEL: Partial<Record<EntityType, string>> = {
   PAGE: '문서 첨부', TASK: '업무 첨부', PROJECT: '프로젝트 첨부', DATABASE: '데이터베이스 첨부', DATABASE_ROW: '데이터베이스 항목 첨부',

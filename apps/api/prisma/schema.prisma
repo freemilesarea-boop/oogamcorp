@@ -343,6 +343,8 @@ model User {
   attendanceFixes   AttendanceCorrection[]
   leavePromotions   LeavePromotion[]
   assignedReports   InboundReport[]          @relation("InboundReportAssignee")
+  bookingsOrganized Booking[]                @relation("BookingOrganizer")
+  bookingAttendance BookingAttendee[]
 
   @@index([status])
   // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
@@ -2932,4 +2934,151 @@ model KeyResultLink {
   @@index([taskId])
   @@index([projectId])
   @@map("key_result_links")
+}
+
+// ───────────────────────────── 회의실·장비 예약 (11단계) ─────────────────────────────
+
+enum ReservationResourceType {
+  ROOM
+  EQUIPMENT
+  VEHICLE
+  OTHER
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  CANCELED
+}
+
+enum BookingFrequency {
+  DAILY
+  WEEKLY
+}
+
+/// 예약 가능한 자원 (회의실·장비·차량 등) + 예약 규칙
+model ReservationResource {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  organizationId       String                  @db.Uuid
+  type                 ReservationResourceType @default(ROOM)
+  name                 String
+  location             String?
+  capacity             Int?
+  description          String?
+  /// 사진 (files 모듈에 업로드한 이미지)
+  photoFileId          String?                 @db.Uuid
+  active               Boolean                 @default(true)
+  /// 예약 규칙: 최소·최대 사용 시간(분)
+  minDurationMin       Int                     @default(30)
+  maxDurationMin       Int                     @default(240)
+  /// 예약 가능 시간대 (한국 시간 자정 기준 분, 예: 480 = 08:00, 1320 = 22:00)
+  openMinute           Int                     @default(480)
+  closeMinute          Int                     @default(1320)
+  /// 며칠 앞까지 예약할 수 있는지
+  maxAdvanceDays       Int                     @default(60)
+  requiresApproval     Boolean                 @default(false)
+  /// 승인자 사용자 ID 목록 (requiresApproval 일 때 1명 이상)
+  approverIds          String[]                @db.Uuid
+  /// 비어 있으면 모두 예약 가능. 값이 있으면 역할 키 또는 부서 중 하나에 해당해야 한다
+  allowedRoleKeys      String[]
+  allowedDepartmentIds String[]                @db.Uuid
+  position             Int                     @default(0)
+  createdById          String?                 @db.Uuid
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  bookings Booking[]
+  series   BookingSeries[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, active])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "reservation_resources_name_trgm_idx")
+  @@index([location(ops: raw("gin_trgm_ops"))], type: Gin, map: "reservation_resources_location_trgm_idx")
+  @@map("reservation_resources")
+}
+
+/// 반복 예약 규칙. 회차(bookings)는 예약 가능 기간(horizon)까지 미리 만들어 두고 크론이 이어서 만든다
+model BookingSeries {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  resourceId     String           @db.Uuid
+  organizerId    String           @db.Uuid
+  title          String
+  note           String?
+  attendeeIds    String[]         @db.Uuid
+  frequency      BookingFrequency
+  interval       Int              @default(1)
+  /// 첫 회차 시작·종료 (회차의 시각·길이 기준)
+  startAt        DateTime         @db.Timestamptz(3)
+  endAt          DateTime         @db.Timestamptz(3)
+  /// 종료일(한국 날짜, 포함) 또는 횟수 중 하나
+  untilDate      DateTime?        @db.Date
+  count          Int?
+  /// 회차를 만들어 둔 마지막 시작 시각 (크론이 이어서 만들 때 기준)
+  materializedTo DateTime?        @db.Timestamptz(3)
+  /// 만든 회차 수 (count 제한용)
+  generated      Int              @default(0)
+  canceledAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  resource ReservationResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([organizationId])
+  @@map("booking_series")
+}
+
+/// 예약. 같은 자원의 활성(PENDING·CONFIRMED) 예약은 시간이 겹칠 수 없다 — DB 배제 제약 bookings_no_overlap (btree_gist 필요, 마이그레이션 raw SQL)
+model Booking {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  resourceId     String        @db.Uuid
+  seriesId       String?       @db.Uuid
+  title          String
+  organizerId    String        @db.Uuid
+  startAt        DateTime      @db.Timestamptz(3)
+  endAt          DateTime      @db.Timestamptz(3)
+  status         BookingStatus @default(CONFIRMED)
+  note           String?
+  /// 반복 예약의 회차를 따로 수정함 (시리즈 전체 수정에서 시각은 바꾸지 않음)
+  detached       Boolean       @default(false)
+  decidedById    String?       @db.Uuid
+  decidedAt      DateTime?
+  decisionNote   String?
+  canceledById   String?       @db.Uuid
+  canceledAt     DateTime?
+  cancelReason   String?
+  /// 시작 15분 전 알림 발송 시각 (중복 발송 방지)
+  reminderSentAt DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  resource  ReservationResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  series    BookingSeries?      @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  organizer User                @relation("BookingOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  attendees BookingAttendee[]
+
+  @@index([organizationId, startAt])
+  @@index([resourceId, startAt])
+  @@index([organizerId, startAt])
+  @@index([seriesId])
+  @@index([status, startAt])
+  @@map("bookings")
+}
+
+model BookingAttendee {
+  id        String   @id @default(uuid()) @db.Uuid
+  bookingId String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, userId])
+  @@index([userId])
+  @@map("booking_attendees")
 }

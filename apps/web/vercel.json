@@ -29,6 +29,10 @@
     {
       "path": "/api/v1/goals/cron",
       "schedule": "10 0 * * 1"
+    },
+    {
+      "path": "/api/v1/reservations/cron",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

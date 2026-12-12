@@ -52,6 +52,8 @@ export const PERMISSIONS = {
   // 11단계: 목표·성과 관리(OKR)
   'goals.read': { module: 'goals', label: '목표(OKR) 열람·내 목표 작성', sensitive: false },
   'goals.manage': { module: 'goals', label: '목표 주기·회사 목표 관리(전체 목표 열람)', sensitive: false },
+  'reservations.read': { module: 'reservations', label: '회의실·장비 예약(조회·예약)', sensitive: false },
+  'reservations.manage': { module: 'reservations', label: '예약 자원 관리·예약 취소(관리자)', sensitive: false },
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -61,6 +63,7 @@ const COLLAB: PermissionKey[] = [
   'workspace.access', 'docs.read', 'docs.write', 'databases.read', 'databases.write',
   'projects.read', 'tasks.write', 'calendar.read', 'calendar.write', 'approvals.request',
   'employees.read', 'announcements.read', 'files.read', 'files.write', 'attendance.use',
+  'reservations.read',
 ];
 
 /** 시스템 역할 기본 권한 (시드 시 role_permissions 로 저장되며 이후 관리자 화면에서 변경 가능) */
@@ -75,8 +78,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     'crm.read', 'crm.write', 'crm.contracts.amount',
     'system.monitor',
     'goals.read', 'goals.manage',
+    'reservations.manage',
   ],
-  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read'],
+  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read', 'reservations.manage'],
   EMPLOYEE: [...COLLAB, 'goals.read'],
-  GUEST: ['workspace.access', 'docs.read', 'projects.read', 'announcements.read', 'files.read', 'goals.read'],
+  GUEST: ['workspace.access', 'docs.read', 'projects.read', 'announcements.read', 'files.read', 'goals.read', 'reservations.read'],
 };

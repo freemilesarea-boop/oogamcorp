@@ -65,6 +65,7 @@ import { PublicSiteModule } from '../modules/public-site/public-site.module';
 import { PublicSiteService, type ReadOpts } from '../modules/public-site/public-site.service';
 import { MonitoringModule } from '../modules/monitoring/monitoring.module';
 import { GoalsModule } from '../modules/goals/goals.module';
+import { ReservationsModule } from '../modules/reservations/reservations.module';
 
 /** 큐 없음: 이메일 작업은 기록만 생략 (인앱 알림은 DB 에 정상 저장) */
 @Injectable()
@@ -128,6 +129,8 @@ class NoQueueModule {}
     MonitoringModule,
     // 11단계: 목표·성과 관리(OKR) — 워크스페이스 기능 (백오피스 여부와 무관)
     GoalsModule,
+    // 11단계: 회의실·장비 예약 (워크스페이스 기능)
+    ReservationsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

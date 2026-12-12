@@ -21,6 +21,7 @@ export const CRON_JOBS: CronJobDef[] = [
   { key: 'crm', label: '계약 만료·자동 갱신', path: '/api/v1/crm/cron', schedule: '20 0 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'crm.') },
   // 11단계: 목표 주간 체크인 알림 (매주 월요일 09:10 KST)
   { key: 'goals.reminders', label: '목표 주간 체크인 알림', path: '/api/v1/goals/cron', schedule: '10 0 * * 1', intervalMinutes: 10080, enabled: (c) => !!c.cronSecret && featureOn(c, 'goals.') },
+  { key: 'reservations', label: '예약 시작 전 알림·반복 예약 회차 생성', path: '/api/v1/reservations/cron', schedule: '*/15 * * * *', intervalMinutes: 15, enabled: (c) => !!c.cronSecret },
 ];
 
 /** 지연 판정 여유: 간격의 25% (최소 10분) */

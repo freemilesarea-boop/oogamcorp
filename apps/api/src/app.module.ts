@@ -45,6 +45,7 @@ import { TeamsModule } from './modules/teams/teams.module';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
 import { GoalsModule } from './modules/goals/goals.module';
+import { ReservationsModule } from './modules/reservations/reservations.module';
 
 const cfg = loadConfig();
 
@@ -109,6 +110,8 @@ const cfg = loadConfig();
     MonitoringModule,
     // 11단계: 목표·성과 관리(OKR)
     GoalsModule,
+    // 11단계: 회의실·장비 예약
+    ReservationsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

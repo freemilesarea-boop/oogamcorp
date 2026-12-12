@@ -5,6 +5,7 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ProjectAccessService } from '../projects/project-access.service';
+import { calendarBookings, type CalendarBookingItem } from '../reservations/calendar-feed';
 import { eventVisibleWhere, grantedIds, taskVisibleWhere } from '../search/visibility';
 import { CreateEventDto, DeleteEventQueryDto, EventRangeQueryDto, RespondDto, UpdateEventDto, type SeriesScope } from './dto/calendar.dto';
 import { expand, isOccurrence, isValidRule, truncateRule, withoutCount, type Occurrence } from './recurrence';
@@ -182,7 +183,9 @@ export class CalendarService {
       });
       tasks = rows.map((t) => ({ ...t, href: t.project ? `/admin/projects/${t.project.id}?task=${t.id}` : `/admin/my-tasks?task=${t.id}` }));
     }
-    return { events: out, tasks };
+    // 11단계: 내 회의실·장비 예약 (읽기 전용, 자원별 보기에서는 제외)
+    const bookings: CalendarBookingItem[] = q.resourceId ? [] : await calendarBookings(this.prisma, auth, from, to);
+    return { events: out, tasks, bookings };
   }
 
   async get(auth: AuthContext, id: string) {
