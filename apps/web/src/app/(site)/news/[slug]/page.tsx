@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getPost, seoMetadata } from '@/components/site/data';
+import { JsonLd } from '@/components/site/json-ld';
 import { Markdown } from '@/components/site/markdown';
+import { breadcrumbJsonLd, newsArticleJsonLd } from '@/components/site/seo';
+import { siteUrl } from '@/lib/server-api';
 import { CmsImage, formatDate } from '@/components/site/ui';
 import { POST_TYPE_LABELS } from '@/components/site/types';
 
@@ -25,14 +28,23 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     path: `/news/${encodeURIComponent(post.slug)}`,
     image: post.coverImageUrl,
     type: 'article',
+    publishedTime: post.publishedAt,
+    modifiedTime: post.updatedAt,
   });
 }
 
 export default async function NewsDetailPage({ params }: Props) {
   const post = await load((await params).slug);
   if (!post) notFound();
+  const path = `/news/${encodeURIComponent(post.slug)}`;
   return (
     <article>
+      <JsonLd
+        data={[
+          newsArticleJsonLd({ post, path, base: siteUrl, siteName: 'OOGAM' }),
+          breadcrumbJsonLd([{ name: 'Home', path: '/' }, { name: 'News', path: '/news' }, { name: post.title, path }], siteUrl),
+        ]}
+      />
       <header className="pb-12 pt-32 md:pb-16 md:pt-44">
         <div className="container-site grid grid-cols-12 gap-x-6 gap-y-8">
           <p className="col-span-12 flex gap-4 text-xs uppercase tracking-[0.2em] text-gray-500 md:col-span-8 md:col-start-3">
@@ -47,7 +59,7 @@ export default async function NewsDetailPage({ params }: Props) {
       </header>
       {post.coverImageUrl && (
         <div className="container-site">
-          <CmsImage src={post.coverImageUrl} alt="" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
+          <CmsImage src={post.coverImageUrl} alt="" priority sizes="(min-width: 1440px) 1360px, 100vw" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
         </div>
       )}
       <div className="container-site grid grid-cols-12 gap-x-6 py-16 md:py-24">

@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { INQUIRY_CONSENT_VERSION, issueFormToken } from '../src/modules/public-site/inquiry-guard';
 import { createApp, createUser, login, prisma, resetDatabase, type Client } from './helpers';
 
 describe('CMS & public site', () => {
@@ -258,7 +259,11 @@ describe('CMS & public site', () => {
   });
 
   describe('inquiries', () => {
-    const valid = { name: '홍길동', email: 'Hong@Example.com', phone: '010-1234-5678', company: 'ACME', category: 'PROJECT', message: '프로젝트 협업 문의드립니다. 연락 부탁드립니다.', privacyConsent: true };
+    // 10단계: 양식 토큰(10초 전에 연 폼)과 개인정보 안내문 버전 필요
+    const valid = {
+      name: '홍길동', email: 'Hong@Example.com', phone: '010-1234-5678', company: 'ACME', category: 'PROJECT', message: '프로젝트 협업 문의드립니다. 연락 부탁드립니다.', privacyConsent: true,
+      formToken: issueFormToken(Date.now() - 10_000), consentVersion: INQUIRY_CONSENT_VERSION,
+    };
     const post = (body: object) => pub().post('/api/v1/public/inquiries').set('User-Agent', 'jest').set('X-Forwarded-For', '203.0.113.7').send(body);
 
     it('validates fields and requires privacy consent', async () => {
@@ -299,7 +304,8 @@ describe('CMS & public site', () => {
       expect(JSON.stringify(row)).not.toContain('203.0.113.7');
       expect(row.consentAt).toBeInstanceOf(Date);
 
-      const notes = await prisma.notification.findMany({ where: { type: 'SYSTEM', link: '/admin/cms/inquiries' } });
+      expect(row.consentVersion).toBe(INQUIRY_CONSENT_VERSION);
+      const notes = await prisma.notification.findMany({ where: { type: 'SYSTEM', link: `/admin/cms/inquiries?id=${row.id}` } });
       const recipients = new Set(notes.map((n) => n.userId));
       const execUser = await prisma.user.findFirst({ where: { email: { startsWith: 'executive' } } });
       const mgrUser = await prisma.user.findFirst({ where: { email: { startsWith: 'manager' } } });

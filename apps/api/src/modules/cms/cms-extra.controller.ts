@@ -9,9 +9,11 @@ import {
 import { MediaService, type UploadedImage } from './media.service';
 import { MediaUploadInterceptor } from './media-upload.interceptor';
 import { RevisionsService } from './revisions.service';
+import { RevalidateOnWriteInterceptor } from './site-revalidate';
 
 @ApiTags('CMS')
 @RequirePermissions('cms.read')
+@UseInterceptors(RevalidateOnWriteInterceptor)
 @Controller('cms/business-areas')
 export class CmsBusinessAreasController {
   constructor(
@@ -70,6 +72,7 @@ export class CmsBusinessAreasController {
 /** 변경 이력 조회·복구 */
 @ApiTags('CMS')
 @RequirePermissions('cms.read')
+@UseInterceptors(RevalidateOnWriteInterceptor)
 @Controller('cms/revisions')
 export class CmsRevisionsController {
   constructor(private readonly revisions: RevisionsService) {}

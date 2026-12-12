@@ -239,6 +239,8 @@ enum InquiryStatus {
   IN_PROGRESS
   RESOLVED
   SPAM
+  /// 10단계: 보관 (기본 목록에서 숨김)
+  ARCHIVED
 }
 
 enum AnnouncementScope {
@@ -343,6 +345,9 @@ model User {
   assignedReports   InboundReport[]          @relation("InboundReportAssignee")
 
   @@index([status])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "users_name_trgm_idx")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "users_email_trgm_idx")
   @@map("users")
 }
 
@@ -632,6 +637,9 @@ model Page {
   @@index([organizationId, deletedAt])
   @@index([createdById])
   @@index([workspaceId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "pages_title_trgm_idx")
+  @@index([contentText(ops: raw("gin_trgm_ops"))], type: Gin, map: "pages_contentText_trgm_idx")
   @@map("pages")
 }
 
@@ -771,6 +779,8 @@ model File {
 
   @@index([organizationId, targetType, targetId])
   @@index([uploadedById])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([originalName(ops: raw("gin_trgm_ops"))], type: Gin, map: "files_originalName_trgm_idx")
   @@map("files")
 }
 
@@ -930,6 +940,10 @@ model Project {
 
   @@unique([organizationId, key])
   @@index([organizationId, status, deletedAt])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "projects_name_trgm_idx")
+  @@index([key(ops: raw("gin_trgm_ops"))], type: Gin, map: "projects_key_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "projects_description_trgm_idx")
   @@map("projects")
 }
 
@@ -1027,6 +1041,9 @@ model Task {
   @@index([parentId])
   @@index([dueDate])
   @@index([projectId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "tasks_title_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "tasks_description_trgm_idx")
   @@map("tasks")
 }
 
@@ -1413,6 +1430,8 @@ model ApprovalRequest {
   templateId       String?        @db.Uuid
   /// 마지막 저장·상신 시점에 적용된 전결 규정 (선택)
   ruleId           String?        @db.Uuid
+  /// 적용된 전결 규정 요약 (규정이 나중에 바뀌어도 문서에는 당시 내용이 남는다)
+  ruleSummary      String?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   deletedAt        DateTime?
@@ -1508,6 +1527,9 @@ model ApprovalRule {
   steps          Json
   /// true 이면 결재선을 바꿀 수 없다 (작성·수정·상신 시 서버가 강제)
   locked         Boolean      @default(false)
+  /// 전결권자(최종 결재자): { kind: 'DEPT_HEAD' } | { kind: 'ROLE', roleKey } | { kind: 'USER', userId }.
+  /// 값이 있으면 '전결 규정' — 기안자 부서장 계통으로 결재선을 자동 구성하고 전결권자에서 끊는다(steps 는 쓰지 않음)
+  finalApprover  Json?
   /// 같은 구체성 안에서 작은 값이 우선
   priority       Int          @default(100)
   isActive       Boolean      @default(true)
@@ -1841,10 +1863,19 @@ model ContactInquiry {
   userAgent      String?
   handledById    String?       @db.Uuid
   internalNote   String?
+  /// 10단계: 동의한 개인정보 수집·이용 안내문 버전
+  consentVersion String?
+  /// 10단계: 담당자 (사용자)
+  assigneeId     String?       @db.Uuid
+  /// 10단계: "거래처로 등록" 으로 만든 CRM 거래처
+  clientId       String?       @db.Uuid
+  convertedAt    DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
   @@index([organizationId, status, createdAt])
+  @@index([organizationId, assigneeId])
+  @@index([organizationId, ipHash, createdAt])
   @@map("contact_inquiries")
 }
 
@@ -1867,6 +1898,9 @@ model Announcement {
   reads AnnouncementRead[]
 
   @@index([organizationId, scope, publishedAt])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "announcements_title_trgm_idx")
+  @@index([body(ops: raw("gin_trgm_ops"))], type: Gin, map: "announcements_body_trgm_idx")
   @@map("announcements")
 }
 
@@ -2260,6 +2294,9 @@ model InboundReport {
   @@index([tokenId])
   @@index([organizationId, status])
   @@index([assigneeId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "inbound_reports_title_trgm_idx")
+  @@index([body(ops: raw("gin_trgm_ops"))], type: Gin, map: "inbound_reports_body_trgm_idx")
   @@map("inbound_reports")
 }
 
@@ -2377,6 +2414,12 @@ model Client {
   @@index([parentId])
   @@index([businessUnitId])
   @@index([ownerId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_name_trgm_idx")
+  @@index([businessNumber(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_businessNumber_trgm_idx")
+  @@index([representative(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_representative_trgm_idx")
+  @@index([phone(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_phone_trgm_idx")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_email_trgm_idx")
   @@map("clients")
 }
 
@@ -2396,6 +2439,10 @@ model ClientContact {
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@index([clientId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "client_contacts_name_trgm_idx")
+  @@index([phone(ops: raw("gin_trgm_ops"))], type: Gin, map: "client_contacts_phone_trgm_idx")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "client_contacts_email_trgm_idx")
   @@map("client_contacts")
 }
 
@@ -2450,6 +2497,9 @@ model Contract {
   @@index([clientId])
   @@index([businessUnitId])
   @@index([ownerId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "contracts_title_trgm_idx")
+  @@index([number(ops: raw("gin_trgm_ops"))], type: Gin, map: "contracts_number_trgm_idx")
   @@map("contracts")
 }
 
@@ -2590,4 +2640,129 @@ model CertificateIssue {
   @@index([organizationId, issuedAt])
   @@index([userId])
   @@map("certificate_issues")
+}
+
+// ───────────────────────────── 10단계: 오류·성능 모니터링 ─────────────────────────────
+enum MonitorSource {
+  API
+  WEB
+  CRON
+}
+
+enum ErrorGroupStatus {
+  OPEN
+  RESOLVED
+  IGNORED
+}
+
+enum CronRunStatus {
+  SUCCESS
+  FAILED
+}
+
+/// 오류 그룹 (정규화한 메시지 + 첫 스택 프레임의 해시 단위). 조직 구분 없는 시스템 전역 데이터
+model ErrorGroup {
+  id                String           @id @default(uuid()) @db.Uuid
+  fingerprint       String           @unique @db.VarChar(64)
+  source            MonitorSource
+  level             String           @default("error") @db.VarChar(16)
+  message           String           @db.VarChar(1000)
+  route             String?          @db.VarChar(300)
+  method            String?          @db.VarChar(10)
+  statusCode        Int?
+  status            ErrorGroupStatus @default(OPEN)
+  occurrences       Int              @default(1)
+  firstSeenAt       DateTime         @default(now())
+  lastSeenAt        DateTime         @default(now())
+  /// 마지막으로 error_events 행을 남긴 시각 (지문별 분당 1건 제한)
+  lastEventAt       DateTime?
+  /// 마지막으로 남긴 error_events 행 (제한 중 발생한 횟수를 그 행의 repeats 에 더한다)
+  lastEventId       String?          @db.Uuid
+  /// 마지막 알림 시각 (그룹당 시간당 1건 제한)
+  lastNotifiedAt    DateTime?
+  statusChangedAt   DateTime?
+  statusChangedById String?          @db.Uuid
+  events            ErrorEvent[]
+
+  @@index([status, lastSeenAt])
+  @@index([lastSeenAt])
+  @@map("error_groups")
+}
+
+/// 개별 오류 발생 기록 (요청 본문·쿠키·인증 헤더는 저장하지 않음). 30일 보관
+model ErrorEvent {
+  id             String        @id @default(uuid()) @db.Uuid
+  groupId        String        @db.Uuid
+  organizationId String?       @db.Uuid
+  source         MonitorSource
+  level          String        @default("error") @db.VarChar(16)
+  message        String        @db.VarChar(1000)
+  stack          String?       @db.VarChar(8192)
+  route          String?       @db.VarChar(300)
+  method         String?       @db.VarChar(10)
+  statusCode     Int?
+  userId         String?       @db.Uuid
+  requestId      String?       @db.VarChar(100)
+  userAgent      String?       @db.VarChar(300)
+  fingerprint    String        @db.VarChar(64)
+  /// 이 행 이후 1분 제한 안에서 추가로 발생한 횟수 (발생 건수 = 1 + repeats)
+  repeats        Int           @default(0)
+  createdAt      DateTime      @default(now())
+  group          ErrorGroup    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, createdAt])
+  @@index([createdAt])
+  @@map("error_events")
+}
+
+/// 느린 요청·5xx 요청 집계 (라우트 템플릿 × 시간 단위). 90일 보관
+model RequestMetric {
+  id         String   @id @default(uuid()) @db.Uuid
+  route      String   @db.VarChar(300)
+  method     String   @db.VarChar(10)
+  /// 시간 버킷 시작 (UTC, 정시)
+  bucket     DateTime
+  count      Int      @default(0)
+  totalMs    Int      @default(0)
+  maxMs      Int      @default(0)
+  slowCount  Int      @default(0)
+  errorCount Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([route, method, bucket])
+  @@index([bucket])
+  @@map("request_metrics")
+}
+
+/// 크론 작업 실행 기록 (성공·실패·소요 시간). 90일 보관
+model CronRun {
+  id         String        @id @default(uuid()) @db.Uuid
+  job        String        @db.VarChar(60)
+  status     CronRunStatus
+  startedAt  DateTime      @default(now())
+  durationMs Int
+  error      String?       @db.VarChar(1000)
+
+  @@index([job, startedAt])
+  @@index([startedAt])
+  @@map("cron_runs")
+}
+
+// ───────────────────────────── 경영 리포트 (10단계) ─────────────────────────────
+
+/// 자동 경영 리포트 발송 기록 (조직·종류·기간마다 한 번 — 크론 재실행 시 중복 발송 방지)
+model BusinessReportRun {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  /// MONTHLY_SUMMARY: 지난달 경영 요약
+  kind           String
+  /// YYYY-MM (대상 월)
+  period         String
+  /// 알림에 담은 주요 숫자 (금액은 문자열)
+  summary        Json     @default("{}")
+  recipientCount Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, kind, period])
+  @@map("business_report_runs")
 }

@@ -1,7 +1,7 @@
 'use client';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { isStaticSite } from '@/lib/site-mode';
@@ -42,12 +42,34 @@ function FieldWrap({ id, label, required, error, children, className }: { id: st
   );
 }
 
-/** 공개 문의 폼 — 동일 출처 /api/v1/public/inquiries 로 전송 (허니팟 + 개인정보 동의 필수) */
+type FormInfo = { token: string; consentVersion: string };
+
+/** 양식 토큰(폼을 연 시각 서명)과 현재 개인정보 안내문 버전 — 서버의 작성 시간·동의 버전 검사용 */
+async function fetchFormInfo(): Promise<FormInfo | null> {
+  try {
+    const res = await fetch('/api/v1/public/inquiries/form', { credentials: 'same-origin', cache: 'no-store' });
+    return res.ok ? ((await res.json()) as FormInfo) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 공개 문의 폼 — 동일 출처 /api/v1/public/inquiries 로 전송 (허니팟 + 양식 토큰 + 개인정보 동의 필수) */
 export function ContactForm() {
   const uid = useId();
   const id = (n: string) => `${uid}-${n}`;
   const [state, setState] = useState<'idle' | 'success' | 'error'>('idle');
   const [serverError, setServerError] = useState<string | null>(null);
+  const formInfo = useRef<Promise<FormInfo | null> | null>(null);
+  const successRef = useRef<HTMLHeadingElement>(null);
+  const loadFormInfo = useCallback(() => {
+    if (!isStaticSite) formInfo.current = fetchFormInfo();
+  }, []);
+  useEffect(loadFormInfo, [loadFormInfo]);
+  // 접수 완료 안내로 포커스 이동 (스크린리더·키보드 사용자)
+  useEffect(() => {
+    if (state === 'success') successRef.current?.focus();
+  }, [state]);
   const { register, handleSubmit, formState, reset } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: '', email: '', phone: '', company: '', category: 'PROJECT', message: '', privacyConsent: false, website: '' },
@@ -59,6 +81,8 @@ export function ContactForm() {
     setServerError(null);
     if (isStaticSite) return; // 백엔드 미연결 배포: 전송하지 않음
     try {
+      const info = (await formInfo.current) ?? (await (formInfo.current = fetchFormInfo()));
+      if (!info) throw new Error('문의 양식을 불러오지 못했습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.');
       const res = await fetch('/api/v1/public/inquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -68,13 +92,17 @@ export function ContactForm() {
           phone: values.phone || undefined,
           company: values.company || undefined,
           website: values.website || undefined,
+          formToken: info.token,
+          consentVersion: info.consentVersion,
         }),
       });
       if (res.ok) {
         setState('success');
         reset();
+        loadFormInfo(); // 새 문의 작성용 토큰
         return;
       }
+      if (res.status === 400) loadFormInfo(); // 만료·버전 변경 시 다음 시도는 새 토큰으로
       if (res.status === 429) throw new Error('요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
       const body = (await res.json().catch(() => null)) as { message?: string | string[] } | null;
       const msg = Array.isArray(body?.message) ? body.message.join('\n') : body?.message;
@@ -87,8 +115,8 @@ export function ContactForm() {
 
   if (state === 'success') {
     return (
-      <div role="status" className="border-t border-ink py-16">
-        <p className="text-3xl font-semibold tracking-[-0.03em] md:text-4xl">문의가 접수되었습니다.</p>
+      <div role="status" className="border-t border-ink py-16" data-testid="inquiry-success">
+        <h2 ref={successRef} tabIndex={-1} className="text-3xl font-semibold tracking-[-0.03em] focus:outline-none md:text-4xl">문의가 접수되었습니다.</h2>
         <p className="mt-4 max-w-md leading-relaxed text-gray-600">남겨주신 연락처로 담당자가 확인 후 회신드리겠습니다. 감사합니다.</p>
         <button type="button" onClick={() => setState('idle')} className="mt-10 border-b border-ink pb-0.5 text-sm font-medium">
           새 문의 작성

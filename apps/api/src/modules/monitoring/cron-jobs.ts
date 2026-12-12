@@ -1,0 +1,27 @@
+import type { AppConfig } from '../../config/configuration';
+
+export interface CronJobDef {
+  key: string;
+  label: string;
+  path: string;
+  schedule: string;
+  /** 정상이라면 이 간격(분) 안에 한 번은 실행돼야 한다 */
+  intervalMinutes: number;
+  /** 이 배포에서 실제로 호출되는지 (CRON_SECRET·기능 활성 여부) */
+  enabled: (cfg: AppConfig) => boolean;
+}
+
+const featureOn = (cfg: AppConfig, prefix: string) => !cfg.disabledPermissionPrefixes.some((d) => prefix.startsWith(d));
+
+/** apps/web/vercel.json 의 crons 와 같은 목록 (새 크론을 추가하면 여기에도 추가) */
+export const CRON_JOBS: CronJobDef[] = [
+  { key: 'calendar.google', label: '구글 캘린더 동기화', path: '/api/v1/calendar/google/cron', schedule: '*/15 * * * *', intervalMinutes: 15, enabled: (c) => !!c.cronSecret && c.google.enabled },
+  { key: 'attendance', label: '연차 자동 부여·사용 촉진', path: '/api/v1/attendance/cron', schedule: '10 15 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'attendance.') },
+  { key: 'notifications.digest', label: '아침 업무 요약 알림 · 모니터링 데이터 정리', path: '/api/v1/notifications/digest/cron', schedule: '40 23 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret },
+  { key: 'crm', label: '계약 만료·자동 갱신', path: '/api/v1/crm/cron', schedule: '20 0 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'crm.') },
+];
+
+/** 지연 판정 여유: 간격의 25% (최소 10분) */
+export function overdueAfterMinutes(intervalMinutes: number): number {
+  return intervalMinutes + Math.max(10, Math.round(intervalMinutes * 0.25));
+}

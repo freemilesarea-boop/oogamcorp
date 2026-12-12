@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  * 실행: pnpm test:e2e
  */
 const E2E_DB = process.env.E2E_DATABASE_URL ?? 'postgresql://oogam:oogam_dev_pw@localhost:5432/oogam_e2e?schema=public';
+// 공개 사이트 캐시 + 게시 시 즉시 갱신 경로를 E2E 에서도 사용 (테스트 전용 값)
+const REVALIDATE_SECRET = 'e2e-revalidate-secret';
 
 export default defineConfig({
   testDir: './e2e',
@@ -26,7 +28,7 @@ export default defineConfig({
       url: 'http://localhost:4000/api/v1/health/live',
       timeout: 120_000,
       reuseExistingServer: false,
-      env: { E2E_DATABASE_URL: E2E_DB },
+      env: { E2E_DATABASE_URL: E2E_DB, REVALIDATE_SECRET, REVALIDATE_URL: 'http://localhost:3000/api/revalidate' },
       stdout: 'ignore',
       stderr: 'pipe',
     },
@@ -35,7 +37,7 @@ export default defineConfig({
       url: 'http://localhost:3000',
       timeout: 120_000,
       reuseExistingServer: false,
-      env: { API_INTERNAL_URL: 'http://localhost:4000', WEB_PORT: '3000' },
+      env: { API_INTERNAL_URL: 'http://localhost:4000', WEB_PORT: '3000', REVALIDATE_SECRET },
     },
   ],
 });

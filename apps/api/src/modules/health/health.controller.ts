@@ -27,15 +27,19 @@ export class HealthController {
   @Get()
   async ready(@Res({ passthrough: true }) res: Response) {
     let db = false;
+    let dbMs: number | null = null;
+    const t0 = Date.now();
     try {
       await this.prisma.$queryRaw`SELECT 1`;
       db = true;
+      dbMs = Date.now() - t0;
     } catch {
       db = false;
     }
     const redis = await this.redis.ping();
     const ok = db && redis;
     if (!ok) res.status(HttpStatus.SERVICE_UNAVAILABLE);
-    return { status: ok ? 'ok' : 'degraded', checks: { database: db ? 'up' : 'down', redis: redis ? 'up' : 'down' } };
+    // latency 는 10단계에서 추가 (기존 필드는 그대로)
+    return { status: ok ? 'ok' : 'degraded', checks: { database: db ? 'up' : 'down', redis: redis ? 'up' : 'down' }, latency: { databaseMs: dbMs } };
   }
 }

@@ -2,6 +2,14 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpStatus, Logger } from '@nest
 import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
 
+/** Prisma 오류 코드 → 응답 상태 (아래 필터와 모니터링 인터셉터가 같은 기준을 쓴다) */
+export function prismaHttpStatus(code: string): number {
+  if (code === 'P2002') return HttpStatus.CONFLICT;
+  if (code === 'P2025') return HttpStatus.NOT_FOUND;
+  if (code === 'P2003') return HttpStatus.BAD_REQUEST;
+  return HttpStatus.INTERNAL_SERVER_ERROR;
+}
+
 /** Prisma 오류를 의미 있는 HTTP 응답으로 변환 (내부 SQL/스택 노출 방지) */
 @Catch(Prisma.PrismaClientKnownRequestError)
 export class PrismaExceptionFilter implements ExceptionFilter {

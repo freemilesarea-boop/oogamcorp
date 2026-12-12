@@ -11,11 +11,12 @@ function linkOr(href: string | undefined, fallback: string) {
 /** Hero — 카피는 CMS(home.hero)에서. 게시본이 없으면 워드마크만 표시 */
 export function Hero({ hero, name }: { hero: HomeContent['hero'] | undefined; name: string }) {
   const lines = hero?.lines?.filter(Boolean) ?? [];
+  const Wordmark = hero?.title ? 'p' : 'h1';
   return (
     <section aria-label="소개" className="relative isolate flex min-h-[100svh] flex-col overflow-hidden bg-ink text-white">
       {hero?.imageUrl && safeHref(hero.imageUrl) && (
         <div aria-hidden className="absolute inset-0 -z-20">
-          <CmsImage src={hero.imageUrl} alt="" className="size-full object-cover opacity-35 grayscale" />
+          <CmsImage src={hero.imageUrl} alt="" decorative fill priority sizes="100vw" className="object-cover opacity-35 grayscale" />
           <div className="absolute inset-0 bg-gradient-to-b from-ink/40 via-ink/30 to-ink" />
         </div>
       )}
@@ -51,13 +52,14 @@ export function Hero({ hero, name }: { hero: HomeContent['hero'] | undefined; na
         </div>
       </div>
       <div className="container-site overflow-hidden">
-        <p
-          aria-hidden={Boolean(hero?.title)}
+        {/* 게시된 헤드라인이 없으면 워드마크가 페이지의 h1 (제목 구조 유지) */}
+        <Wordmark
+          aria-hidden={hero?.title ? true : undefined}
           className="animate-fade-up select-none whitespace-nowrap text-[clamp(5rem,24vw,24rem)] font-bold leading-[0.78] tracking-[-0.07em] text-white"
           style={{ animationDelay: '220ms' }}
         >
           {hero?.eyebrow || name}
-        </p>
+        </Wordmark>
       </div>
       <div className="h-6 md:h-10" />
     </section>
@@ -75,7 +77,7 @@ export function Intro({ intro, index = '01' }: { intro: HomeContent['intro']; in
           {intro.body && <p className="mt-10 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600 md:text-xl">{intro.body}</p>}
           <ArrowLink href={linkOr(intro.linkHref, '/about')} className="mt-12">{intro.linkLabel || '회사 소개'}</ArrowLink>
           {intro.imageUrl && safeHref(intro.imageUrl) && (
-            <CmsImage src={intro.imageUrl} alt="" className="mt-16 aspect-[16/9] w-full bg-gray-100 object-cover" />
+            <CmsImage src={intro.imageUrl} alt="" sizes="(min-width: 768px) 75vw, 100vw" className="mt-16 aspect-[16/9] w-full bg-gray-100 object-cover" />
           )}
         </div>
       </div>

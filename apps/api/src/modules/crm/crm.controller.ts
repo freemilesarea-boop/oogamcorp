@@ -11,6 +11,7 @@ import {
   ActivityQueryDto, ClientOptionsQueryDto, ClientQueryDto, ContractQueryDto, CreateActivityDto, CreateClientDto, CreateContactDto, CreateContractDto,
   UpdateClientDto, UpdateContactDto, UpdateContractDto,
 } from './dto/crm.dto';
+import { CronJob } from '../monitoring/cron-job.decorator';
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -26,6 +27,8 @@ export class CrmCronController {
 
   /** Vercel Cron: 계약 만료 처리·자동 갱신·만료 예정 알림 (CRON_SECRET 필요, 미설정 배포는 404) */
   @Public()
+  // 실행 결과를 시스템 상태(cron_runs)에 기록
+  @CronJob('crm')
   @Get('cron')
   async runCron(@Headers('authorization') authz?: string) {
     const secret = loadConfig().cronSecret;

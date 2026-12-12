@@ -6,6 +6,7 @@ import type { AuthContext } from '../../../common/auth/auth.types';
 import { CurrentUser, Public, RequirePermissions } from '../../../common/auth/decorators';
 import { loadConfig } from '../../../config/configuration';
 import { GoogleCalendarService } from './google-calendar.service';
+import { CronJob } from '../../monitoring/cron-job.decorator';
 
 const NONCE_COOKIE = 'oogam_gcal_state';
 const CALLBACK_PATH = '/api/v1/calendar/google/callback';
@@ -77,6 +78,8 @@ export class GoogleCalendarController {
 
   /** Vercel Cron (CRON_SECRET 이 있을 때만). 연결된 모든 사용자 동기화 */
   @Public()
+  // 실행 결과를 시스템 상태(cron_runs)에 기록
+  @CronJob('calendar.google')
   @Get('cron')
   async cron(@Headers('authorization') authz?: string) {
     const secret = loadConfig().cronSecret;

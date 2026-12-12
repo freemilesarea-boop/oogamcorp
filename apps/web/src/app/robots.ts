@@ -1,13 +1,9 @@
 import type { MetadataRoute } from 'next';
+import { buildRobots } from '@/components/site/seo';
 import { siteUrl } from '@/lib/server-api';
 import { isPreview } from '@/lib/site-mode';
 
+/** Preview: 전체 크롤링 차단 / 운영: /admin·/api 차단 + sitemap (seo.ts buildRobots) */
 export default function robots(): MetadataRoute.Robots {
-  // Preview: 전체 크롤링 차단
-  if (isPreview) return { rules: [{ userAgent: '*', disallow: '/' }] };
-  return {
-    rules: [{ userAgent: '*', allow: '/', disallow: ['/admin', '/admin/', '/api/'] }],
-    sitemap: new URL('/sitemap.xml', siteUrl).toString(),
-    host: siteUrl,
-  };
+  return buildRobots({ preview: isPreview, base: siteUrl });
 }

@@ -1,5 +1,6 @@
 import { after, type NextRequest } from 'next/server';
 import { loadBackend } from '@/lib/cms-backend';
+import { isPublicContentWrite, revalidatePublicSite } from '@/lib/public-cache';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -41,6 +42,8 @@ async function proxy(req: NextRequest): Promise<Response> {
       if (!HOP.has(k) && k !== 'set-cookie' && k !== 'content-encoding') out.set(k, v);
     });
     for (const c of upstream.headers.getSetCookie()) out.append('set-cookie', c);
+    // CMS 변경(게시·중단·수정·복구 등)이 성공하면 공개 사이트 캐시를 즉시 비운다 (Nest 처리 완료 후 응답 헤더 수신 시점)
+    if (isPublicContentWrite(req.method, req.nextUrl.pathname, upstream.status)) revalidatePublicSite();
     // 웹 푸시 등 응답 후에 끝나는 작업을 함수 종료 전에 마무리한다
     after(() => backend.drainPending());
     return new Response(upstream.body, { status: upstream.status, headers: out });

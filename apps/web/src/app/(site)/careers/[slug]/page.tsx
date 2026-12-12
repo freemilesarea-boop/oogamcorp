@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getPost, seoMetadata } from '@/components/site/data';
+import { JsonLd } from '@/components/site/json-ld';
+import { breadcrumbJsonLd } from '@/components/site/seo';
+import { siteUrl } from '@/lib/server-api';
 import { Markdown, safeHref } from '@/components/site/markdown';
 import { CareerMetaList, isClosed } from '@/components/site/ui';
 
@@ -28,6 +31,7 @@ export default async function CareerDetailPage({ params }: Props) {
   const apply = meta.applyUrl ? safeHref(meta.applyUrl) : null;
   return (
     <article>
+      <JsonLd data={breadcrumbJsonLd([{ name: 'Home', path: '/' }, { name: 'Careers', path: '/careers' }, { name: post.title, path: `/careers/${encodeURIComponent(post.slug)}` }], siteUrl)} />
       <header className="border-b border-gray-150 pb-12 pt-32 md:pb-16 md:pt-44">
         <div className="container-site grid grid-cols-12 gap-x-6 gap-y-8">
           <nav aria-label="경로" className="col-span-12 text-xs text-gray-500">

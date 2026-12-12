@@ -82,6 +82,8 @@ export interface PublicPage<C = GenericContent> {
 
 export interface SiteInfo {
   name: string;
+  /** 게시 콘텐츠가 참조하는 업로드 이미지의 대체 텍스트·원본 크기 (10단계) */
+  media?: Record<string, { alt: string | null; width: number; height: number }>;
   nav: { href: string; label: string }[];
   cta?: { label: string; href: string } | null;
   footer: SiteSettings | null;

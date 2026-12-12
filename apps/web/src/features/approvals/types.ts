@@ -45,6 +45,8 @@ export interface ApprovalDetail {
   transaction: { id: string; txDate: string; type: string; description: string; counterparty: string | null; totalAmount: string; status: string } | null;
   template?: { id: string; name: string } | null;
   rule?: { id: string; name: string; locked: boolean } | null;
+  /** 적용된 전결 규정 요약 (상신 당시 기준, 예: '전결 규정 「…」 — 최종 결재자: 부서장(홍길동) 전결') */
+  ruleSummary?: string | null;
   steps: { id: string; order: number; status: StepStatus; actedAt: string | null; approver: UserLite }[];
   actions: { id: string; action: ActionType; comment: string | null; stepId: string | null; createdAt: string; actor: UserLite | null }[];
   attachments: { id: string; originalName: string; mimeType: string; size: number; uploadedById: string; createdAt: string }[];
@@ -88,6 +90,9 @@ export interface ApprovalRule {
   departmentId: string | null;
   department: { id: string; name: string } | null;
   steps: { kind: RuleStepKind; userId: string | null; roleKey: string | null; user: UserLite | null; roleName: string | null }[];
+  /** STEPS: 결재선 직접 지정 / DELEGATION: 전결권자 지정(부서장 계통 자동 구성) */
+  mode?: 'STEPS' | 'DELEGATION';
+  finalApprover?: { kind: RuleStepKind; userId: string | null; roleKey: string | null; user: UserLite | null; roleName: string | null } | null;
   locked: boolean;
   priority: number;
   isActive: boolean;
@@ -96,8 +101,10 @@ export interface ApprovalRule {
 }
 
 export interface RuleMatch {
-  rule: { id: string; name: string; description: string | null; locked: boolean } | null;
+  rule: { id: string; name: string; description: string | null; locked: boolean; mode?: 'STEPS' | 'DELEGATION' } | null;
   approverIds: string[];
+  summary?: string | null;
+  escalated?: boolean;
   steps: { kind: RuleStepKind; userId?: string; roleKey?: string; approverId: string | null; skipped?: 'requester' | 'duplicate' | 'unresolved'; approver: UserLite | null }[];
 }
 

@@ -3,8 +3,9 @@ import { ApprovalType, Prisma, type ApprovalRule, type ApprovalTemplate } from '
 import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { buildDelegationLine, trimManualLine, type ChainMember } from './delegation-line';
 import {
-  CreateRuleDto, CreateTemplateDto, RuleStepDto, RuleStepKind, TemplateQueryDto, UpdateRuleDto, UpdateTemplateDto,
+  CreateRuleDto, CreateTemplateDto, FinalApproverDto, RuleStepDto, RuleStepKind, TemplateQueryDto, UpdateRuleDto, UpdateTemplateDto,
 } from './dto/approval-settings.dto';
 
 type Db = Prisma.TransactionClient | PrismaService;
@@ -23,10 +24,24 @@ export interface ResolvedStep {
 }
 
 export interface RuleMatch {
-  rule: { id: string; name: string; description: string | null; locked: boolean } | null;
+  rule: { id: string; name: string; description: string | null; locked: boolean; mode: 'STEPS' | 'DELEGATION' } | null;
   approverIds: string[];
   steps: ResolvedStep[];
+  /** 문서에 남길 적용 규정 요약 */
+  summary: string | null;
+  /** 전결 규정: 전결권자를 찾지 못해 대표 결재로 올렸는지 */
+  escalated?: boolean;
 }
+
+/** 작성·수정·상신 시 결정된 결재선 */
+export interface ResolvedLine {
+  ruleId: string | null;
+  approverIds: string[];
+  summary: string | null;
+}
+
+const FINAL_LABEL = { DEPT_HEAD: '부서장', ROLE: '역할', USER: '지정 결재자' } as const;
+const ruleFinal = (r: ApprovalRule): RuleStep | null => (r.finalApprover ? (r.finalApprover as unknown as RuleStep) : null);
 
 /** 활성 구성원 조건: 퇴사 아님 + 계정 활성 */
 const activeMember = (organizationId: string): Prisma.MembershipWhereInput => ({
@@ -41,6 +56,7 @@ const userLite = { select: { id: true, name: true, email: true, avatarUrl: true 
  * 결재 양식 템플릿 + 전결 규정(위임 전결).
  *
  * 규정 매칭: 같은 문서 종류 + 금액 구간(최소 이상, 최대 미만, 금액 미입력은 0원) + 기안자 부서(지정 시).
+ * 단, 전결권자 지정 규정은 금액이 없으면 상한 없는 구간만 맞는다(금액 미입력 → 최고 결재권자).
  * 여러 개가 맞으면 "가장 구체적인" 규정 하나를 쓴다:
  *   1) 부서 지정 규정 > 전 부서 규정
  *   2) 금액 구간이 있는 규정 > 구간 없는 규정
@@ -154,7 +170,7 @@ export class ApprovalSettingsService {
   // ───────────────────────── 전결 규정 ─────────────────────────
 
   private async presentRules(organizationId: string, rules: ApprovalRule[]) {
-    const steps = rules.flatMap((r) => r.steps as unknown as RuleStep[]);
+    const steps = rules.flatMap((r) => [...(r.steps as unknown as RuleStep[]), ...(ruleFinal(r) ? [ruleFinal(r)!] : [])]);
     const userIds = [...new Set(steps.map((s) => s.userId).filter(Boolean) as string[])];
     const deptIds = [...new Set(rules.map((r) => r.departmentId).filter(Boolean) as string[])];
     const [users, depts, roles] = await Promise.all([
@@ -181,6 +197,16 @@ export class ApprovalSettingsService {
         user: s.userId ? u.get(s.userId) ?? null : null,
         roleName: s.roleKey ? rl.get(s.roleKey) ?? s.roleKey : null,
       })),
+      mode: ruleFinal(r) ? ('DELEGATION' as const) : ('STEPS' as const),
+      finalApprover: ruleFinal(r)
+        ? {
+          kind: ruleFinal(r)!.kind,
+          userId: ruleFinal(r)!.userId ?? null,
+          roleKey: ruleFinal(r)!.roleKey ?? null,
+          user: ruleFinal(r)!.userId ? u.get(ruleFinal(r)!.userId!) ?? null : null,
+          roleName: ruleFinal(r)!.roleKey ? rl.get(ruleFinal(r)!.roleKey!) ?? ruleFinal(r)!.roleKey! : null,
+        }
+        : null,
       locked: r.locked,
       priority: r.priority,
       isActive: r.isActive,
@@ -197,7 +223,10 @@ export class ApprovalSettingsService {
     return this.presentRules(auth.organizationId, rules);
   }
 
-  private async validateRule(auth: AuthContext, r: { minAmount: string | null; maxAmount: string | null; departmentId: string | null; steps: RuleStepDto[] }) {
+  private async validateRule(
+    auth: AuthContext,
+    r: { minAmount: string | null; maxAmount: string | null; departmentId: string | null; steps: RuleStepDto[]; finalApprover: FinalApproverDto | null },
+  ): Promise<{ steps: RuleStep[]; finalApprover: RuleStep | null }> {
     const min = r.minAmount == null ? null : new Prisma.Decimal(r.minAmount);
     const max = r.maxAmount == null ? null : new Prisma.Decimal(r.maxAmount);
     if ((min && min.isNegative()) || (max && max.isNegative())) throw new BadRequestException('금액은 0 이상이어야 합니다.');
@@ -205,21 +234,28 @@ export class ApprovalSettingsService {
     if (r.departmentId && !(await this.prisma.department.count({ where: { id: r.departmentId, organizationId: auth.organizationId, deletedAt: null } }))) {
       throw new BadRequestException('부서를 찾을 수 없습니다.');
     }
-    const steps: RuleStep[] = r.steps.map((s) => (
+    const norm = (s: RuleStepDto | FinalApproverDto): RuleStep => (
       s.kind === 'USER' ? { kind: 'USER', userId: s.userId } : s.kind === 'ROLE' ? { kind: 'ROLE', roleKey: s.roleKey } : { kind: 'DEPT_HEAD' }
-    ));
-    const userIds = steps.filter((s) => s.kind === 'USER').map((s) => s.userId!);
+    );
+    // 전결권자 지정 규정이면 단계는 쓰지 않는다
+    const finalApprover = r.finalApprover ? norm(r.finalApprover) : null;
+    if (!finalApprover && !r.steps.length) throw new BadRequestException('결재선 단계를 1개 이상 지정하거나 전결권자를 지정하세요.');
+    const steps: RuleStep[] = finalApprover ? [] : r.steps.map(norm);
+    const all = finalApprover ? [finalApprover] : steps;
+    const userIds = all.filter((s) => s.kind === 'USER').map((s) => s.userId!);
     await this.assertActiveUsers(auth.organizationId, [...new Set(userIds)]);
-    const roleKeys = [...new Set(steps.filter((s) => s.kind === 'ROLE').map((s) => s.roleKey!))];
+    const roleKeys = [...new Set(all.filter((s) => s.kind === 'ROLE').map((s) => s.roleKey!))];
     if (roleKeys.length) {
       const n = await this.prisma.role.count({ where: { organizationId: auth.organizationId, key: { in: roleKeys } } });
       if (n !== roleKeys.length) throw new BadRequestException('역할을 찾을 수 없습니다.');
     }
-    return steps;
+    return { steps, finalApprover };
   }
 
   async createRule(auth: AuthContext, dto: CreateRuleDto) {
-    const steps = await this.validateRule(auth, { minAmount: dto.minAmount ?? null, maxAmount: dto.maxAmount ?? null, departmentId: dto.departmentId ?? null, steps: dto.steps });
+    const { steps, finalApprover } = await this.validateRule(auth, {
+      minAmount: dto.minAmount ?? null, maxAmount: dto.maxAmount ?? null, departmentId: dto.departmentId ?? null, steps: dto.steps ?? [], finalApprover: dto.finalApprover ?? null,
+    });
     const r = await this.prisma.approvalRule.create({
       data: {
         organizationId: auth.organizationId,
@@ -230,13 +266,14 @@ export class ApprovalSettingsService {
         maxAmount: dto.maxAmount ?? null,
         departmentId: dto.departmentId ?? null,
         steps: steps as unknown as Prisma.InputJsonValue,
+        finalApprover: finalApprover ? (finalApprover as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
         locked: dto.locked ?? false,
         priority: dto.priority ?? 100,
         isActive: dto.isActive ?? true,
         createdById: auth.userId,
       },
     });
-    await this.audit.forUser(auth, 'approval.rule.created', { entityType: 'approval_rule', entityId: r.id, metadata: { name: r.name, type: r.type, locked: r.locked } });
+    await this.audit.forUser(auth, 'approval.rule.created', { entityType: 'approval_rule', entityId: r.id, metadata: { name: r.name, type: r.type, locked: r.locked, delegation: !!finalApprover } });
     return (await this.presentRules(auth.organizationId, [r]))[0];
   }
 
@@ -248,8 +285,9 @@ export class ApprovalSettingsService {
       maxAmount: dto.maxAmount === undefined ? before.maxAmount?.toFixed(2) ?? null : dto.maxAmount,
       departmentId: dto.departmentId === undefined ? before.departmentId : dto.departmentId,
       steps: dto.steps ?? (before.steps as unknown as RuleStepDto[]),
+      finalApprover: dto.finalApprover === undefined ? (before.finalApprover as unknown as FinalApproverDto | null) : dto.finalApprover,
     };
-    const steps = await this.validateRule(auth, merged);
+    const { steps, finalApprover } = await this.validateRule(auth, merged);
     const r = await this.prisma.approvalRule.update({
       where: { id },
       data: {
@@ -260,6 +298,7 @@ export class ApprovalSettingsService {
         maxAmount: merged.maxAmount,
         departmentId: merged.departmentId,
         steps: steps as unknown as Prisma.InputJsonValue,
+        finalApprover: finalApprover ? (finalApprover as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
         locked: dto.locked,
         priority: dto.priority,
         isActive: dto.isActive,
@@ -349,7 +388,12 @@ export class ApprovalSettingsService {
     const rules = await this.prisma.approvalRule.findMany({
       where: { organizationId, type, isActive: true, OR: [{ departmentId: null }, ...(deptId ? [{ departmentId: deptId }] : [])] },
     });
-    const hits = rules.filter((r) => (!r.minAmount || amt.greaterThanOrEqualTo(r.minAmount)) && (!r.maxAmount || amt.lessThan(r.maxAmount)));
+    // 전결 규정(전결권자 지정)은 금액이 없으면 '상한 없는 구간'(가장 높은 결재권자)으로 본다 — 금액 미입력 문서가 낮은 전결로 처리되지 않도록
+    const noAmount = !amount;
+    const hits = rules.filter((r) => {
+      if (noAmount && r.finalApprover != null) return !r.maxAmount;
+      return (!r.minAmount || amt.greaterThanOrEqualTo(r.minAmount)) && (!r.maxAmount || amt.lessThan(r.maxAmount));
+    });
     const score = (r: ApprovalRule) => (r.departmentId ? 2 : 0) + (r.minAmount || r.maxAmount ? 1 : 0);
     hits.sort((a, b) => score(b) - score(a) || a.priority - b.priority || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
     return hits[0] ?? null;
@@ -357,9 +401,101 @@ export class ApprovalSettingsService {
 
   async match(organizationId: string, requesterId: string, type: ApprovalType, amount: string | null | undefined): Promise<RuleMatch> {
     const rule = await this.findRule(organizationId, requesterId, type, amount);
-    if (!rule) return { rule: null, approverIds: [], steps: [] };
-    const r = await this.resolveSteps(organizationId, requesterId, rule.steps as unknown as RuleStep[]);
-    return { rule: { id: rule.id, name: rule.name, description: rule.description, locked: rule.locked }, ...r };
+    if (!rule) return { rule: null, approverIds: [], steps: [], summary: null };
+    const final = ruleFinal(rule);
+    const head = { id: rule.id, name: rule.name, description: rule.description, locked: rule.locked, mode: final ? ('DELEGATION' as const) : ('STEPS' as const) };
+    if (!final) {
+      const r = await this.resolveSteps(organizationId, requesterId, rule.steps as unknown as RuleStep[]);
+      return { rule: head, ...r, summary: `전결 규정 「${rule.name}」${rule.locked ? ' (결재선 고정)' : ''}` };
+    }
+    const line = await this.delegationLine(organizationId, requesterId, final);
+    const steps: ResolvedStep[] = line.approverIds.map((id, i) => {
+      const last = i === line.approverIds.length - 1;
+      if (!last) return { kind: 'DEPT_HEAD', approverId: id };
+      if (line.escalated) return { kind: 'ROLE', roleKey: 'OWNER', approverId: id };
+      return { kind: final.kind, ...(final.roleKey ? { roleKey: final.roleKey } : {}), ...(final.userId ? { userId: final.userId } : {}), approverId: id };
+    });
+    if (!line.approverIds.length) steps.push({ kind: final.kind, ...(final.roleKey ? { roleKey: final.roleKey } : {}), approverId: null, skipped: 'unresolved' });
+    const finalName = line.finalApproverId
+      ? (await this.prisma.user.findUnique({ where: { id: line.finalApproverId }, select: { name: true } }))?.name ?? null
+      : null;
+    const roleName = final.roleKey
+      ? (await this.prisma.role.findFirst({ where: { organizationId, key: final.roleKey }, select: { name: true } }))?.name ?? final.roleKey
+      : null;
+    const who = final.kind === 'ROLE' ? roleName : FINAL_LABEL[final.kind];
+    const summary = line.escalated
+      ? `전결 규정 「${rule.name}」 — 전결권자(${who})를 찾지 못해 ${finalName ? `대표(${finalName})` : '대표'} 결재`
+      : `전결 규정 「${rule.name}」 — 최종 결재자: ${who}${finalName ? `(${finalName})` : ''} 전결`;
+    return { rule: head, approverIds: line.approverIds, steps, summary, escalated: line.escalated };
+  }
+
+  /** 기안자 부서부터 위로 부서장 계통 (활성 구성원, 역할 순위 포함). 기안자 본인도 포함될 수 있다 */
+  private async headChain(organizationId: string, requesterId: string): Promise<ChainMember[]> {
+    const m = await this.prisma.membership.findUnique({
+      where: { organizationId_userId: { organizationId, userId: requesterId } },
+      select: { departmentId: true },
+    });
+    const managers: string[] = [];
+    let deptId = m?.departmentId ?? null;
+    for (let depth = 0; deptId && depth < 10; depth++) {
+      const d = await this.prisma.department.findFirst({ where: { id: deptId, organizationId, deletedAt: null }, select: { managerId: true, parentId: true } });
+      if (!d) break;
+      if (d.managerId && !managers.includes(d.managerId)) managers.push(d.managerId);
+      deptId = d.parentId;
+    }
+    if (!managers.length) return [];
+    const rows = await this.prisma.membership.findMany({
+      where: { ...activeMember(organizationId), userId: { in: managers } },
+      select: { userId: true, role: { select: { rank: true } } },
+    });
+    const rank = new Map(rows.map((r) => [r.userId, r.role.rank]));
+    return managers.filter((id) => rank.has(id)).map((id) => ({ userId: id, rank: rank.get(id)! }));
+  }
+
+  private async memberRank(organizationId: string, userId: string): Promise<ChainMember | null> {
+    const r = await this.prisma.membership.findFirst({ where: { ...activeMember(organizationId), userId }, select: { userId: true, role: { select: { rank: true } } } });
+    return r ? { userId: r.userId, rank: r.role.rank } : null;
+  }
+
+  /** 전결 규정 결재선 (부서장 계통 + 전결권자, 전결권자가 없으면 대표) */
+  async delegationLine(organizationId: string, requesterId: string, final: RuleStep) {
+    const chain = await this.headChain(organizationId, requesterId);
+    let target: ChainMember | null = null;
+    if (final.kind === 'ROLE' && final.roleKey) {
+      const id = await this.resolveRole(organizationId, final.roleKey, requesterId);
+      target = id ? await this.memberRank(organizationId, id) : null;
+    } else if (final.kind === 'USER' && final.userId) {
+      target = await this.memberRank(organizationId, final.userId);
+    }
+    const ownerId = await this.resolveRole(organizationId, 'OWNER', requesterId);
+    const fallback = ownerId ? await this.memberRank(organizationId, ownerId) : null;
+    return buildDelegationLine({ requesterId, chain, finalKind: final.kind, final: target, fallback });
+  }
+
+  /**
+   * 작성·수정·상신 시 결재선 결정.
+   * - 맞는 규정 없음: 직접 지정한 결재선 그대로
+   * - 결재선 직접 지정 규정: 잠긴 규정이면 결재선이 규정과 같아야 한다(아니면 400), 결재선은 그대로
+   * - 전결 규정: 잠겼거나 결재선이 비어 있으면 규정 결재선, 아니면 직접 지정한 결재선을 전결권자에서 끊는다
+   *   (전결권자가 들어 있지 않으면 규정 결재선으로 바꾼다)
+   */
+  async resolveLine(organizationId: string, requesterId: string, type: ApprovalType, amount: string | null | undefined, manual: string[]): Promise<ResolvedLine> {
+    const m = await this.match(organizationId, requesterId, type, amount);
+    if (!m.rule) return { ruleId: null, approverIds: manual, summary: null };
+    if (m.rule.mode === 'STEPS') {
+      if (m.rule.locked && m.approverIds.length) {
+        const same = m.approverIds.length === manual.length && m.approverIds.every((id, i) => manual[i] === id);
+        if (!same) throw new BadRequestException(`전결 규정 「${m.rule.name}」에 따라 결재선을 바꿀 수 없습니다. 규정의 결재선을 사용하세요.`);
+      }
+      return { ruleId: m.rule.id, approverIds: manual, summary: m.summary };
+    }
+    if (!m.approverIds.length) {
+      if (!manual.length) throw new BadRequestException(`전결 규정 「${m.rule.name}」의 결재선을 만들 수 없습니다. 결재자를 직접 지정하세요.`);
+      return { ruleId: m.rule.id, approverIds: manual, summary: `${m.summary ?? ''} — 결재자를 찾지 못해 직접 지정한 결재선 사용`.trim() };
+    }
+    const built = { approverIds: m.approverIds, finalApproverId: m.approverIds[m.approverIds.length - 1], escalated: !!m.escalated };
+    const approverIds = m.rule.locked ? built.approverIds : trimManualLine(manual, built);
+    return { ruleId: m.rule.id, approverIds, summary: m.summary };
   }
 
   /** 작성 화면용 미리보기 (결재자 이름 포함) */
@@ -376,12 +512,6 @@ export class ApprovalSettingsService {
    * 반환: 적용된 규정 ID (없으면 null)
    */
   async enforce(organizationId: string, requesterId: string, type: ApprovalType, amount: string | null | undefined, approverIds: string[]): Promise<string | null> {
-    const m = await this.match(organizationId, requesterId, type, amount);
-    if (!m.rule) return null;
-    if (m.rule.locked && m.approverIds.length) {
-      const same = m.approverIds.length === approverIds.length && m.approverIds.every((id, i) => approverIds[i] === id);
-      if (!same) throw new BadRequestException(`전결 규정 「${m.rule.name}」에 따라 결재선을 바꿀 수 없습니다. 규정의 결재선을 사용하세요.`);
-    }
-    return m.rule.id;
+    return (await this.resolveLine(organizationId, requesterId, type, amount, approverIds)).ruleId;
   }
 }

@@ -1,11 +1,13 @@
+import { MediaProvider } from '@/components/site/cms-image';
 import { getSite } from '@/components/site/data';
 import { SiteFooter } from '@/components/site/site-footer';
 import { SiteHeader } from '@/components/site/site-header';
 import { previewViewer } from '@/lib/cms-preview';
 
 /**
- * 공개 페이지는 요청 시 렌더링한다(빌드 시점에 API 가 없어도 빈 페이지가 캐시되지 않도록).
- * API 응답은 publicFetch 의 데이터 캐시(revalidate 60초)로 캐싱된다.
+ * 공개 페이지는 요청 시 렌더링한다: 요청별 nonce CSP(middleware.ts)는 정적 HTML 에 넣을 수 없고,
+ * 빌드 시점에 API 가 없어도 빈 페이지가 캐시되지 않아야 한다.
+ * 대신 데이터는 publicFetch 의 태그 캐시(CMS 변경 시 즉시 무효화 + 60초 시간 기반 갱신)로 DB 조회를 줄인다.
  */
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +39,9 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         </div>
       )}
       <SiteHeader nav={nav} cta={site?.cta} />
-      <main id="main" className="flex-1">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+        <MediaProvider media={site?.media}>{children}</MediaProvider>
+      </main>
       <SiteFooter site={site ? { ...site, nav } : { name: 'OOGAM', nav, footer: null, seo: { title: null, description: null, ogImageUrl: null } }} />
     </div>
   );

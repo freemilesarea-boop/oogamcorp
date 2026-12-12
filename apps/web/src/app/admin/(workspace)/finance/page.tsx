@@ -15,6 +15,7 @@ export default function FinanceDashboardPage() {
           <>
             <Button variant="outline" asChild><Link href="/admin/finance/budgets">예산</Link></Button>
             <Button variant="outline" asChild><Link href="/admin/finance/transactions">거래</Link></Button>
+            <Button variant="outline" asChild><Link href="/admin/finance/business-report">경영 리포트</Link></Button>
           </>
         }
       />
