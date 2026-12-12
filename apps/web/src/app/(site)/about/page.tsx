@@ -25,7 +25,7 @@ export default async function AboutPage() {
       <PageIntro label={page.content.label || 'About'} title={page.content.heading || page.title} lead={page.content.lead} />
       {page.content.imageUrl && (
         <div className="container-site pt-12">
-          <CmsImage src={page.content.imageUrl} alt="" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
+          <CmsImage src={page.content.imageUrl} alt="" sizes="(min-width: 1440px) 1360px, 100vw" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
         </div>
       )}
       {page.content.body && (

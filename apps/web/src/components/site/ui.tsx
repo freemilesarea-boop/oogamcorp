@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { CmsImage } from './cms-image';
 import { EMPLOYMENT_TYPE_LABELS, POST_TYPE_LABELS, type CareerMeta, type PublicBrand, type PublicPortfolioItem, type PublicPost } from './types';
 
 export function formatDate(iso: string | null | undefined): string {
@@ -73,11 +74,8 @@ export function ArrowLink({ href, children, invert, className }: { href: string;
   );
 }
 
-/** 외부 URL 이미지 (CMS 입력) — 지연 로딩 일반 img */
-export function CmsImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" className={className} />;
-}
+/** CMS 이미지 (next/image) — cms-image.tsx */
+export { CmsImage } from './cms-image';
 
 export function BrandCard({ brand, index }: { brand: PublicBrand; index: number }) {
   return (
@@ -91,7 +89,7 @@ export function BrandCard({ brand, index }: { brand: PublicBrand; index: number 
       </div>
       <div className="flex flex-1 items-center justify-center py-6">
         {brand.logoUrl ? (
-          <CmsImage src={brand.logoUrl} alt={`${brand.name} 로고`} className="max-h-16 max-w-[70%] object-contain transition duration-500 group-hover:invert" />
+          <CmsImage src={brand.logoUrl} alt={`${brand.name} 로고`} width={320} height={128} sizes="240px" className="h-auto max-h-16 w-auto max-w-[70%] object-contain transition duration-500 group-hover:invert" />
         ) : (
           <span className="text-center text-3xl font-semibold tracking-[-0.03em] md:text-4xl">{brand.name}</span>
         )}
@@ -109,7 +107,7 @@ export function PortfolioCard({ item, priority }: { item: PublicPortfolioItem; p
     <article className="group">
       <div className="relative aspect-[4/3] overflow-hidden bg-gray-100">
         {item.imageUrl ? (
-          <CmsImage src={item.imageUrl} alt={item.title} className="size-full object-cover transition-transform duration-700 ease-[var(--ease-out-expo)] group-hover:scale-[1.03]" />
+          <CmsImage src={item.imageUrl} alt={item.title} fill sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw" className="object-cover transition-transform duration-700 ease-[var(--ease-out-expo)] group-hover:scale-[1.03]" />
         ) : (
           <div className="flex size-full items-end bg-gray-100 p-6">
             <span className="text-2xl font-semibold tracking-[-0.03em] text-gray-300">{item.title}</span>

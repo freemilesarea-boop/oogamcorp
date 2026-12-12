@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getBrand, seoMetadata } from '@/components/site/data';
+import { JsonLd } from '@/components/site/json-ld';
+import { breadcrumbJsonLd } from '@/components/site/seo';
+import { siteUrl } from '@/lib/server-api';
 import { Markdown, safeHref } from '@/components/site/markdown';
 import { CmsImage, PortfolioCard, SectionLabel } from '@/components/site/ui';
 
@@ -30,6 +33,7 @@ export default async function BrandPage({ params }: Props) {
 
   return (
     <>
+      <JsonLd data={breadcrumbJsonLd([{ name: 'Home', path: '/' }, { name: 'Brands', path: '/brands' }, { name: brand.name, path: `/brands/${encodeURIComponent(brand.slug)}` }], siteUrl)} />
       <section className="border-b border-gray-150 pb-14 pt-32 md:pb-20 md:pt-44">
         <div className="container-site grid grid-cols-12 gap-x-6 gap-y-8">
           <nav aria-label="경로" className="col-span-12 text-xs text-gray-500">
@@ -38,7 +42,7 @@ export default async function BrandPage({ params }: Props) {
             <span aria-current="page">{brand.name}</span>
           </nav>
           <div className="col-span-12 flex animate-fade-up items-center gap-6 lg:col-span-9">
-            {brand.logoUrl && <CmsImage src={brand.logoUrl} alt="" className="size-16 shrink-0 object-contain md:size-24" />}
+            {brand.logoUrl && <CmsImage src={brand.logoUrl} alt="" decorative width={192} height={192} sizes="96px" className="size-16 shrink-0 object-contain md:size-24" />}
             <h1 className="text-[clamp(2.75rem,8vw,7rem)] font-semibold leading-[0.95] tracking-[-0.05em]">{brand.name}</h1>
           </div>
           <div className="col-span-12 flex flex-col justify-end gap-4 text-sm lg:col-span-3 lg:items-end">
@@ -54,7 +58,7 @@ export default async function BrandPage({ params }: Props) {
       </section>
       {brand.imageUrl && (
         <div className="container-site pt-12">
-          <CmsImage src={brand.imageUrl} alt={`${brand.name} 대표 이미지`} className="aspect-[16/9] w-full bg-gray-100 object-cover" />
+          <CmsImage src={brand.imageUrl} alt={`${brand.name} 대표 이미지`} priority sizes="(min-width: 1440px) 1360px, 100vw" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
         </div>
       )}
       {brand.description && (
@@ -69,6 +73,7 @@ export default async function BrandPage({ params }: Props) {
         <section className="border-t border-gray-150 py-20 md:py-28">
           <div className="container-site">
             <SectionLabel className="mb-12">Projects</SectionLabel>
+            <h2 className="sr-only">{brand.name} 프로젝트</h2>
             <div className="grid grid-cols-1 gap-x-6 gap-y-14 md:grid-cols-2 lg:grid-cols-3">
               {brand.portfolio.map((p) => <PortfolioCard key={p.id} item={p} />)}
             </div>

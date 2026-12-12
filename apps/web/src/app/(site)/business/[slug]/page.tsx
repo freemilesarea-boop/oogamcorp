@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getBusinessArea, getBusinessAreas, seoMetadata } from '@/components/site/data';
+import { JsonLd } from '@/components/site/json-ld';
+import { breadcrumbJsonLd } from '@/components/site/seo';
+import { siteUrl } from '@/lib/server-api';
 import { Markdown, safeHref } from '@/components/site/markdown';
 import { CmsImage, SectionLabel } from '@/components/site/ui';
 
@@ -30,6 +33,7 @@ export default async function BusinessAreaPage({ params }: Props) {
 
   return (
     <>
+      <JsonLd data={breadcrumbJsonLd([{ name: 'Home', path: '/' }, { name: 'Business', path: '/business' }, { name: area.title, path: `/business/${encodeURIComponent(area.slug)}` }], siteUrl)} />
       <section className="border-b border-gray-150 pb-14 pt-32 md:pb-20 md:pt-44">
         <div className="container-site grid grid-cols-12 gap-x-6 gap-y-8">
           <nav aria-label="경로" className="col-span-12 text-xs text-gray-500">
@@ -53,7 +57,7 @@ export default async function BusinessAreaPage({ params }: Props) {
       </section>
       {area.imageUrl && (
         <div className="container-site pt-12">
-          <CmsImage src={area.imageUrl} alt={`${area.title} 대표 이미지`} className="aspect-[16/9] w-full bg-gray-100 object-cover" />
+          <CmsImage src={area.imageUrl} alt={`${area.title} 대표 이미지`} priority sizes="(min-width: 1440px) 1360px, 100vw" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
         </div>
       )}
       {area.body && (

@@ -1,9 +1,8 @@
 import 'server-only';
-import type { Metadata } from 'next';
 import { cache } from 'react';
 import { publicFetch } from '@/lib/server-api';
 import type {
-  GenericContent, HomeData, PublicBusinessArea, PostType, PublicBrand, PublicPage, PublicPaginated, PublicPortfolioItem, PublicPost, Seo, SiteInfo, SitemapData,
+  GenericContent, HomeData, PublicBusinessArea, PostType, PublicBrand, PublicPage, PublicPaginated, PublicPortfolioItem, PublicPost, SiteInfo, SitemapData,
 } from './types';
 
 /** 공개 API 조회 (null = API 불가/미게시). 가짜 데이터로 대체하지 않는다. */
@@ -25,22 +24,8 @@ export const getPosts = cache((type: PostType | undefined, page = 1, pageSize = 
 export const getPost = cache((type: PostType, slug: string) => publicFetch<PublicPost>(`/posts/${type}/${encodeURIComponent(slug)}`));
 export const getSitemap = () => publicFetch<SitemapData>('/sitemap');
 
-/** CMS SEO 필드 → Next Metadata (OpenGraph 포함) */
-export function seoMetadata(opts: { seo?: Partial<Seo> | null; fallbackTitle: string; fallbackDescription?: string; path: string; image?: string | null; type?: 'website' | 'article' }): Metadata {
-  const title = opts.seo?.title || opts.fallbackTitle;
-  const description = opts.seo?.description || opts.fallbackDescription;
-  const image = opts.seo?.ogImageUrl || opts.image || undefined;
-  return {
-    title: { absolute: title.includes('OOGAM') ? title : `${title} | OOGAM` },
-    description,
-    alternates: { canonical: opts.path },
-    openGraph: {
-      title, description, url: opts.path, type: opts.type ?? 'website', siteName: 'OOGAM', locale: 'ko_KR',
-      ...(image ? { images: [{ url: image }] } : {}),
-    },
-    twitter: { card: image ? 'summary_large_image' : 'summary', title, description },
-  };
-}
+/** CMS SEO 필드 → Next Metadata — seo.ts (순수 함수, 테스트 가능) */
+export { seoMetadata } from './seo';
 
 /** 첫 문단을 메타 설명으로 */
 export function excerptOf(text: string | null | undefined, max = 150): string | undefined {

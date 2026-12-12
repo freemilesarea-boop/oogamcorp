@@ -106,7 +106,15 @@ export class PublicSiteController {
     return this.site.sitemap();
   }
 
-  /** 문의 접수 — IP 당 10분 5회 제한, 허니팟, 개인정보 동의 필수 */
+  /** 문의 양식 토큰 (폼을 연 시각 서명) + 현재 개인정보 안내문 버전 */
+  @Throttle({ default: { limit: limit(60), ttl: 600_000 } })
+  @Get('inquiries/form')
+  @Header('Cache-Control', 'no-store')
+  inquiryForm() {
+    return this.site.inquiryForm();
+  }
+
+  /** 문의 접수 — IP 당 10분 5회 제한(메모리 + DB), 허니팟, 양식 토큰·작성 시간 검사, 개인정보 동의(버전) 필수 */
   @SkipCsrf()
   @Throttle({ default: { limit: limit(5), ttl: 600_000 } })
   @Post('inquiries')
