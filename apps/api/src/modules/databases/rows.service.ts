@@ -255,6 +255,37 @@ export class RowsService {
     return { ok: true };
   }
 
+  /** 일괄 삭제 (휴지통 이동). 이 DB 의 살아 있는 행만 대상 */
+  async removeMany(auth: AuthContext, databaseId: string, ids: string[]) {
+    await this.dbs.requireDb(auth, databaseId, 'edit');
+    const unique = [...new Set(ids)];
+    const rows = await this.prisma.databaseRow.findMany({ where: { databaseId, id: { in: unique }, deletedAt: null }, select: { id: true } });
+    if (rows.length !== unique.length) throw new BadRequestException('이미 삭제되었거나 이 데이터베이스의 행이 아닌 항목이 포함되어 있습니다.');
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.databaseRow.updateMany({ where: { id: { in: unique } }, data: { deletedAt: now, updatedById: auth.userId } });
+      for (const id of unique) {
+        await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.DATABASE_ROW, entityId: id, action: 'row.deleted', actorId: auth.userId, changes: { databaseId, bulk: true } }, tx);
+      }
+    });
+    return { ok: true, count: unique.length };
+  }
+
+  /** 삭제 되돌리기: 이 DB 에서 삭제된 행만 복원 */
+  async restoreMany(auth: AuthContext, databaseId: string, ids: string[]) {
+    await this.dbs.requireDb(auth, databaseId, 'edit');
+    const unique = [...new Set(ids)];
+    const rows = await this.prisma.databaseRow.findMany({ where: { databaseId, id: { in: unique }, deletedAt: { not: null } }, select: { id: true } });
+    if (!rows.length) throw new NotFoundException('복원할 행이 없습니다.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.databaseRow.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { deletedAt: null, updatedById: auth.userId } });
+      for (const r of rows) {
+        await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.DATABASE_ROW, entityId: r.id, action: 'row.restored', actorId: auth.userId, changes: { databaseId } }, tx);
+      }
+    });
+    return { ok: true, count: rows.length };
+  }
+
   /** 일괄 순서 변경: orderedIds 순서대로 position 재부여 */
   async reorder(auth: AuthContext, databaseId: string, orderedIds: string[]) {
     await this.dbs.requireDb(auth, databaseId, 'edit');

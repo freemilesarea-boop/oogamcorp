@@ -1,5 +1,5 @@
 'use client';
-import { ChevronLeft, Download, MoreHorizontal, Plus, Save, Search, Upload } from 'lucide-react';
+import { ChevronLeft, Download, MoreHorizontal, Plus, Save, Search, Trash2, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { useDatabase, useDbMutations, useRows } from './api';
+import { useDatabase, useDatabaseLifecycle, useDbMutations, useRows } from './api';
 import { BoardView } from './board-view';
 import { ImportDialog, ViewDialog } from './dialogs';
 import { ViewControls } from './filter-sort';
@@ -33,6 +33,7 @@ export function DatabasePage({ id }: { id: string }) {
   const params = useSearchParams();
   const db = useDatabase(id);
   const mutations = useDbMutations(id);
+  const lifecycle = useDatabaseLifecycle();
   const [viewId, setViewId] = useState<string | null>(params.get('view'));
   const [draft, setDraft] = useState<ViewConfig>({});
   const [q, setQ] = useState('');
@@ -111,7 +112,25 @@ export function DatabasePage({ id }: { id: string }) {
   return (
     <div className="min-w-0">
       <Link href="/admin/databases" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" />데이터베이스</Link>
-      <header className="mb-5">
+      <header className="relative mb-5 pr-10">
+        {canEdit && (
+          <DropdownMenu>
+            <DropdownMenuTrigger className="absolute right-0 top-0 rounded-md p-2 text-muted-foreground hover:bg-muted" aria-label="데이터베이스 메뉴"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setEditingName(true)}>이름 변경</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="text-danger" onSelect={() => {
+                if (!window.confirm(`"${d.name}" 데이터베이스를 삭제할까요?\n항목 ${d.rowCount.toLocaleString()}개가 함께 휴지통으로 이동합니다. 데이터베이스 목록의 휴지통에서 복원할 수 있습니다.`)) return;
+                lifecycle.remove.mutate(id, {
+                  onSuccess: () => {
+                    toast.success('데이터베이스를 휴지통으로 옮겼습니다.', { action: { label: '되돌리기', onClick: () => lifecycle.restore.mutate(id) } });
+                    router.push('/admin/databases');
+                  },
+                });
+              }}><Trash2 />데이터베이스 삭제</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {editingName && canEdit ? (
           <form onSubmit={(e) => {
             e.preventDefault();

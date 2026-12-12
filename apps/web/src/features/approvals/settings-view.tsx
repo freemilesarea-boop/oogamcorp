@@ -57,6 +57,11 @@ function TemplatesPanel() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['approvals', 'templates'] }); toast.success('변경했습니다.'); },
     onError: (e: Error) => toast.error(e.message),
   });
+  const remove = useMutation({
+    mutationFn: (t: ApprovalTemplate) => apiDelete(`/approvals/settings/templates/${t.id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['approvals', 'templates'] }); toast.success('양식을 삭제했습니다.'); },
+    onError: (e: Error) => toast.error(e.message),
+  });
   return (
     <>
       <div className="mb-3 flex items-center gap-2">
@@ -68,7 +73,7 @@ function TemplatesPanel() {
       ) : (
         <Table>
           <THead>
-            <TR><TH>양식</TH><TH>종류</TH><TH>금액</TH><TH>기본 결재선</TH><TH>상태</TH><TH className="w-40" /></TR>
+            <TR><TH>양식</TH><TH>종류</TH><TH>금액</TH><TH>기본 결재선</TH><TH>상태</TH><TH className="w-48" /></TR>
           </THead>
           <TBody>
             {list.data.map((t) => (
@@ -84,6 +89,7 @@ function TemplatesPanel() {
                 <TD className="text-right">
                   <Button size="sm" variant="ghost" onClick={() => setEditing(t)}>수정</Button>
                   <Button size="sm" variant="ghost" onClick={() => toggle.mutate(t)}>{t.isActive ? '사용 중지' : '다시 사용'}</Button>
+                  <Button size="icon-sm" variant="ghost" aria-label={`${t.name} 삭제`} onClick={() => confirm(`「${t.name}」 양식을 삭제할까요?\n이 양식으로 작성된 결재가 있으면 삭제되지 않으니 사용 중지하세요.`) && remove.mutate(t)}><Trash2 /></Button>
                 </TD>
               </TR>
             ))}

@@ -36,6 +36,13 @@ export class ApprovalSettingsController {
     return this.settings.updateTemplate(u, id, dto);
   }
 
+  /** 한 번도 쓰이지 않은 양식만 삭제. 사용된 양식은 409 (사용 중지로 숨김) */
+  @RequirePermissions('approvals.manage')
+  @Delete('templates/:id')
+  removeTemplate(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.settings.removeTemplate(u, id);
+  }
+
   @RequirePermissions('approvals.manage')
   @Get('rules')
   rules(@CurrentUser() u: AuthContext) {

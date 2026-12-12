@@ -6,8 +6,8 @@
 
 -- 업무·프로젝트 템플릿: 작성자/관리자가 삭제할 수 있다
 grant select, insert, update, delete on oogam.work_templates to oogam_app;
--- 결재 양식은 사용 중지(isActive=false)만 한다
-grant select, insert, update on oogam.approval_templates to oogam_app;
+-- 결재 양식: 사용 중지(isActive=false), 한 번도 쓰이지 않은 양식만 삭제
+grant select, insert, update, delete on oogam.approval_templates to oogam_app;
 -- 전결 규정은 삭제 API 가 있다
 grant select, insert, update, delete on oogam.approval_rules to oogam_app;
 -- 연차 사용 촉진 증빙: 추가 전용(전달 시각 deliveredAt 만 UPDATE)
