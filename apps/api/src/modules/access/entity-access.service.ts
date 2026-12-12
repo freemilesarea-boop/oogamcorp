@@ -135,6 +135,10 @@ export class EntityAccessService {
       }
       case 'CMS':
         return auth.permissions.has(need === 'edit' ? 'cms.write' : 'cms.read');
+      case 'CONTRACT': {
+        if (!auth.permissions.has(need === 'edit' ? 'crm.write' : 'crm.read')) return false;
+        return (await this.prisma.contract.count({ where: { id, organizationId: auth.organizationId, deletedAt: null } })) > 0;
+      }
       case 'USER':
       case 'DEPARTMENT':
         return need === 'view' ? auth.permissions.has('employees.read') : auth.permissions.has('employees.manage');

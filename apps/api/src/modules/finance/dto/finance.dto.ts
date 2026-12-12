@@ -100,6 +100,7 @@ export class TransactionQueryDto extends PaginationQueryDto {
   @IsOptional() @IsUUID() businessUnitId?: string;
   @IsOptional() @IsUUID() projectId?: string;
   @IsOptional() @IsUUID() departmentId?: string;
+  @IsOptional() @IsUUID() clientId?: string;
 }
 
 export class AllocationDto {
@@ -114,6 +115,8 @@ export class CreateTransactionDto {
   @IsOptional() @IsUUID() projectId?: string | null;
   @IsOptional() @IsUUID() departmentId?: string | null;
   @IsOptional() @IsString() @MaxLength(200) counterparty?: string | null;
+  /** 거래처 (9단계, 선택) */
+  @IsOptional() @IsUUID() clientId?: string | null;
   @IsString() @MinLength(1) @MaxLength(1000) description: string;
   @Matches(AMOUNT_REGEX, AMOUNT_MSG) supplyAmount: string;
   @IsOptional() @Matches(AMOUNT_REGEX, AMOUNT_MSG) vatAmount?: string;
@@ -133,6 +136,7 @@ export class UpdateTransactionDto {
   @IsOptional() @IsUUID() projectId?: string | null;
   @IsOptional() @IsUUID() departmentId?: string | null;
   @IsOptional() @IsString() @MaxLength(200) counterparty?: string | null;
+  @IsOptional() @IsUUID() clientId?: string | null;
   @IsOptional() @IsString() @MinLength(1) @MaxLength(1000) description?: string;
   @IsOptional() @Matches(AMOUNT_REGEX, AMOUNT_MSG) supplyAmount?: string;
   @IsOptional() @Matches(AMOUNT_REGEX, AMOUNT_MSG) vatAmount?: string;

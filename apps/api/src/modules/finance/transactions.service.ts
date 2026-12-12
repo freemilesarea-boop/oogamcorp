@@ -13,6 +13,7 @@ import { FinanceRepository, fromMinor, minorOf, money, sumMinor } from './financ
 
 const txInclude = {
   businessUnit: { select: { id: true, name: true, code: true } },
+  client: { select: { id: true, name: true } },
   allocations: {
     include: { budgetLine: { select: { id: true, category: true, budget: { select: { id: true, name: true, fiscalYear: true } } } } },
     orderBy: { createdAt: 'asc' },
@@ -49,6 +50,8 @@ export class TransactionsService {
       projectId: t.projectId,
       departmentId: t.departmentId,
       counterparty: t.counterparty,
+      clientId: t.clientId,
+      client: t.client,
       description: t.description,
       supplyAmount: money(t.supplyAmount),
       vatAmount: money(t.vatAmount),
@@ -100,6 +103,7 @@ export class TransactionsService {
       ...(q.businessUnitId ? { businessUnitId: q.businessUnitId } : {}),
       ...(q.projectId ? { projectId: q.projectId } : {}),
       ...(q.departmentId ? { departmentId: q.departmentId } : {}),
+      ...(q.clientId ? { clientId: q.clientId } : {}),
       ...(q.q ? { OR: [{ description: { contains: q.q, mode: 'insensitive' } }, { counterparty: { contains: q.q, mode: 'insensitive' } }] } : {}),
     };
   }
@@ -182,6 +186,7 @@ export class TransactionsService {
           projectId: dto.projectId ?? null,
           departmentId: dto.departmentId ?? null,
           counterparty: dto.counterparty ?? null,
+          clientId: dto.clientId ?? null,
           description: dto.description,
           ...amounts,
           evidenceFileId: dto.evidenceFileId ?? null,
@@ -213,6 +218,7 @@ export class TransactionsService {
       projectId: dto.projectId,
       departmentId: dto.departmentId,
       counterparty: dto.counterparty,
+      clientId: dto.clientId,
       description: dto.description,
       evidenceFileId: dto.evidenceFileId,
       ...amounts,
@@ -339,7 +345,7 @@ export class TransactionsService {
     const header = ['거래일', '구분', '상태', '사업 구분', '프로젝트', '부서', '거래처', '적요', '공급가액', '부가세', '합계', '등록자', '승인자'];
     const lines = decorated.map((t) => [
       t.txDate.toISOString().slice(0, 10), TYPE[t.type], STATUS[t.status], t.businessUnit?.name, t.project?.name,
-      t.department?.name, t.counterparty, t.description, t.supplyAmount, t.vatAmount, t.totalAmount,
+      t.department?.name, t.counterparty ?? t.client?.name, t.description, t.supplyAmount, t.vatAmount, t.totalAmount,
       t.createdBy?.name, t.approvedBy?.name,
     ].map(esc).join(','));
     await this.audit.forUser(auth, 'finance.transaction.exported', { metadata: { count: rows.length } });

@@ -1,6 +1,6 @@
 import type { PermissionKey } from '@oogam/shared';
 import {
-  Bell, Building2, Calendar, CalendarCheck, Clock, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, Inbox, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
+  Bell, Building2, Calendar, CalendarCheck, Clock, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, Handshake, Inbox, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -33,6 +33,13 @@ export const NAV: NavItem[] = [
       { href: '/admin/finance', label: '재무 대시보드' },
       { href: '/admin/finance/budgets', label: '예산' },
       { href: '/admin/finance/transactions', label: '매출·지출' },
+    ],
+  },
+  {
+    href: '/admin/crm', label: '거래처', icon: Handshake, perm: 'crm.read',
+    children: [
+      { href: '/admin/crm', label: '거래처' },
+      { href: '/admin/crm/contracts', label: '계약' },
     ],
   },
   { href: '/admin/employees', label: '직원', icon: Users, perm: 'employees.read' },
@@ -98,6 +105,7 @@ export const BACKOFFICE_NAV: NavItem[] = [
   { ...byHref('/admin/leave'), section: '근태' },
   { ...byHref('/admin/approvals'), section: BIZ },
   { ...byHref('/admin/finance'), section: BIZ },
+  { ...byHref('/admin/crm'), section: BIZ },
   ...WORKSPACE_NAV.filter((n) => n.section !== WS),
 ];
 
@@ -123,6 +131,7 @@ const LABELS: Record<string, string> = {
   announcements: '공지', files: '파일', cms: '홈페이지 CMS', brands: '브랜드', pages: '페이지', posts: '뉴스·채용',
   inquiries: '문의 접수', 'business-areas': '사업 영역', settings: '설정', permissions: '역할·권한', 'audit-logs': '감사 로그', notifications: '알림', search: '검색',
   reports: '받은 리포트', integrations: '외부 연동',
+  crm: '거래처', contracts: '계약',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {

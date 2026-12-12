@@ -68,7 +68,7 @@ export class FinanceExportService {
       businessUnit: t.businessUnit?.name ?? '',
       project: t.project?.name ?? '',
       department: t.department?.name ?? '',
-      counterparty: t.counterparty ?? '',
+      counterparty: t.counterparty ?? t.client?.name ?? '',
       description: t.description,
       supply: num(t.supplyAmount),
       vat: num(t.vatAmount),

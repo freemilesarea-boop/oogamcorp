@@ -12,7 +12,7 @@ import { Switch } from '@/components/ui/misc';
 import { apiPatch, apiPost } from '@/lib/api';
 import { useDepartments } from '@/lib/directory';
 import { toDateInput } from '@/lib/utils';
-import { financeKeys, uploadFile, useBudgetLineOptions, useBusinessUnits } from './api';
+import { financeKeys, uploadFile, useBudgetLineOptions, useBusinessUnits, useFinanceClientOptions } from './api';
 import { useProjectOptions } from './budget-form';
 import { AMOUNT_RE, cleanAmount, krw } from './common';
 import type { Transaction, TxType } from './types';
@@ -45,6 +45,7 @@ function TransactionForm({ tx, onDone }: { tx?: Transaction; onDone: () => void 
   const { data: departments = [] } = useDepartments();
   const { data: projects } = useProjectOptions();
   const { data: lineOptions = [] } = useBudgetLineOptions();
+  const { data: clientOptions = [] } = useFinanceClientOptions();
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [txDate, setTxDate] = useState(tx ? toDateInput(tx.txDate) : new Date().toISOString().slice(0, 10));
@@ -53,6 +54,7 @@ function TransactionForm({ tx, onDone }: { tx?: Transaction; onDone: () => void 
   const [projectId, setProjectId] = useState(tx?.projectId ?? '');
   const [departmentId, setDepartmentId] = useState(tx?.departmentId ?? '');
   const [counterparty, setCounterparty] = useState(tx?.counterparty ?? '');
+  const [clientId, setClientId] = useState(tx?.clientId ?? '');
   const [description, setDescription] = useState(tx?.description ?? '');
   const [supply, setSupply] = useState(tx?.supplyAmount ?? '');
   const [autoVat, setAutoVat] = useState(!tx);
@@ -80,6 +82,7 @@ function TransactionForm({ tx, onDone }: { tx?: Transaction; onDone: () => void 
         projectId: projectId || null,
         departmentId: departmentId || null,
         counterparty: counterparty.trim() || null,
+        clientId: clientId || null,
         description: description.trim(),
         supplyAmount: cleanAmount(supply),
         ...(autoVat ? { autoVat: true } : { vatAmount: cleanAmount(vat) }),
@@ -154,6 +157,23 @@ function TransactionForm({ tx, onDone }: { tx?: Transaction; onDone: () => void 
               {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </NativeSelect>
           </Field>
+          {(clientOptions.length > 0 || clientId) && (
+            <Field label="거래처 연결" htmlFor="tx-client" hint="거래처·계약 관리에 등록된 거래처">
+              <NativeSelect
+                id="tx-client"
+                value={clientId}
+                onChange={(e) => {
+                  setClientId(e.target.value);
+                  const c = clientOptions.find((o) => o.id === e.target.value);
+                  if (c && !counterparty.trim()) setCounterparty(c.name);
+                }}
+              >
+                <option value="">선택 안 함</option>
+                {tx?.client && !clientOptions.some((o) => o.id === tx.client!.id) && <option value={tx.client.id}>{tx.client.name}</option>}
+                {clientOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
         </div>
 
         <div className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-3">
