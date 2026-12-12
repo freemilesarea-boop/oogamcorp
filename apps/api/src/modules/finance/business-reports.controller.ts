@@ -5,6 +5,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { CurrentUser, Public, RequirePermissions } from '../../common/auth/decorators';
 import { loadConfig } from '../../config/configuration';
+import { CronJob } from '../monitoring/cron-job.decorator';
 import { BusinessReportsCronService } from './business-reports-cron.service';
 import { BusinessReportsExportService } from './business-reports-export.service';
 import { BusinessReportsService } from './business-reports.service';
@@ -26,6 +27,8 @@ export class BusinessReportsCronController {
 
   /** Vercel Cron: 매월 1~3일(한국 날짜) 지난달 경영 요약 알림 (CRON_SECRET 필요, 미설정 배포는 404) */
   @Public()
+  // 실행 결과를 시스템 상태(cron_runs)에 기록
+  @CronJob('finance.reports')
   @Get('cron')
   async runCron(@Headers('authorization') authz?: string) {
     const secret = loadConfig().cronSecret;
