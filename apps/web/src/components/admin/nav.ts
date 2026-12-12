@@ -1,7 +1,7 @@
 import type { PermissionKey } from '@oogam/shared';
 import {
   Bell, Building2, Calendar, CalendarCheck, Clock, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, Handshake, Inbox, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
-  ClipboardCheck, Receipt, UserRound,
+  ClipboardCheck, Receipt, UserRound, DoorOpen,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -25,6 +25,8 @@ export const NAV: NavItem[] = [
   { href: '/admin/docs', label: '문서', icon: FileText, perm: 'docs.read', shortcut: 'G O' },
   { href: '/admin/databases', label: '데이터베이스', icon: Database, perm: 'databases.read' },
   { href: '/admin/calendar', label: '캘린더', icon: Calendar, perm: 'calendar.read', shortcut: 'G C' },
+  // 11단계: 회의실·장비 예약
+  { href: '/admin/reservations', label: '예약', icon: DoorOpen, perm: 'reservations.read' },
   { href: '/admin/attendance', label: '출퇴근', icon: Clock, perm: 'attendance.use' },
   { href: '/admin/leave', label: '휴가', icon: CalendarCheck, perm: 'attendance.use' },
   { href: '/admin/approvals', label: '전자결재', icon: Stamp, perm: 'approvals.request' },
@@ -95,6 +97,7 @@ export const WORKSPACE_NAV: NavItem[] = [
   { ...byHref('/admin/messenger'), section: WS },
   { ...byHref('/admin/my-tasks'), section: WS },
   { ...byHref('/admin/calendar'), section: WS },
+  { ...byHref('/admin/reservations'), section: WS },
   { ...byHref('/admin/docs'), section: WS },
   { ...byHref('/admin/databases'), section: WS },
   { ...byHref('/admin/projects'), section: WS },
@@ -153,6 +156,7 @@ const LABELS: Record<string, string> = {
   system: '시스템 상태',
   hr: '인사', payroll: '급여명세서', checklists: '체크리스트', me: '내 정보', payslips: '급여명세서', certificates: '증명서',
   'business-report': '경영 리포트',
+  reservations: '예약',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {

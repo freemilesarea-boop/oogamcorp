@@ -52,6 +52,17 @@ export interface TaskItem {
   href: string;
 }
 
+/** 11단계: 내 회의실·장비 예약 (읽기 전용, 예약 화면에서 관리) */
+export interface BookingItem {
+  id: string;
+  title: string;
+  startAt: string;
+  endAt: string;
+  status: 'PENDING' | 'CONFIRMED';
+  resource: { id: string; name: string; type: string; location: string | null };
+  href: string;
+}
+
 export interface EventInput {
   title: string;
   description?: string | null;
@@ -76,7 +87,7 @@ export function useEvents(from: Date, to: Date, opts: { tasks: boolean; mine: bo
     queryKey: ['calendar', 'events', from.toISOString(), to.toISOString(), opts],
     placeholderData: keepPreviousData,
     queryFn: () =>
-      apiGet<{ events: CalendarEvent[]; tasks: TaskItem[] }>('/calendar/events', {
+      apiGet<{ events: CalendarEvent[]; tasks: TaskItem[]; bookings?: BookingItem[] }>('/calendar/events', {
         from: from.toISOString(),
         to: to.toISOString(),
         include: opts.tasks ? 'tasks' : undefined,

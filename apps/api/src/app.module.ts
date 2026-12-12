@@ -44,6 +44,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { TeamsModule } from './modules/teams/teams.module';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
+import { ReservationsModule } from './modules/reservations/reservations.module';
 
 const cfg = loadConfig();
 
@@ -106,6 +107,8 @@ const cfg = loadConfig();
     HrModule,
     // 10단계: 오류·성능 모니터링
     MonitoringModule,
+    // 11단계: 회의실·장비 예약
+    ReservationsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

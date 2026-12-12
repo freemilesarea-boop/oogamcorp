@@ -13,7 +13,7 @@ import { NativeSelect } from '@/components/ui/input';
 import { Switch } from '@/components/ui/misc';
 import { useCan, useMe } from '@/lib/auth';
 import { cn } from '@/lib/utils';
-import { RESPONSE_LABELS, occKey, useCalendarMutations, useEvents, useInvitations, useLeaveToday, useResources, type EventKind, type TaskItem } from './api';
+import { RESPONSE_LABELS, occKey, useCalendarMutations, useEvents, useInvitations, useLeaveToday, useResources, type BookingItem, type EventKind, type TaskItem } from './api';
 import { EventDialog } from './event-dialog';
 import { ExternalEventDialog, GoogleSyncDialog, useExternalCalendars, useGoogleAutoSync, useExternalEvents, type DisplayEvent } from './google-sync';
 import { ResourcesDialog } from './resources-dialog';
@@ -25,6 +25,17 @@ const SNAP_MIN = 15;
 type Mode = 'month' | 'week' | 'day';
 type OpenFn = (e: DisplayEvent) => void;
 type MoveFn = (e: DisplayEvent, startAt: Date, endAt: Date) => void;
+
+/** 내 회의실·장비 예약 → 읽기 전용 표시 항목 (끌어 옮기기·수정 불가, 누르면 예약 화면으로) */
+const BOOKING_COLOR = '#0ea5e9';
+function bookingToDisplay(b: BookingItem): DisplayEvent {
+  return {
+    id: `booking:${b.id}`, title: `${b.status === 'PENDING' ? '[승인 대기] ' : ''}${b.title}`, description: null, location: b.resource.location,
+    startAt: b.startAt, endAt: b.endAt, allDay: false, isPrivate: false, projectId: null, departmentId: null, recurrence: null, createdById: '',
+    attendees: [], myResponse: null, canEdit: false,
+    external: { calendarId: 'reservations', name: `예약 · ${b.resource.name}`, color: BOOKING_COLOR },
+  };
+}
 
 const LEAVE_CHIP = 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100';
 
@@ -396,11 +407,12 @@ export function CalendarPage() {
         : `${format(from, 'yyyy년 M월 d일', { locale: ko })} – ${format(addDays(from, 6), 'M월 d일', { locale: ko })}`;
   const own = q.data?.events;
   const extEvents = hasExternal && showGoogle && !resourceId ? ext.data?.events : undefined;
+  const bookingItems = q.data?.bookings;
   const events = useMemo<DisplayEvent[]>(
-    () => [...(own ?? []).map((e) => (overrides[occKey(e)] ? { ...e, ...overrides[occKey(e)] } : e)), ...(extEvents ?? [])],
-    [own, extEvents, overrides],
+    () => [...(own ?? []).map((e) => (overrides[occKey(e)] ? { ...e, ...overrides[occKey(e)] } : e)), ...(extEvents ?? []), ...(bookingItems ?? []).map(bookingToDisplay)],
+    [own, extEvents, overrides, bookingItems],
   );
-  const openEvent: OpenFn = (e) => (e.id.startsWith('ext:') ? setExtOpen(e) : setEvent(e.id, e.occurrenceStart));
+  const openEvent: OpenFn = (e) => (e.id.startsWith('booking:') ? router.push(`/admin/reservations?booking=${e.id.slice(8)}`) : e.id.startsWith('ext:') ? setExtOpen(e) : setEvent(e.id, e.occurrenceStart));
   const tasks = resourceId ? [] : q.data?.tasks ?? [];
 
   /** 끌어서 옮기기/늘이기 → 반복 일정이면 범위를 묻고 저장 */
