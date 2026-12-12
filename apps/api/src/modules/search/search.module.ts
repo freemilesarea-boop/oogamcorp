@@ -8,7 +8,7 @@ import { SearchService } from './search.service';
 
 class SearchQueryDto {
   @IsString() @MaxLength(100) q: string;
-  /** 쉼표 구분: pages,tasks,projects,clients,contracts,contacts,employees,announcements,files,reports,databases,rows,goals */
+  /** 쉼표 구분: pages,tasks,projects,clients,contracts,contacts,employees,announcements,files,reports,databases,rows,goals,resources,surveys */
   @IsOptional() @IsString() @Matches(/^[a-z,]{1,160}$/) types?: string;
   /** 유형별 최대 결과 수 */
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit?: number;

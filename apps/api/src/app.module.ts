@@ -46,6 +46,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
 import { GoalsModule } from './modules/goals/goals.module';
 import { ReservationsModule } from './modules/reservations/reservations.module';
+import { SurveysModule } from './modules/surveys/surveys.module';
 
 const cfg = loadConfig();
 
@@ -112,6 +113,8 @@ const cfg = loadConfig();
     GoalsModule,
     // 11단계: 회의실·장비 예약
     ReservationsModule,
+    // 11단계: 사내 설문·투표
+    SurveysModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

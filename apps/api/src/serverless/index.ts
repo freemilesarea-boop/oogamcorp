@@ -66,6 +66,7 @@ import { PublicSiteService, type ReadOpts } from '../modules/public-site/public-
 import { MonitoringModule } from '../modules/monitoring/monitoring.module';
 import { GoalsModule } from '../modules/goals/goals.module';
 import { ReservationsModule } from '../modules/reservations/reservations.module';
+import { SurveysModule } from '../modules/surveys/surveys.module';
 
 /** 큐 없음: 이메일 작업은 기록만 생략 (인앱 알림은 DB 에 정상 저장) */
 @Injectable()
@@ -131,6 +132,8 @@ class NoQueueModule {}
     GoalsModule,
     // 11단계: 회의실·장비 예약 (워크스페이스 기능)
     ReservationsModule,
+    // 11단계: 사내 설문·투표 (워크스페이스 기능)
+    SurveysModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

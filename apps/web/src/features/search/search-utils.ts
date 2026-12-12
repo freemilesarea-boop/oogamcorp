@@ -4,6 +4,7 @@ export const SEARCH_TYPE_KEYS = [
   'pages', 'tasks', 'projects', 'clients', 'contracts', 'contacts', 'employees', 'announcements', 'files', 'reports', 'databases', 'rows',
   'goals',
   'resources',
+  'surveys',
 ] as const;
 export type SearchType = (typeof SEARCH_TYPE_KEYS)[number];
 
@@ -12,6 +13,7 @@ export const SEARCH_TYPE_LABELS: Record<SearchType, string> = {
   announcements: '공지', files: '파일', reports: '받은 리포트', databases: '데이터베이스', rows: '데이터베이스 항목',
   goals: '목표',
   resources: '회의실·장비',
+  surveys: '설문',
 };
 
 export interface SearchHit { type: SearchType; id: string; title: string; snippet: string | null; href: string; meta?: string | null; updatedAt?: string | null }

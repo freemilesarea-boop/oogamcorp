@@ -3,6 +3,7 @@ import {
   Bell, Building2, Calendar, CalendarCheck, Clock, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, Handshake, Inbox, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
   ClipboardCheck, Receipt, UserRound, DoorOpen,
   Target,
+  ClipboardList,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -53,6 +54,8 @@ export const NAV: NavItem[] = [
   { href: '/admin/teams', label: '부서', icon: Building2, perm: 'employees.read' },
   { href: '/admin/announcements', label: '공지', icon: Megaphone, perm: 'announcements.read' },
   { href: '/admin/files', label: '파일', icon: Folder, perm: 'files.read' },
+  // 11단계: 사내 설문·투표
+  { href: '/admin/surveys', label: '설문', icon: ClipboardList, perm: 'surveys.read' },
   { href: '/admin/reports', label: '받은 리포트', icon: Inbox, perm: 'reports.read' },
   // 9단계: 인사 고도화
   { href: '/admin/hr/payroll', label: '급여명세서', icon: Receipt, perm: 'payroll.manage' },
@@ -107,6 +110,7 @@ export const WORKSPACE_NAV: NavItem[] = [
   { ...byHref('/admin/goals'), section: WS },
   { ...byHref('/admin/announcements'), section: WS },
   { ...byHref('/admin/files'), section: WS },
+  { ...byHref('/admin/surveys'), section: WS },
   {
     ...byHref('/admin/employees'), label: '구성원', section: WS,
     children: [
@@ -162,6 +166,7 @@ const LABELS: Record<string, string> = {
   'business-report': '경영 리포트',
   goals: '목표',
   reservations: '예약',
+  surveys: '설문', results: '결과', new: '새로 만들기', edit: '수정',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {

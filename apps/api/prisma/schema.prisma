@@ -3082,3 +3082,175 @@ model BookingAttendee {
   @@index([userId])
   @@map("booking_attendees")
 }
+
+// ───────────────────────────── 사내 설문·투표 (11단계) ─────────────────────────────
+
+/// SURVEY: 일반 설문 · POLL: 공지에 붙는 한 문항 빠른 투표 (같은 엔진)
+enum SurveyKind {
+  SURVEY
+  POLL
+}
+
+/// 대상: 전 직원 / 지정 부서 / 지정 사용자 / 공지 열람자(빠른 투표)
+enum SurveyAudience {
+  ALL
+  DEPARTMENTS
+  USERS
+  ANNOUNCEMENT
+}
+
+enum SurveyAnonymity {
+  NAMED
+  ANONYMOUS
+}
+
+enum SurveyStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+/// 결과 공개: 작성자·관리자만 / 응답한 사람 / 마감 후 대상자 전원 / 항상 대상자 전원
+enum SurveyResultsVisibility {
+  AUTHOR_ONLY
+  AFTER_RESPONSE
+  AFTER_CLOSE
+  ALWAYS
+}
+
+enum SurveyQuestionType {
+  SINGLE_CHOICE
+  MULTI_CHOICE
+  TEXT
+  LONG_TEXT
+  SCALE
+  DATE
+  RANKING
+}
+
+model Survey {
+  id                String                  @id @default(uuid()) @db.Uuid
+  organizationId    String                  @db.Uuid
+  kind              SurveyKind              @default(SURVEY)
+  title             String                  @db.VarChar(200)
+  description       String?                 @db.VarChar(5000)
+  authorId          String                  @db.Uuid
+  audience          SurveyAudience          @default(ALL)
+  audienceDeptIds   String[]                @default([]) @db.Uuid
+  audienceUserIds   String[]                @default([]) @db.Uuid
+  /// 빠른 투표가 붙은 공지 (audience=ANNOUNCEMENT)
+  announcementId    String?                 @db.Uuid
+  anonymity         SurveyAnonymity         @default(NAMED)
+  status            SurveyStatus            @default(DRAFT)
+  opensAt           DateTime?
+  closesAt          DateTime?
+  /// 마감 전 응답 수정 허용 (실명 설문만 — 익명 설문은 응답과 응답자를 연결하지 않으므로 불가)
+  allowEdit         Boolean                 @default(false)
+  resultsVisibility SurveyResultsVisibility @default(AFTER_CLOSE)
+  publishedAt       DateTime?
+  /// 대상자에게 '설문 시작' 알림을 보낸 시각 (중복 발송 방지)
+  openNotifiedAt    DateTime?
+  /// 마감 24시간 전 미응답자 알림을 보낸 시각 (중복 발송 방지)
+  reminderSentAt    DateTime?
+  closedAt          DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  deletedAt         DateTime?
+
+  questions      SurveyQuestion[]
+  responses      SurveyResponse[]
+  participations SurveyParticipation[]
+
+  @@index([organizationId, status, closesAt])
+  @@index([announcementId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "surveys_title_trgm_idx")
+  @@map("surveys")
+}
+
+model SurveyQuestion {
+  id            String             @id @default(uuid()) @db.Uuid
+  surveyId      String             @db.Uuid
+  order         Int
+  type          SurveyQuestionType
+  title         String             @db.VarChar(500)
+  description   String?            @db.VarChar(2000)
+  required      Boolean            @default(false)
+  /// 척도형: 1–5 또는 0–10
+  scaleMin      Int?
+  scaleMax      Int?
+  scaleMinLabel String?            @db.VarChar(50)
+  scaleMaxLabel String?            @db.VarChar(50)
+  /// 선택형: '기타' 직접 입력 허용
+  allowOther    Boolean            @default(false)
+
+  survey  Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  options SurveyOption[]
+  answers SurveyAnswer[]
+
+  @@index([surveyId, order])
+  @@map("survey_questions")
+}
+
+model SurveyOption {
+  id         String @id @default(uuid()) @db.Uuid
+  questionId String @db.Uuid
+  order      Int
+  label      String @db.VarChar(300)
+
+  question SurveyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId, order])
+  @@map("survey_options")
+}
+
+/// 응답. 익명 설문은 respondentId·submittedAt 을 저장하지 않는다 (id 는 무작위 UUID, 생성 시각 컬럼 없음).
+/// 참여 여부(SurveyParticipation)와 이 행을 잇는 컬럼은 없다.
+model SurveyResponse {
+  id           String    @id @default(uuid()) @db.Uuid
+  surveyId     String    @db.Uuid
+  /// 실명 설문만
+  respondentId String?   @db.Uuid
+  /// 실명 설문만
+  submittedAt  DateTime?
+  /// 실명 설문만 (마감 전 수정)
+  editedAt     DateTime?
+
+  survey  Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  answers SurveyAnswer[]
+
+  @@unique([surveyId, respondentId])
+  @@map("survey_responses")
+}
+
+model SurveyAnswer {
+  id         String    @id @default(uuid()) @db.Uuid
+  responseId String    @db.Uuid
+  questionId String    @db.Uuid
+  /// 선택형: 고른 보기 / 순위형: 1위부터 순서대로
+  optionIds  String[]  @default([]) @db.Uuid
+  /// '기타' 직접 입력
+  otherText  String?   @db.VarChar(500)
+  text       String?   @db.VarChar(5000)
+  number     Int?
+  date       DateTime? @db.Date
+
+  response SurveyResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  question SurveyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([responseId, questionId])
+  @@index([questionId])
+  @@map("survey_answers")
+}
+
+/// 참여 여부 (1인 1응답 강제·미응답자 알림·응답률). 응답 행과 연결하는 컬럼·시각 컬럼을 두지 않는다.
+model SurveyParticipation {
+  surveyId String @db.Uuid
+  userId   String @db.Uuid
+
+  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+
+  @@id([surveyId, userId])
+  @@index([userId])
+  @@map("survey_participations")
+}
