@@ -11,6 +11,7 @@ import { useCan, useMe } from '@/lib/auth';
 import { cn, formatDate, timeAgo } from '@/lib/utils';
 import type { DashboardData } from '@/features/dashboard/types';
 import { MoneyCard, Panel, PanelEmpty, StatCard } from '@/features/dashboard/widgets';
+import { TodayCard } from '@/features/dashboard/today-card';
 import { ClockCard } from '@/features/attendance/clock-card';
 
 function greeting(): string {
@@ -43,6 +44,13 @@ export default function DashboardPage() {
         </div>
       ) : (
         <>
+          {/* 오늘 할 일: 같은 줄에 다른 위젯을 놓으려면 TodayCard 의 lg:col-span 을 줄이고 옆 칸을 추가한다 */}
+          {d.today && (
+            <section aria-label="오늘" className="grid gap-4 lg:grid-cols-3">
+              <TodayCard today={d.today} className="lg:col-span-3" showClock={!can('attendance.use')} />
+            </section>
+          )}
+
           <section aria-label="요약" className={cn('grid grid-cols-2 gap-3', can('approvals.request') ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
             <StatCard label="진행 중 업무" value={d.tasks.open} icon={CheckSquare} href="/admin/my-tasks" />
             <StatCard label="지연" value={d.tasks.overdue} icon={AlarmClock} tone="danger" hint="마감일 경과" href="/admin/my-tasks" />
