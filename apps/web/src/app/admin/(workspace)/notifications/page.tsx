@@ -34,7 +34,6 @@ const TYPES: Record<string, { label: string; icon: typeof Bell }> = {
   APPROVAL_CHANGES_REQUESTED: { label: '보완 요청', icon: Stamp },
   ANNOUNCEMENT: { label: '공지', icon: Megaphone },
   COMMENT: { label: '댓글', icon: MessageSquare },
-  REPORT: { label: '받은 리포트', icon: Bell },
   SYSTEM: { label: '시스템', icon: Bell },
   REPORT: { label: '리포트', icon: Inbox },
 };
