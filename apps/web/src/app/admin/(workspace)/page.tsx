@@ -11,7 +11,7 @@ import { useCan, useMe } from '@/lib/auth';
 import { cn, formatDate, timeAgo } from '@/lib/utils';
 import type { DashboardData } from '@/features/dashboard/types';
 import { MoneyCard, Panel, PanelEmpty, StatCard } from '@/features/dashboard/widgets';
-import { ClockCard } from '@/features/attendance/clock-card';
+import { ClockWidget } from '@/features/attendance/clock-widget';
 
 function greeting(): string {
   const h = Number(new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', hour12: false, timeZone: 'Asia/Seoul' }).format(new Date()).replace(/\D/g, ''));
@@ -34,7 +34,7 @@ export default function DashboardPage() {
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{greeting()}, {me.user.name}님</h1>
       </header>
 
-      {can('attendance.use') && <ClockCard compact />}
+      <ClockWidget />
 
       {q.error ? <ErrorState error={q.error} /> : !d ? (
         <div className="space-y-6">

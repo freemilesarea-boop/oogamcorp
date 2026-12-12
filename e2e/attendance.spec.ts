@@ -3,15 +3,16 @@ import { apiAs, loginAs } from './helpers';
 
 test('근태: 홈에서 출근 → 출퇴근 화면에 기록, 휴가 신청은 대표라 바로 확정', async ({ page }) => {
   await loginAs(page);
-  // 홈 대시보드의 출근 카드
-  const clockIn = page.getByRole('button', { name: '출근하기' });
-  await expect(clockIn).toBeVisible();
+  // 홈 대시보드의 출퇴근 위젯: 출근하면 버튼이 '퇴근하기' 로 바뀐다
+  const widget = page.getByTestId('clock-widget');
+  await expect(widget).toBeVisible();
   const today = await apiAs(page, 'GET', '/attendance/today');
   if (!today.body.record?.clockInAt) {
-    await clockIn.click();
+    await widget.getByRole('button', { name: '출근하기' }).click();
     await expect(page.getByText(/출근했습니다/)).toBeVisible();
   }
-  await expect(clockIn).toBeDisabled();
+  await expect(widget.getByRole('button', { name: '출근하기' })).toHaveCount(0);
+  await expect(widget.getByTestId('clock-status')).toHaveText(/근무 중|퇴근/);
 
   await page.goto('/admin/attendance');
   await expect(page.getByRole('heading', { name: '출퇴근' })).toBeVisible();

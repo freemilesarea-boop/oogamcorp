@@ -17,6 +17,7 @@
   "shortcuts": [
     { "name": "알림", "url": "/admin/notifications" },
     { "name": "캘린더", "url": "/admin/calendar" },
-    { "name": "메신저", "url": "/admin/messenger" }
+    { "name": "메신저", "url": "/admin/messenger" },
+    { "name": "출퇴근", "url": "/admin/attendance" }
   ]
 }

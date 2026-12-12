@@ -47,7 +47,7 @@ export function MessengerPage() {
   }, [rooms.data, filter]);
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] overflow-hidden">
+    <div className="flex h-[calc(100dvh-3.5rem-var(--tabbar-h))] overflow-hidden">
       <aside className={cn('flex w-full shrink-0 flex-col border-r border-border bg-gray-50/60 dark:bg-white/[0.02] md:w-72', active && 'max-md:hidden')} aria-label="대화 목록">
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
           <h1 className="text-[15px] font-semibold">메신저</h1>

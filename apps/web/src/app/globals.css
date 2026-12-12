@@ -97,6 +97,12 @@
   animation: fade-up 0.9s var(--ease-out-expo) both;
 }
 
+/* 모바일 하단 탭 바(관리자 셸) 높이 — 탭 바가 있을 때만 값이 생긴다. 본문 여백·메신저 높이·토스트 위치가 이 값을 쓴다 */
+:root { --tabbar-h: 0px; }
+@media (width < 48rem) {
+  :root:has([data-mobile-tabbar]) { --tabbar-h: calc(3.5rem + env(safe-area-inset-bottom)); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

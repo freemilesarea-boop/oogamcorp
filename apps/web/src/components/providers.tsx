@@ -24,7 +24,8 @@ export function AdminProviders({ children, nonce }: { children: React.ReactNode;
       <QueryClientProvider client={client}>
         <TooltipProvider>
           {children}
-          <Toaster position="bottom-right" richColors closeButton />
+          {/* 모바일에서는 하단 탭 바 위로 띄운다 */}
+          <Toaster position="bottom-right" richColors closeButton mobileOffset={{ bottom: 'calc(var(--tabbar-h) + 16px)' }} />
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
