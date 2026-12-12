@@ -142,7 +142,9 @@ export function ApprovalDetailPanel({ id, onClose }: { id: string; onClose: () =
       <section aria-labelledby="line-h">
         <h3 id="line-h" className="mb-3 text-[13px] font-medium">
           결재선
-          {a.rule && <span className="ml-2 text-xs font-normal text-muted-foreground">전결 규정: {a.rule.name}{a.rule.locked ? ' (변경 불가)' : ''}</span>}
+          {a.ruleSummary
+            ? <span className="ml-2 text-xs font-normal text-muted-foreground" data-testid="approval-rule-summary">{a.ruleSummary}</span>
+            : a.rule && <span className="ml-2 text-xs font-normal text-muted-foreground">전결 규정: {a.rule.name}{a.rule.locked ? ' (변경 불가)' : ''}</span>}
           {a.template && <span className="ml-2 text-xs font-normal text-muted-foreground">양식: {a.template.name}</span>}
         </h3>
         <ol className="relative space-y-4 before:absolute before:bottom-3 before:left-3.5 before:top-3 before:w-px before:bg-border">

@@ -34,6 +34,7 @@ export const NAV: NavItem[] = [
       { href: '/admin/finance', label: '재무 대시보드' },
       { href: '/admin/finance/budgets', label: '예산' },
       { href: '/admin/finance/transactions', label: '매출·지출' },
+      { href: '/admin/finance/business-report', label: '경영 리포트' },
     ],
   },
   {
@@ -151,6 +152,7 @@ const LABELS: Record<string, string> = {
   crm: '거래처', contracts: '계약',
   system: '시스템 상태',
   hr: '인사', payroll: '급여명세서', checklists: '체크리스트', me: '내 정보', payslips: '급여명세서', certificates: '증명서',
+  'business-report': '경영 리포트',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {

@@ -1428,6 +1428,8 @@ model ApprovalRequest {
   templateId       String?        @db.Uuid
   /// 마지막 저장·상신 시점에 적용된 전결 규정 (선택)
   ruleId           String?        @db.Uuid
+  /// 적용된 전결 규정 요약 (규정이 나중에 바뀌어도 문서에는 당시 내용이 남는다)
+  ruleSummary      String?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   deletedAt        DateTime?
@@ -1523,6 +1525,9 @@ model ApprovalRule {
   steps          Json
   /// true 이면 결재선을 바꿀 수 없다 (작성·수정·상신 시 서버가 강제)
   locked         Boolean      @default(false)
+  /// 전결권자(최종 결재자): { kind: 'DEPT_HEAD' } | { kind: 'ROLE', roleKey } | { kind: 'USER', userId }.
+  /// 값이 있으면 '전결 규정' — 기안자 부서장 계통으로 결재선을 자동 구성하고 전결권자에서 끊는다(steps 는 쓰지 않음)
+  finalApprover  Json?
   /// 같은 구체성 안에서 작은 값이 우선
   priority       Int          @default(100)
   isActive       Boolean      @default(true)
@@ -2730,4 +2735,23 @@ model CronRun {
   @@index([job, startedAt])
   @@index([startedAt])
   @@map("cron_runs")
+}
+
+// ───────────────────────────── 경영 리포트 (10단계) ─────────────────────────────
+
+/// 자동 경영 리포트 발송 기록 (조직·종류·기간마다 한 번 — 크론 재실행 시 중복 발송 방지)
+model BusinessReportRun {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  /// MONTHLY_SUMMARY: 지난달 경영 요약
+  kind           String
+  /// YYYY-MM (대상 월)
+  period         String
+  /// 알림에 담은 주요 숫자 (금액은 문자열)
+  summary        Json     @default("{}")
+  recipientCount Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, kind, period])
+  @@map("business_report_runs")
 }
