@@ -42,6 +42,17 @@ async function registration(): Promise<ServiceWorkerRegistration> {
   return navigator.serviceWorker.ready;
 }
 
+/**
+ * 관리자 화면을 열면 알림 권한과 상관없이 서비스 워커를 등록(또는 업데이트 확인)한다 — 오프라인 안내 페이지용.
+ * 푸시 구독과 같은 스크립트·범위(/admin)를 쓰므로 등록은 하나만 생긴다.
+ */
+export function registerServiceWorker(): void {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+  const run = () => void navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE }).catch(() => undefined);
+  if (document.readyState === 'complete') run();
+  else window.addEventListener('load', run, { once: true });
+}
+
 async function sendSubscription(sub: PushSubscription): Promise<void> {
   const json = sub.toJSON();
   await apiPost('/notifications/push/subscribe', { endpoint: json.endpoint, keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth } });
@@ -64,6 +75,7 @@ async function subscribe(publicKey: string): Promise<void> {
 /** 관리자 화면 공통: 알림 허용된 기기는 구독을 서버와 동기화하고, 서비스 워커 메시지로 알림 목록을 갱신 */
 export function PushBridge() {
   const qc = useQueryClient();
+  useEffect(() => registerServiceWorker(), []);
   useEffect(() => {
     if (!pushSupported()) return;
     const onMessage = (e: MessageEvent) => {

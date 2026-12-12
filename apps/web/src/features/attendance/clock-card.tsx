@@ -10,7 +10,7 @@ import { apiGet, apiPost } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { dur, hm, type Today } from './common';
 
-function useNow(ms = 30_000) {
+export function useNow(ms = 30_000) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), ms);
@@ -19,12 +19,15 @@ function useNow(ms = 30_000) {
   return now;
 }
 
-/** 출근·퇴근 버튼 카드 (근태 화면과 홈 대시보드에서 함께 쓴다) */
-export function ClockCard({ compact = false }: { compact?: boolean }) {
+/** 오늘 출퇴근 상태 (근태 화면 카드와 홈 위젯이 같은 캐시를 쓴다) */
+export function useAttendanceToday() {
+  return useQuery({ queryKey: ['attendance', 'today'], queryFn: () => apiGet<Today>('/attendance/today'), refetchInterval: 5 * 60_000 });
+}
+
+/** 출근·퇴근 기록 (서버가 시각·IP 를 기록 — 별도 입력 없음) */
+export function useClockMutation() {
   const qc = useQueryClient();
-  const now = useNow();
-  const today = useQuery({ queryKey: ['attendance', 'today'], queryFn: () => apiGet<Today>('/attendance/today'), refetchInterval: 5 * 60_000 });
-  const act = useMutation({
+  return useMutation({
     mutationFn: (kind: 'in' | 'out') => apiPost<Today>(`/attendance/clock-${kind}`, {}),
     onSuccess: (data, kind) => {
       qc.setQueryData(['attendance', 'today'], data);
@@ -33,6 +36,13 @@ export function ClockCard({ compact = false }: { compact?: boolean }) {
     },
     onError: (e: Error) => toast.error(e.message),
   });
+}
+
+/** 출근·퇴근 버튼 카드 (근태 화면에서 쓴다. 홈 대시보드는 간단한 ClockWidget) */
+export function ClockCard({ compact = false }: { compact?: boolean }) {
+  const now = useNow();
+  const today = useAttendanceToday();
+  const act = useClockMutation();
 
   if (today.isLoading || !today.data) return <Skeleton className={compact ? 'h-24' : 'h-40'} />;
   if (today.error) return null;

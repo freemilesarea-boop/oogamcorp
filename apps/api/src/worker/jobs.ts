@@ -43,6 +43,14 @@ export async function sendNotificationEmail(
     deps.log.info({ notificationId }, '조직 설정에서 이메일 알림 비활성 — 건너뜀');
     return 'skipped';
   }
+  const personal = await deps.prisma.notificationPreference.findUnique({
+    where: { organizationId_userId: { organizationId: n.organizationId, userId: n.userId } },
+    select: { emailEnabled: true },
+  });
+  if (personal && !personal.emailEnabled) {
+    deps.log.info({ notificationId }, '개인 설정에서 이메일 알림 비활성 — 건너뜀');
+    return 'skipped';
+  }
   const link = absoluteLink(n.link);
   const text = [n.title, n.body ?? '', link ? `\n바로가기: ${link}` : ''].filter(Boolean).join('\n');
   const html = `<p><strong>${escapeHtml(n.title)}</strong></p>${n.body ? `<p>${escapeHtml(n.body)}</p>` : ''}${link ? `<p><a href="${escapeHtml(link)}">바로가기</a></p>` : ''}`;

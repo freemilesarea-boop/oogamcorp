@@ -1,17 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { ModuleRef } from '@nestjs/core';
 import { Prisma } from '@prisma/client';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AnnouncementsService } from '../announcements/announcements.service';
-import { attendancePending } from '../approvals/attendance-link';
 import { visibleProjectWhere } from '../employees/project-visibility';
 
+import { kstToday, TodayService } from './today.service';
+
 /** 한국 표준시 기준 날짜 (업무 마감일은 DATE 컬럼 — UTC 자정으로 저장됨) */
-export function kstToday(now = new Date()): Date {
-  const kst = new Date(now.getTime() + 9 * 3600_000);
-  return new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()));
-}
+export { kstToday };
 
 const DAY = 86400_000;
 
@@ -20,21 +17,28 @@ export class DashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly announcements: AnnouncementsService,
-    private readonly moduleRef: ModuleRef,
+    private readonly todaySvc: TodayService,
   ) {}
 
   async get(auth: AuthContext) {
     const can = (p: Parameters<typeof auth.permissions.has>[0]) => auth.permissions.has(p);
-    const [tasks, projects, approvals, documents, announcements, unreadNotifications, finance] = await Promise.all([
+    // 결재·근태 승인 대기는 '오늘' 묶음과 요약 카드가 함께 쓰므로 한 번만 계산한다
+    const [approvalsBase, attendance] = await Promise.all([
+      can('approvals.request') ? this.todaySvc.approvals(auth) : Promise.resolve({ count: 0, items: [] }),
+      this.todaySvc.attendanceInbox(auth).catch(() => null),
+    ]);
+    const [tasks, projects, documents, announcements, unreadNotifications, finance, today] = await Promise.all([
       this.tasks(auth),
       can('projects.read') ? this.projects(auth) : Promise.resolve([]),
-      can('approvals.request') ? this.approvals(auth) : Promise.resolve({ count: 0, attendanceCount: 0, items: [] }),
       can('docs.read') ? this.documents(auth) : Promise.resolve([]),
       can('announcements.read') ? this.announcements.latest(auth, 5) : Promise.resolve([]),
       this.prisma.notification.count({ where: { userId: auth.userId, organizationId: auth.organizationId, readAt: null } }),
       can('finance.read') ? this.finance(auth) : Promise.resolve(null),
+      this.todaySvc.today(auth, { approvals: approvalsBase, attendance }),
     ]);
-    return { tasks, projects, approvals, documents, announcements, unreadNotifications, finance };
+    // 근태 승인 대기(휴가·출퇴근 정정) — 근태 모듈이 없으면 0
+    const approvals = { ...approvalsBase, attendanceCount: attendance?.total ?? 0 };
+    return { tasks, projects, approvals, documents, announcements, unreadNotifications, finance, today };
   }
 
   private async tasks(auth: AuthContext) {
@@ -74,36 +78,6 @@ export class DashboardService {
       orderBy: { updatedAt: 'desc' },
       take: 5,
     });
-  }
-
-  private async approvals(auth: AuthContext) {
-    const where: Prisma.ApprovalStepWhereInput = {
-      approverId: auth.userId,
-      status: 'PENDING',
-      request: { organizationId: auth.organizationId, status: 'PENDING', deletedAt: null },
-    };
-    const [count, steps, attendance] = await Promise.all([
-      this.prisma.approvalStep.count({ where }),
-      this.prisma.approvalStep.findMany({
-        where,
-        orderBy: { request: { submittedAt: 'asc' } },
-        take: 5,
-        select: {
-          id: true,
-          order: true,
-          request: { select: { id: true, number: true, title: true, type: true, submittedAt: true, requesterId: true } },
-        },
-      }),
-      // 근태 승인 대기(휴가·출퇴근 정정) — 근태 모듈이 없으면 0
-      attendancePending(this.moduleRef, auth).catch(() => null),
-    ]);
-    const requesters = await this.prisma.user.findMany({ where: { id: { in: steps.map((s) => s.request.requesterId) } }, select: { id: true, name: true } });
-    const r = new Map(requesters.map((u) => [u.id, u]));
-    return {
-      count,
-      attendanceCount: attendance?.total ?? 0,
-      items: steps.map((s) => ({ stepId: s.id, order: s.order, ...s.request, requester: r.get(s.request.requesterId) ?? null })),
-    };
   }
 
   /** 최근 문서: 본인이 작성했거나 마지막으로 수정한 문서 (접근 가능성이 보장되는 범위) */

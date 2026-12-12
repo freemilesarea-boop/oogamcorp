@@ -60,7 +60,25 @@ export class NotifyService {
       for (const userId of recipients) await this.postToBotRoom(tx, input, userId);
     }
     await this.realtime?.signal(recipients, { kind: 'notification' });
-    this.push?.dispatch(recipients, { title: input.title, body: input.body, link: input.link, tag: input.entityId ?? undefined });
+    if (this.push?.enabled) {
+      const pushTo = await this.pushRecipients(input, recipients);
+      this.push.dispatch(pushTo, { title: input.title, body: input.body, link: input.link, tag: input.entityId ?? undefined });
+    }
+  }
+
+  /** 이 종류의 푸시를 꺼 둔 사용자 제외 (인앱 알림은 그대로) — 수신자 전원 설정을 한 번에 조회 */
+  private async pushRecipients(input: NotifyInput, recipients: string[]): Promise<string[]> {
+    try {
+      const muted = await this.prisma.notificationPreference.findMany({
+        where: { organizationId: input.organizationId, userId: { in: recipients }, pushMutedTypes: { has: input.type } },
+        select: { userId: true },
+      });
+      if (!muted.length) return recipients;
+      const skip = new Set(muted.map((m) => m.userId));
+      return recipients.filter((id) => !skip.has(id));
+    } catch {
+      return recipients;
+    }
   }
 
   /** 개인 알림함 대화방에 시스템 메시지 기록 (방이 없으면 만든다) */

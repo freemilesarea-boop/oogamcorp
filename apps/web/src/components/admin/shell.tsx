@@ -15,6 +15,9 @@ import { isBackoffice, isCmsSite, isWorkspace } from '@/lib/site-mode';
 import { breadcrumbFor, visibleNav } from './nav';
 import { useMessengerSignals, usePresenceHeartbeat, useUnread } from '@/features/messenger/api';
 import { PushBridge } from '@/features/push/push';
+import { MobileTabBar } from '@/features/pwa/mobile-tab-bar';
+import { OfflineBanner } from '@/features/pwa/connectivity';
+import { InstallAppMenuItem, IosInstallHint } from '@/features/pwa/install';
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { data: me, error, isLoading } = useMeQuery();
@@ -159,8 +162,11 @@ function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
           <ThemeToggle />
           <ProfileMenu me={me} />
         </header>
-        <main id="main" className={pathname.startsWith('/admin/messenger') ? 'min-w-0 flex-1' : 'mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8'}>{children}</main>
+        <OfflineBanner />
+        <main id="main" className={pathname.startsWith('/admin/messenger') ? 'min-w-0 flex-1 pb-[var(--tabbar-h)]' : 'mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 pb-[calc(1.5rem+var(--tabbar-h))] md:px-8 md:py-8'}>{children}</main>
       </div>
+      <MobileTabBar me={me} pathname={pathname} onMore={() => setMobileOpen(true)} />
+      <IosInstallHint />
     </div>
   );
 }
@@ -334,6 +340,7 @@ function ProfileMenu({ me }: { me: Me }) {
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => router.push('/admin/settings')}><Settings /> 계정 설정</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => window.open('/', '_blank')}>공개 홈페이지 보기</DropdownMenuItem>
+        <InstallAppMenuItem />
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={logout} data-testid="logout"><LogOut /> 로그아웃</DropdownMenuItem>
       </DropdownMenuContent>

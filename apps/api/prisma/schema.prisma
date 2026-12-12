@@ -256,6 +256,15 @@ enum NotificationType {
   ANNOUNCEMENT
   COMMENT
   SYSTEM
+  REPORT
+}
+
+/// 외부(예: Claude 루틴)에서 보낸 리포트의 중요도
+enum ReportSeverity {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
 }
 
 // ───────────────────────────── Core ─────────────────────────────
@@ -312,7 +321,7 @@ model User {
   taskAssignments   TaskAssignee[]
   projectMembers    ProjectMember[]
   workspaceMembers  WorkspaceMember[]
-  grants            ResourceGrant[]        @relation("GrantUser")
+  grants            ResourceGrant[]          @relation("GrantUser")
   eventAttendees    EventAttendee[]
   calendarFeed      CalendarFeed?
   externalCalendars ExternalCalendar[]
@@ -324,6 +333,7 @@ model User {
   chatReactions     ChatReaction[]
   chatPresence      ChatPresence?
   pushSubscriptions PushSubscription[]
+  notificationPrefs NotificationPreference[]
   leaveRequests     LeaveRequest[]
   leaveLedger       LeaveLedger[]
   attendance        AttendanceRecord[]
@@ -1884,6 +1894,31 @@ model Notification {
   @@map("notifications")
 }
 
+/// 개인 알림 설정 (행이 없으면 기본값: 아침 요약 받음, 푸시 모두 받음, 이메일 받음)
+model NotificationPreference {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @db.Uuid
+  userId         String             @db.Uuid
+  /// 아침 업무 요약 알림 받기
+  digestEnabled  Boolean            @default(true)
+  /// 받고 싶은 시각(한국 시간, 안내용 — 발송은 매일 1회 크론)
+  digestHour     Int                @default(8)
+  /// 휴대폰·PC 푸시를 보내지 않을 알림 종류 (인앱 알림은 그대로 생성)
+  pushMutedTypes NotificationType[] @default([])
+  /// 알림 이메일 받기 (SMTP 사용 배포에서만 의미)
+  emailEnabled   Boolean            @default(true)
+  /// 아침 요약을 마지막으로 보낸 날짜(한국 날짜) — 크론 재시도 시 중복 발송 방지
+  digestSentOn   DateTime?          @db.Date
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("notification_preferences")
+}
+
 model AuditLog {
   id             String   @id @default(uuid()) @db.Uuid
   organizationId String?  @db.Uuid
@@ -2158,4 +2193,54 @@ model AttendanceMonthClose {
 
   @@unique([organizationId, month])
   @@map("attendance_month_closes")
+}
+
+/// 외부 연동 토큰 (예: Claude 루틴이 리포트를 보낼 때 사용). 원문은 저장하지 않고 SHA-256 해시만 보관
+model IntegrationToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  tokenHash      String    @unique
+  /// 화면 표시용 앞 8자 (예: oog_ab12)
+  prefix         String
+  /// 리포트에 출처(source)가 없을 때 쓰는 기본값
+  defaultSource  String?
+  createdById    String    @db.Uuid
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  reports InboundReport[]
+
+  @@index([organizationId, createdAt])
+  @@map("integration_tokens")
+}
+
+/// 외부에서 받은 리포트 ("받은 리포트")
+model InboundReport {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  tokenId        String?        @db.Uuid
+  /// 출처 (예: 듣다)
+  source         String
+  /// 종류 (예: store_check)
+  kind           String?
+  severity       ReportSeverity @default(INFO)
+  title          String
+  /// 마크다운 본문
+  body           String         @default("")
+  /// 원문 링크 (https 만)
+  link           String?
+  /// 중복 방지 키 — 같은 조직에서 24시간 안에 같은 키가 오면 새로 만들지 않는다
+  dedupeKey      String?
+  occurredAt     DateTime
+  createdAt      DateTime       @default(now())
+
+  token IntegrationToken? @relation(fields: [tokenId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, source])
+  @@index([organizationId, dedupeKey])
+  @@index([tokenId])
+  @@map("inbound_reports")
 }

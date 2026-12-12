@@ -51,6 +51,7 @@ import { DirectoryModule } from '../modules/directory/directory.module';
 import { DocumentsModule } from '../modules/documents/documents.module';
 import { EmployeesModule } from '../modules/employees/employees.module';
 import { FilesModule } from '../modules/files/files.module';
+import { IntegrationsModule } from '../modules/integrations/integrations.module';
 import { ProjectsModule } from '../modules/projects/projects.module';
 import { SearchModule } from '../modules/search/search.module';
 import { SettingsModule } from '../modules/settings/settings.module';
@@ -109,6 +110,8 @@ class NoQueueModule {}
     DashboardModule,
     SettingsModule,
     AuditLogsModule,
+    // 8단계: 외부 연동 토큰 + 받은 리포트 (Claude 루틴 등)
+    IntegrationsModule,
     // 5단계: 전자결재(재무 모듈 포함) — NEXT_PUBLIC_BACKOFFICE_ENABLED=1 일 때만
     ...(backofficeEnabled() ? [ApprovalsModule] : []),
     // 6단계: 출퇴근·근태·연차

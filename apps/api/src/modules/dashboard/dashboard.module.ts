@@ -4,6 +4,7 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { CurrentUser } from '../../common/auth/decorators';
 import { AnnouncementsModule } from '../announcements/announcements.module';
 import { DashboardService } from './dashboard.service';
+import { TodayService } from './today.service';
 
 @ApiTags('Dashboard')
 @Controller('dashboard')
@@ -17,5 +18,5 @@ export class DashboardController {
   }
 }
 
-@Module({ imports: [AnnouncementsModule], controllers: [DashboardController], providers: [DashboardService] })
+@Module({ imports: [AnnouncementsModule], controllers: [DashboardController], providers: [DashboardService, TodayService], exports: [TodayService] })
 export class DashboardModule {}
