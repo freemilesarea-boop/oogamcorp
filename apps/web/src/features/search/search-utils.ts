@@ -5,6 +5,7 @@ export const SEARCH_TYPE_KEYS = [
   'goals',
   'resources',
   'surveys',
+  'assets',
 ] as const;
 export type SearchType = (typeof SEARCH_TYPE_KEYS)[number];
 
@@ -14,6 +15,7 @@ export const SEARCH_TYPE_LABELS: Record<SearchType, string> = {
   goals: '목표',
   resources: '회의실·장비',
   surveys: '설문',
+  assets: '자산',
 };
 
 export interface SearchHit { type: SearchType; id: string; title: string; snippet: string | null; href: string; meta?: string | null; updatedAt?: string | null }

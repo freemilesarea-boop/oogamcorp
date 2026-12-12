@@ -4,6 +4,7 @@ import {
   ClipboardCheck, Receipt, UserRound, DoorOpen,
   Target,
   ClipboardList,
+  Package,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -66,6 +67,16 @@ export const NAV: NavItem[] = [
       { href: '/admin/me/payslips', label: '내 급여명세서' },
       { href: '/admin/me/certificates', label: '증명서 발급' },
       { href: '/admin/me/checklists', label: '내 체크리스트' },
+      { href: '/admin/me/assets', label: '내 자산' },
+    ],
+  },
+  // 11단계: 비품·자산 관리 (구입가·감가상각은 assets.cost)
+  {
+    href: '/admin/assets', label: '자산', icon: Package, perm: 'assets.read',
+    children: [
+      { href: '/admin/assets', label: '자산 목록' },
+      { href: '/admin/assets/categories', label: '분류 설정' },
+      { href: '/admin/assets/import', label: 'CSV 가져오기', perm: 'assets.manage' },
     ],
   },
   {
@@ -135,6 +146,7 @@ export const BACKOFFICE_NAV: NavItem[] = [
   { ...byHref('/admin/approvals'), section: BIZ },
   { ...byHref('/admin/finance'), section: BIZ },
   { ...byHref('/admin/crm'), section: BIZ },
+  { ...byHref('/admin/assets'), section: BIZ },
   ...WORKSPACE_NAV.filter((n) => n.section !== WS),
 ];
 
@@ -167,6 +179,7 @@ const LABELS: Record<string, string> = {
   goals: '목표',
   reservations: '예약',
   surveys: '설문', results: '결과', new: '새로 만들기', edit: '수정',
+  assets: '자산', categories: '분류 설정', import: 'CSV 가져오기', labels: '라벨 인쇄',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {

@@ -25,6 +25,7 @@ const MODULE_LABELS: Record<string, string> = {
   goals: '목표(OKR)',
   reservations: '회의실·장비 예약',
   surveys: '설문·투표',
+  assets: '비품·자산',
 };
 
 export function usePermissionCatalog() {

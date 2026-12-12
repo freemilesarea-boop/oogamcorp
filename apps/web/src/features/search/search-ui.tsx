@@ -1,6 +1,6 @@
 'use client';
 import {
-  Building2, CheckSquare, ClipboardList, Contact, Database, DoorOpen, FileSignature, FileText, FolderKanban, Inbox, Megaphone, Paperclip, Rows3, Target, User, type LucideIcon,
+  Building2, CheckSquare, ClipboardList, Contact, Database, DoorOpen, FileSignature, FileText, FolderKanban, Inbox, Megaphone, Package, Paperclip, Rows3, Target, User, type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
@@ -12,6 +12,7 @@ export const SEARCH_TYPE_ICONS: Record<SearchType, LucideIcon> = {
   goals: Target,
   resources: DoorOpen,
   surveys: ClipboardList,
+  assets: Package,
 };
 
 /** 검색어 강조 (React 텍스트 노드로만 렌더링 — HTML 주입 없음) */

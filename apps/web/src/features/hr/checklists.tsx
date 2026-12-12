@@ -17,6 +17,8 @@ import { ProgressBar } from '@/features/projects/ui';
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
 import { useMe } from '@/lib/auth';
 import { formatDateTime } from '@/lib/utils';
+import { useOpenAssignments } from '@/features/assets/api';
+import { assetReturnItemTitle, EmployeeAssets, useAssetsAvailable } from '@/features/assets/employee-assets';
 import {
   ASSIGNEE_LABELS, hrKeys, KIND_LABELS, type AssigneeRole, type ChecklistDetail, type ChecklistKind, type ChecklistSummary, type ChecklistTemplate, type MyChecklistItem, type TemplateItem,
 } from './api';
@@ -36,12 +38,20 @@ export function StartChecklistDialog({ open, onOpenChange, userId: fixedUserId, 
   const [kind, setKind] = useState<ChecklistKind>(fixedKind ?? 'ONBOARDING');
   const [templateId, setTemplateId] = useState('');
   const [startDate, setStartDate] = useState(today());
+  const [addAssetReturn, setAddAssetReturn] = useState(true);
   useEffect(() => {
-    if (open) { setUserIds(fixedUserId ? [fixedUserId] : []); setKind(fixedKind ?? 'ONBOARDING'); setTemplateId(''); setStartDate(today()); }
+    if (open) { setUserIds(fixedUserId ? [fixedUserId] : []); setKind(fixedKind ?? 'ONBOARDING'); setTemplateId(''); setStartDate(today()); setAddAssetReturn(true); }
   }, [open, fixedUserId, fixedKind]);
   const choices = (templates.data ?? []).filter((t) => t.kind === kind && t.isActive);
+  // 11단계: 퇴사 체크리스트 — 미반납 자산이 있으면 '자산 반납' 할 일을 제안한다 (assets.read 권한자)
+  const assetsAvailable = useAssetsAvailable();
+  const openAssets = useOpenAssignments(userIds[0] ?? '', open && kind === 'OFFBOARDING' && assetsAvailable);
+  const unreturned = kind === 'OFFBOARDING' ? openAssets.data ?? [] : [];
   const start = useMutation({
-    mutationFn: () => apiPost<ChecklistDetail>('/hr/checklists', { userId: userIds[0], kind, startDate, ...(templateId ? { templateId } : {}) }),
+    mutationFn: () => apiPost<ChecklistDetail>('/hr/checklists', {
+      userId: userIds[0], kind, startDate, ...(templateId ? { templateId } : {}),
+      ...(unreturned.length && addAssetReturn ? { extraItems: [{ title: assetReturnItemTitle(unreturned), assigneeRole: 'EMPLOYEE', dueOffsetDays: 0 }] } : {}),
+    }),
     onSuccess: (c) => {
       toast.success(`${c.subject.name} 님의 ${KIND_LABELS[c.kind]} 체크리스트를 시작했습니다. 담당자에게 알림을 보냈습니다.`);
       void qc.invalidateQueries({ queryKey: ['hr', 'checklists'] });
@@ -73,6 +83,14 @@ export function StartChecklistDialog({ open, onOpenChange, userId: fixedUserId, 
             </NativeSelect>
           </Field>
           <Field label={kind === 'ONBOARDING' ? '입사일(기준일)' : '퇴사일(기준일)'} htmlFor="cl-start"><Input id="cl-start" type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Field>
+          {unreturned.length > 0 && (
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+              <p>반납하지 않은 자산이 {unreturned.length}건 있습니다: {unreturned.map((x) => `${x.asset.name}(${x.asset.tag})`).join(', ')}</p>
+              <label className="mt-2 flex items-center gap-2">
+                <Checkbox checked={addAssetReturn} onCheckedChange={(v) => setAddAssetReturn(v === true)} aria-label="자산 반납 할 일 추가" /> ‘자산 반납’ 할 일을 체크리스트에 추가
+              </label>
+            </div>
+          )}
         </form>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
@@ -128,6 +146,7 @@ function ChecklistCard({ c, onDelete }: { c: ChecklistSummary; onDelete?: () => 
       </div>
       <ProgressBar value={pct(c.done, c.total)} className="mt-3" label={`${c.subject.name} ${KIND_LABELS[c.kind]} 진행률`} />
       {open && <div className="mt-3"><ChecklistItems id={c.id} /></div>}
+      {open && c.kind === 'OFFBOARDING' && !c.completedAt && <EmployeeAssets userId={c.subject.id} />}
       {!open && <button className="mt-2 text-xs text-muted-foreground hover:underline" onClick={() => setOpen(true)}>할 일 보기</button>}
     </Card>
   );

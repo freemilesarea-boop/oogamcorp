@@ -57,6 +57,10 @@ export const PERMISSIONS = {
   // 11단계: 사내 설문·투표
   'surveys.read': { module: 'surveys', label: '설문·투표 열람·응답', sensitive: false },
   'surveys.create': { module: 'surveys', label: '설문·투표 만들기', sensitive: false },
+  // 11단계: 비품·자산 관리 (구입가·감가상각은 assets.cost 권한자만)
+  'assets.read': { module: 'assets', label: '비품·자산 열람', sensitive: false },
+  'assets.manage': { module: 'assets', label: '비품·자산 등록/지급·반납/폐기', sensitive: false },
+  'assets.cost': { module: 'assets', label: '자산 구입가·감가상각 열람', sensitive: true },
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -83,8 +87,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     'goals.read', 'goals.manage',
     'reservations.manage',
     'surveys.read', 'surveys.create',
+    'assets.read', 'assets.manage', 'assets.cost',
   ],
-  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read', 'reservations.manage', 'surveys.read', 'surveys.create'],
+  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read', 'reservations.manage', 'surveys.read', 'surveys.create', 'assets.read'],
   EMPLOYEE: [...COLLAB, 'goals.read', 'surveys.read'],
   GUEST: ['workspace.access', 'docs.read', 'projects.read', 'announcements.read', 'files.read', 'goals.read', 'reservations.read', 'surveys.read'],
 };

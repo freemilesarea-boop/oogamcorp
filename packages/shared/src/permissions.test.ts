@@ -40,4 +40,11 @@ describe('default role permissions', () => {
       for (const p of perms) expect(PERMISSION_KEYS).toContain(p);
     }
   });
+  it('assets: managers read; executives manage and see cost; employees have none', () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).toContain('assets.read');
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('assets.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('assets.cost');
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).toEqual(expect.arrayContaining(['assets.read', 'assets.manage', 'assets.cost']));
+    expect(DEFAULT_ROLE_PERMISSIONS.EMPLOYEE.filter((p) => p.startsWith('assets.'))).toEqual([]);
+  });
 });

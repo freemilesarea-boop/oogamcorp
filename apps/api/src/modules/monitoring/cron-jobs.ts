@@ -23,6 +23,7 @@ export const CRON_JOBS: CronJobDef[] = [
   { key: 'goals.reminders', label: '목표 주간 체크인 알림', path: '/api/v1/goals/cron', schedule: '10 0 * * 1', intervalMinutes: 10080, enabled: (c) => !!c.cronSecret && featureOn(c, 'goals.') },
   { key: 'reservations', label: '예약 시작 전 알림·반복 예약 회차 생성', path: '/api/v1/reservations/cron', schedule: '*/15 * * * *', intervalMinutes: 15, enabled: (c) => !!c.cronSecret },
   { key: 'surveys', label: '설문 자동 마감·마감 임박 알림', path: '/api/v1/surveys/cron', schedule: '15 * * * *', intervalMinutes: 60, enabled: (c) => !!c.cronSecret },
+  { key: 'assets', label: '자산 보증·라이선스 만료·점검 알림', path: '/api/v1/assets/cron', schedule: '30 0 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'assets.') },
 ];
 
 /** 지연 판정 여유: 간격의 25% (최소 10분) */

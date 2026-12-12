@@ -16,6 +16,7 @@ export const SEARCH_TYPES = [
   'goals',
   'resources',
   'surveys',
+  'assets',
 ] as const;
 export type SearchType = (typeof SEARCH_TYPES)[number];
 export const SEARCH_LABELS: Record<SearchType, string> = {
@@ -24,6 +25,7 @@ export const SEARCH_LABELS: Record<SearchType, string> = {
   goals: '목표',
   resources: '회의실·장비',
   surveys: '설문',
+  assets: '자산',
 };
 
 export interface SearchHit { type: SearchType; id: string; title: string; snippet: string | null; href: string; meta?: string | null; updatedAt?: Date | null }
@@ -34,6 +36,7 @@ const PROJECT_STATUS: Record<string, string> = { PLANNING: '계획', ACTIVE: '�
 const CLIENT_KIND: Record<string, string> = { STORE: '매장', FRANCHISE_HQ: '가맹본사', PARTNER: '파트너', VENDOR: '공급처', INDIVIDUAL: '개인', OTHER: '기타' };
 const CLIENT_STATUS: Record<string, string> = { LEAD: '잠재', ACTIVE: '거래 중', PAUSED: '일시 중단', ENDED: '거래 종료' };
 const CONTRACT_STATUS: Record<string, string> = { DRAFT: '작성 중', ACTIVE: '진행 중', EXPIRED: '만료', TERMINATED: '해지' };
+const ASSET_STATUS: Record<string, string> = { IN_STOCK: '재고', ASSIGNED: '지급 중', IN_REPAIR: '수리 중', LOST: '분실', DISPOSED: '폐기' };
 const REPORT_STATUS: Record<string, string> = { NEW: '신규', ACKNOWLEDGED: '확인함', IN_PROGRESS: '처리 중', RESOLVED: '해결', IGNORED: '무시' };
 const OBJECTIVE_LEVEL: Record<string, string> = { COMPANY: '회사 목표', TEAM: '팀 목표', PERSONAL: '개인 목표' };
 
@@ -115,6 +118,7 @@ export class SearchService {
       goals: (c) => this.goals(c),
       resources: (c) => this.resources(c),
       surveys: (c) => this.surveys(c),
+      assets: (c) => this.assets(c),
     };
     const groups: SearchGroup[] = await Promise.all(
       SEARCH_TYPES.filter((t) => types.has(t)).map(async (type) => {
@@ -396,6 +400,7 @@ export class SearchService {
           }
           case 'ANNOUNCEMENT': return `/admin/announcements?id=${id}`;
           case 'CONTRACT': return `/admin/crm/contracts/${id}`;
+          case 'ASSET': return `/admin/assets/${id}`;
           case 'EVENT': return `/admin/calendar?event=${id}`;
           default: return download;
         }
@@ -536,6 +541,30 @@ export class SearchService {
       }),
     );
   }
+
+  // ───────────── 비품·자산 (assets.read) ─────────────
+  /** 자산: 자산 번호·이름·시리얼 번호. 구입가는 권한과 무관하게 검색 결과에 포함하지 않는다 */
+  private async assets(c: Ctx): Promise<RankedPage<SearchHit>> {
+    if (!this.can(c.auth, 'assets.read')) return { items: [], hasMore: false };
+    return this.run(
+      c,
+      {
+        from: Prisma.sql`assets t JOIN asset_categories cat ON cat.id = t."categoryId"`, id: Prisma.sql`t.id`,
+        where: this.orgWhere(c, 't', false),
+        primary: Prisma.sql`t.name`, secondary: [Prisma.sql`t.tag`, Prisma.sql`t."serialNumber"`, Prisma.sql`t.model`], recency: Prisma.sql`t."updatedAt"`,
+      },
+      (ids) =>
+        this.prisma.asset.findMany({
+          where: { id: { in: ids }, organizationId: c.auth.organizationId },
+          select: { id: true, tag: true, name: true, serialNumber: true, status: true, location: true, assigneeId: true, updatedAt: true, category: { select: { name: true } } },
+        }),
+      (a) => ({
+        type: 'assets', id: a.id, title: `[${a.tag}] ${a.name}`,
+        snippet: join([a.category.name, a.serialNumber ? `S/N ${a.serialNumber}` : null, a.location]),
+        meta: ASSET_STATUS[a.status] ?? a.status, href: `/admin/assets/${a.id}`, updatedAt: a.updatedAt,
+      }),
+    );
+  }
 }
 
 const RESOURCE_TYPE: Record<string, string> = { ROOM: '회의실', EQUIPMENT: '장비', VEHICLE: '차량', OTHER: '기타' };
@@ -543,6 +572,7 @@ const RESOURCE_TYPE: Record<string, string> = { ROOM: '회의실', EQUIPMENT: '�
 const TARGET_LABEL: Partial<Record<EntityType, string>> = {
   PAGE: '문서 첨부', TASK: '업무 첨부', PROJECT: '프로젝트 첨부', DATABASE: '데이터베이스 첨부', DATABASE_ROW: '데이터베이스 항목 첨부',
   ANNOUNCEMENT: '공지 첨부', CONTRACT: '계약 첨부', EVENT: '일정 첨부', CHAT_ROOM: '메신저 첨부', APPROVAL: '결재 첨부',
+  ASSET: '자산 첨부',
 };
 
 function formatSize(n: number): string {

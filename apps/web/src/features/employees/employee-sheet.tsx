@@ -20,6 +20,7 @@ import { EmployeeHrActions } from '@/features/hr/employee-hr-actions';
 import { HrPanel } from './hr-panel';
 import { Sheet } from './sheet';
 import { ACCOUNT_LABELS, EMPLOYMENT_LABELS, type EmployeeDetail, type EmploymentStatus, type RoleLite } from './types';
+import { EmployeeAssets } from '@/features/assets/employee-assets';
 
 const ACTION_LABELS: Record<string, string> = {
   'project.created': '프로젝트 생성', 'project.updated': '프로젝트 수정', 'project.member.added': '구성원 추가',
@@ -180,6 +181,8 @@ function Overview({ e, roles }: { e: EmployeeDetail; roles: RoleLite[] }) {
       )}
 
       {canManage && <EmployeeHrActions userId={e.id} name={e.name} resigned={e.employmentStatus === 'RESIGNED'} />}
+      {/* 11단계: 지급 자산 (assets.read 권한자, 자산 기능이 있는 배포만) */}
+      <EmployeeAssets userId={e.id} />
 
       <ConfirmDialog
         open={confirm === 'deactivate'}

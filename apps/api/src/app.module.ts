@@ -47,6 +47,7 @@ import { MonitoringModule } from './modules/monitoring/monitoring.module';
 import { GoalsModule } from './modules/goals/goals.module';
 import { ReservationsModule } from './modules/reservations/reservations.module';
 import { SurveysModule } from './modules/surveys/surveys.module';
+import { AssetsModule } from './modules/assets/assets.module';
 
 const cfg = loadConfig();
 
@@ -115,6 +116,8 @@ const cfg = loadConfig();
     ReservationsModule,
     // 11단계: 사내 설문·투표
     SurveysModule,
+    // 11단계: 비품·자산 관리
+    AssetsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
