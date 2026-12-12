@@ -8,10 +8,12 @@ import { SearchService } from './search.service';
 
 class SearchQueryDto {
   @IsString() @MaxLength(100) q: string;
-  /** 쉼표 구분: pages,projects,tasks,databases,rows,employees,announcements */
-  @IsOptional() @IsString() @Matches(/^[a-z,]{1,120}$/) types?: string;
+  /** 쉼표 구분: pages,tasks,projects,clients,contracts,contacts,employees,announcements,files,reports,databases,rows */
+  @IsOptional() @IsString() @Matches(/^[a-z,]{1,160}$/) types?: string;
   /** 유형별 최대 결과 수 */
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit?: number;
+  /** 유형별 건너뛸 결과 수 (더 보기) */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(500) offset?: number;
 }
 
 @ApiTags('Search')
@@ -20,10 +22,10 @@ class SearchQueryDto {
 export class SearchController {
   constructor(private readonly search: SearchService) {}
 
-  /** 권한 인지 통합 검색 (유형별 그룹 결과) */
+  /** 권한 인지 통합 검색 (유형별 그룹 결과, 점수순 · 유형별 offset/limit 페이지) */
   @Get()
   find(@CurrentUser() u: AuthContext, @Query() q: SearchQueryDto) {
-    return this.search.search(u, q.q, q.types, q.limit);
+    return this.search.search(u, q.q, q.types, q.limit, q.offset);
   }
 }
 

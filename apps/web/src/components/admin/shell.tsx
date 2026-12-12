@@ -18,6 +18,7 @@ import { PushBridge } from '@/features/push/push';
 import { MobileTabBar } from '@/features/pwa/mobile-tab-bar';
 import { OfflineBanner } from '@/features/pwa/connectivity';
 import { InstallAppMenuItem, IosInstallHint } from '@/features/pwa/install';
+import { CommandPalette } from '@/features/search/command-palette';
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { data: me, error, isLoading } = useMeQuery();
@@ -56,7 +57,10 @@ function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchEnabled = !(isCmsSite && !isWorkspace);
+  const [isMac, setIsMac] = useState(false);
+  useEffect(() => setIsMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)), []);
 
   useEffect(() => {
     setCollapsed(localStorage.getItem('oogam-sidebar') === 'collapsed');
@@ -84,14 +88,15 @@ function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
       const target = e.target as HTMLElement;
       const typing = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (!searchEnabled) return;
         e.preventDefault();
-        searchRef.current?.focus();
+        setSearchOpen((o) => !o);
         return;
       }
       if (typing) return;
-      if (e.key === '/') {
+      if (e.key === '/' && searchEnabled) {
         e.preventDefault();
-        searchRef.current?.focus();
+        setSearchOpen(true);
       } else if (e.key === '[') toggle();
       else if (pending.current === 'g') {
         const map: Record<string, string> = { m: '/admin/messenger', d: '/admin', t: '/admin/my-tasks', p: '/admin/projects', o: '/admin/docs', c: '/admin/calendar' };
@@ -103,7 +108,7 @@ function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
         setTimeout(() => (pending.current = null), 1000);
       }
     },
-    [router],
+    [router, searchEnabled],
   );
   useEffect(() => {
     window.addEventListener('keydown', onKey);
@@ -144,19 +149,19 @@ function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
           <button className="rounded p-1.5 hover:bg-muted lg:hidden" onClick={() => setMobileOpen(true)} aria-label="메뉴 열기"><Menu className="size-5" /></button>
           <Breadcrumb pathname={pathname} />
           {isCmsSite && !isWorkspace ? <span className="ml-auto" /> : (<>
-          <form
-            className="relative ml-auto hidden w-full max-w-xs md:block"
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = searchRef.current?.value.trim();
-              if (q) router.push(`/admin/search?q=${encodeURIComponent(q)}`);
-            }}
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="relative ml-auto hidden h-8 w-full max-w-xs items-center gap-2 rounded-md border border-border bg-muted/50 pl-2.5 pr-2 text-left text-sm text-muted-foreground hover:bg-muted md:flex"
+            aria-label="워크스페이스 검색"
+            aria-keyshortcuts="Control+K Meta+K"
           >
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input ref={searchRef} name="q" placeholder="검색 (⌘K)" aria-label="워크스페이스 검색" className="h-8 w-full rounded-md border border-border bg-muted/50 pl-8 pr-3 text-sm placeholder:text-muted-foreground focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/15" />
-          </form>
-          <Link href="/admin/search" className="ml-auto rounded p-1.5 hover:bg-muted md:hidden" aria-label="검색"><Search className="size-5" /></Link>
+            <Search className="size-4 shrink-0" />
+            <span className="flex-1 truncate">검색</span>
+            <kbd className="rounded border border-border bg-background px-1.5 text-[10px] font-medium">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+          </button>
+          <button type="button" onClick={() => setSearchOpen(true)} className="ml-auto rounded p-1.5 hover:bg-muted md:hidden" aria-label="검색"><Search className="size-5" /></button>
+          <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
           </>)}
           <NotificationsBell />
           <ThemeToggle />
