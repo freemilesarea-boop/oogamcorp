@@ -12,6 +12,7 @@ import {
   UpdateTransactionDto,
 } from './dto/finance.dto';
 import { FinanceExportService, type XlsxFile } from './finance-export.service';
+import { FinanceRepository } from './finance.repository';
 import { TransactionsService } from './transactions.service';
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -39,6 +40,7 @@ export class FinanceController {
     private readonly txs: TransactionsService,
     private readonly dashboard: FinanceDashboardService,
     private readonly exports: FinanceExportService,
+    private readonly repo: FinanceRepository,
   ) {}
 
   // ───────────── 대시보드 ─────────────
@@ -69,6 +71,12 @@ export class FinanceController {
   @Delete('business-units/:id')
   removeUnit(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.units.remove(u, id);
+  }
+
+  /** 거래 입력용 거래처 선택 목록 (9단계) */
+  @Get('client-options')
+  clientOptions(@CurrentUser() u: AuthContext, @Query() q: BudgetLineOptionsQueryDto) {
+    return this.repo.clientOptions(u.organizationId, q.q);
   }
 
   // ───────────── 예산 ─────────────

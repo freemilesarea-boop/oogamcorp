@@ -58,6 +58,7 @@ import { SettingsModule } from '../modules/settings/settings.module';
 import { TeamsModule } from '../modules/teams/teams.module';
 import { WorkspacesModule } from '../modules/workspaces/workspaces.module';
 import { CmsModule } from '../modules/cms/cms.module';
+import { CrmModule } from '../modules/crm/crm.module';
 import { NotificationsModule } from '../modules/notifications/notifications.module';
 import { PublicSiteModule } from '../modules/public-site/public-site.module';
 import { PublicSiteService, type ReadOpts } from '../modules/public-site/public-site.service';
@@ -116,6 +117,8 @@ class NoQueueModule {}
     ...(backofficeEnabled() ? [ApprovalsModule] : []),
     // 6단계: 출퇴근·근태·연차
     ...(backofficeEnabled() ? [AttendanceModule] : []),
+    // 9단계: 거래처·계약 관리
+    ...(backofficeEnabled() ? [CrmModule] : []),
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

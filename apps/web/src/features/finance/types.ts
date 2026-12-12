@@ -73,6 +73,9 @@ export interface Transaction {
   departmentId: string | null;
   department: Ref | null;
   counterparty: string | null;
+  /** 연결된 거래처 (9단계, 선택) */
+  clientId?: string | null;
+  client?: { id: string; name: string } | null;
   description: string;
   supplyAmount: string;
   vatAmount: string;

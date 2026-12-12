@@ -92,6 +92,7 @@ enum EntityType {
   DEPARTMENT
   CMS
   CHAT_ROOM
+  CONTRACT
 }
 
 enum DbPropertyType {
@@ -1536,6 +1537,8 @@ model BusinessUnit {
   organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   budgets      Budget[]
   transactions FinancialTransaction[]
+  clients      Client[]
+  contracts    Contract[]
 
   @@unique([organizationId, code])
   @@map("business_units")
@@ -1612,16 +1615,20 @@ model FinancialTransaction {
   createdById       String            @db.Uuid
   approvedById      String?           @db.Uuid
   approvedAt        DateTime?
+  /// 거래처 (9단계, 선택) — 거래처가 삭제되면 연결만 해제
+  clientId          String?           @db.Uuid
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   deletedAt         DateTime?
 
   businessUnit BusinessUnit?           @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+  client       Client?                 @relation(fields: [clientId], references: [id], onDelete: SetNull)
   allocations  TransactionAllocation[]
 
   @@index([organizationId, txDate, type, deletedAt])
   @@index([organizationId, status])
   @@index([projectId])
+  @@index([clientId])
   @@map("financial_transactions")
 }
 
@@ -2243,4 +2250,159 @@ model InboundReport {
   @@index([organizationId, dedupeKey])
   @@index([tokenId])
   @@map("inbound_reports")
+}
+
+// ───────────────────────────── 거래처·계약 (9단계) ─────────────────────────────
+enum ClientKind {
+  STORE
+  FRANCHISE_HQ
+  PARTNER
+  VENDOR
+  INDIVIDUAL
+  OTHER
+}
+
+enum ClientStatus {
+  LEAD
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum ClientActivityKind {
+  CALL
+  MEETING
+  EMAIL
+  NOTE
+  VISIT
+}
+
+/// 저장 상태. '만료 임박'은 저장하지 않고 API 에서 endDate·noticeDays 로 계산한다
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  TERMINATED
+}
+
+enum BillingCycle {
+  ONE_TIME
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+/// 거래처 (매장·가맹본사·파트너·공급처 등)
+model Client {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  name           String
+  kind           ClientKind   @default(STORE)
+  status         ClientStatus @default(ACTIVE)
+  /// 사업자등록번호 (숫자 10자리만 저장). 조직 내 고유 — 삭제되지 않은 거래처 기준 (부분 고유 인덱스 + 서비스 검사)
+  businessNumber String?
+  representative String?
+  phone          String?
+  email          String?
+  address        String?
+  website        String?
+  businessUnitId String?      @db.Uuid
+  /// 담당자 (사용자)
+  ownerId        String?      @db.Uuid
+  tags           String[]     @default([])
+  memo           String?
+  /// 상위 거래처 (예: 가맹본사 아래 매장)
+  parentId       String?      @db.Uuid
+  createdById    String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+
+  businessUnit BusinessUnit?          @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+  parent       Client?                @relation("ClientParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children     Client[]               @relation("ClientParent")
+  contacts     ClientContact[]
+  activities   ClientActivity[]
+  contracts    Contract[]
+  transactions FinancialTransaction[]
+
+  @@index([organizationId, deletedAt, name])
+  @@index([organizationId, businessNumber])
+  @@index([parentId])
+  @@index([businessUnitId])
+  @@index([ownerId])
+  @@map("clients")
+}
+
+/// 거래처 담당자 연락처
+model ClientContact {
+  id        String   @id @default(uuid()) @db.Uuid
+  clientId  String   @db.Uuid
+  name      String
+  title     String?
+  phone     String?
+  email     String?
+  isPrimary Boolean  @default(false)
+  memo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("client_contacts")
+}
+
+/// 거래처 응대 기록 (통화·미팅·메일·메모·방문)
+model ClientActivity {
+  id         String             @id @default(uuid()) @db.Uuid
+  clientId   String             @db.Uuid
+  kind       ClientActivityKind
+  occurredAt DateTime
+  summary    String
+  authorId   String             @db.Uuid
+  createdAt  DateTime           @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, occurredAt(sort: Desc)])
+  @@map("client_activities")
+}
+
+/// 계약. 첨부 파일은 files(targetType=CONTRACT)
+model Contract {
+  id                 String         @id @default(uuid()) @db.Uuid
+  organizationId     String         @db.Uuid
+  clientId           String         @db.Uuid
+  title              String
+  /// 계약 번호 (비우면 CT-YYYY-NNNN 자동)
+  number             String?
+  status             ContractStatus @default(DRAFT)
+  startDate          DateTime       @db.Date
+  endDate            DateTime?      @db.Date
+  autoRenew          Boolean        @default(false)
+  /// 만료 며칠 전부터 '만료 임박'으로 보고 알림을 보낼지
+  noticeDays         Int            @default(30)
+  amount             Decimal?       @db.Decimal(18, 2)
+  currency           String         @default("KRW")
+  billingCycle       BillingCycle?
+  businessUnitId     String?        @db.Uuid
+  ownerId            String?        @db.Uuid
+  memo               String?
+  /// 만료 예정 알림을 보낸 종료일 (같은 종료일로 두 번 보내지 않음)
+  renewalNotifiedFor DateTime?      @db.Date
+  createdById        String         @db.Uuid
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  deletedAt          DateTime?
+
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  businessUnit BusinessUnit? @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, number])
+  @@index([organizationId, deletedAt, status, endDate])
+  @@index([clientId])
+  @@index([businessUnitId])
+  @@index([ownerId])
+  @@map("contracts")
 }

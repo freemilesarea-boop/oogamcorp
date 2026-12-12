@@ -37,7 +37,7 @@ export class FinanceRepository {
   /** 참조 엔터티가 같은 조직에 속하는지 검증 */
   async assertRefs(
     auth: AuthContext,
-    refs: { departmentId?: string | null; projectId?: string | null; businessUnitId?: string | null; evidenceFileId?: string | null },
+    refs: { departmentId?: string | null; projectId?: string | null; businessUnitId?: string | null; evidenceFileId?: string | null; clientId?: string | null },
     db: Db = this.prisma,
   ) {
     const org = auth.organizationId;
@@ -53,6 +53,19 @@ export class FinanceRepository {
     if (refs.evidenceFileId && !(await db.file.count({ where: { id: refs.evidenceFileId, organizationId: org, deletedAt: null } }))) {
       throw new BadRequestException('증빙 파일을 찾을 수 없습니다.');
     }
+    if (refs.clientId && !(await db.client.count({ where: { id: refs.clientId, organizationId: org, deletedAt: null } }))) {
+      throw new BadRequestException('거래처를 찾을 수 없습니다.');
+    }
+  }
+
+  /** 거래 입력용 거래처 선택 목록 (이름만 — 거래처 상세는 crm.read 필요) */
+  clientOptions(organizationId: string, q?: string) {
+    return this.prisma.client.findMany({
+      where: { organizationId, deletedAt: null, ...(q ? { name: { contains: q, mode: 'insensitive' } } : {}) },
+      orderBy: { name: 'asc' },
+      take: 200,
+      select: { id: true, name: true, kind: true },
+    });
   }
 
   /**

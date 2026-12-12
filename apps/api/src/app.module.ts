@@ -23,6 +23,7 @@ import { CalendarModule } from './modules/calendar/calendar.module';
 import { MessengerModule } from './modules/messenger/messenger.controller';
 import { RealtimeModule } from './common/realtime/realtime.service';
 import { CmsModule } from './modules/cms/cms.module';
+import { CrmModule } from './modules/crm/crm.module';
 import { CommentsModule } from './modules/comments/comments.module';
 import { EntityAccessModule } from './modules/access/entity-access.service';
 import { DirectoryModule } from './modules/directory/directory.module';
@@ -99,6 +100,7 @@ const cfg = loadConfig();
     SearchModule,
     DashboardModule,
     IntegrationsModule,
+    CrmModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
