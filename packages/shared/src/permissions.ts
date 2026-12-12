@@ -49,6 +49,9 @@ export const PERMISSIONS = {
   'crm.contracts.amount': { module: 'crm', label: '계약 금액 열람', sensitive: true },
   'payroll.manage': { module: 'payroll', label: '급여명세서 작성·발행', sensitive: true },
   'system.monitor': { module: 'settings', label: '시스템 상태(오류·성능) 모니터링', sensitive: true },
+  // 11단계: 목표·성과 관리(OKR)
+  'goals.read': { module: 'goals', label: '목표(OKR) 열람·내 목표 작성', sensitive: false },
+  'goals.manage': { module: 'goals', label: '목표 주기·회사 목표 관리(전체 목표 열람)', sensitive: false },
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -71,8 +74,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     'reports.manage',
     'crm.read', 'crm.write', 'crm.contracts.amount',
     'system.monitor',
+    'goals.read', 'goals.manage',
   ],
-  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write'],
-  EMPLOYEE: [...COLLAB],
-  GUEST: ['workspace.access', 'docs.read', 'projects.read', 'announcements.read', 'files.read'],
+  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read'],
+  EMPLOYEE: [...COLLAB, 'goals.read'],
+  GUEST: ['workspace.access', 'docs.read', 'projects.read', 'announcements.read', 'files.read', 'goals.read'],
 };

@@ -44,6 +44,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { TeamsModule } from './modules/teams/teams.module';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
+import { GoalsModule } from './modules/goals/goals.module';
 
 const cfg = loadConfig();
 
@@ -106,6 +107,8 @@ const cfg = loadConfig();
     HrModule,
     // 10단계: 오류·성능 모니터링
     MonitoringModule,
+    // 11단계: 목표·성과 관리(OKR)
+    GoalsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

@@ -2766,3 +2766,170 @@ model BusinessReportRun {
   @@unique([organizationId, kind, period])
   @@map("business_report_runs")
 }
+
+// ───────────────────────────── 목표·성과 관리 OKR (11단계) ─────────────────────────────
+// 사용자·부서·업무·프로젝트는 다른 모듈과의 충돌을 피하려고 관계 없이 id 만 저장한다 (CRM ownerId 와 같은 방식).
+
+enum GoalCycleStatus {
+  PLANNING
+  ACTIVE
+  CLOSED
+}
+
+enum ObjectiveLevel {
+  COMPANY
+  TEAM
+  PERSONAL
+}
+
+enum ObjectiveVisibility {
+  PUBLIC
+  TEAM
+  PRIVATE
+}
+
+enum ObjectiveStatus {
+  ON_TRACK
+  AT_RISK
+  OFF_TRACK
+  DONE
+  CANCELED
+}
+
+enum KeyResultMetric {
+  NUMBER
+  PERCENT
+  CURRENCY
+  BOOLEAN
+  MILESTONE
+  /// 연결된 업무(직접 연결 + 연결된 프로젝트의 업무) 완료 비율로 진행률 자동 계산
+  LINKED_TASKS
+}
+
+/// 목표 주기 (예: 2027 Q1). 마감(CLOSED)되면 소속 목표·KR 은 읽기 전용
+model GoalCycle {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  name           String
+  startDate      DateTime        @db.Date
+  endDate        DateTime        @db.Date
+  status         GoalCycleStatus @default(PLANNING)
+  closedAt       DateTime?
+  createdById    String          @db.Uuid
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  objectives Objective[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, status])
+  @@map("goal_cycles")
+}
+
+/// 목표 (Objective). parentId 로 상위 목표에 정렬(회사 → 팀 → 개인)
+model Objective {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  cycleId        String              @db.Uuid
+  level          ObjectiveLevel
+  ownerId        String              @db.Uuid
+  /// 팀 목표의 부서, 개인 목표는 작성 시점 담당자 부서 (TEAM 공개 범위 판단에 사용)
+  departmentId   String?             @db.Uuid
+  parentId       String?             @db.Uuid
+  title          String
+  description    String?
+  visibility     ObjectiveVisibility @default(PUBLIC)
+  status         ObjectiveStatus     @default(ON_TRACK)
+  /// true 이면 status 를 사람이 정한 값으로 유지 (false 면 진행률·자신감으로 자동 계산)
+  statusManual   Boolean             @default(false)
+  /// '다음 분기로 복사' 원본 (같은 주기에 두 번 복사하지 않음)
+  copiedFromId   String?             @db.Uuid
+  createdById    String              @db.Uuid
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  deletedAt      DateTime?
+
+  cycle      GoalCycle   @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  parent     Objective?  @relation("ObjectiveAlignment", fields: [parentId], references: [id], onDelete: SetNull)
+  children   Objective[] @relation("ObjectiveAlignment")
+  keyResults KeyResult[]
+
+  @@unique([cycleId, copiedFromId])
+  @@index([organizationId, cycleId, level, deletedAt])
+  @@index([ownerId])
+  @@index([departmentId])
+  @@index([parentId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "objectives_title_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "objectives_description_trgm_idx")
+  @@map("objectives")
+}
+
+/// 핵심 결과 (Key Result)
+model KeyResult {
+  id             String          @id @default(uuid()) @db.Uuid
+  objectiveId    String          @db.Uuid
+  title          String
+  metricType     KeyResultMetric @default(NUMBER)
+  startValue     Decimal         @default(0) @db.Decimal(18, 4)
+  targetValue    Decimal         @default(100) @db.Decimal(18, 4)
+  currentValue   Decimal         @default(0) @db.Decimal(18, 4)
+  unit           String?
+  ownerId        String          @db.Uuid
+  /// 목표 진행률 가중 평균의 가중치
+  weight         Int             @default(1)
+  dueDate        DateTime?       @db.Date
+  position       Int             @default(0)
+  lastCheckInAt  DateTime?
+  /// 주간 체크인 알림을 보낸 주(월요일, KST) — 같은 주에 두 번 보내지 않음
+  remindedWeekOf DateTime?       @db.Date
+  copiedFromId   String?         @db.Uuid
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  deletedAt      DateTime?
+
+  objective Objective          @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+  checkIns  KeyResultCheckIn[]
+  links     KeyResultLink[]
+
+  @@index([objectiveId, deletedAt])
+  @@index([ownerId])
+  @@map("key_results")
+}
+
+/// KR 체크인 기록 (추가만 — 수정·삭제 없음)
+model KeyResultCheckIn {
+  id          String   @id @default(uuid()) @db.Uuid
+  keyResultId String   @db.Uuid
+  value       Decimal  @db.Decimal(18, 4)
+  /// 그 시점 KR 진행률 (0~1, 기록용)
+  progress    Decimal  @db.Decimal(7, 4)
+  /// 달성 자신감 1~10
+  confidence  Int
+  comment     String?
+  authorId    String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  keyResult KeyResult @relation(fields: [keyResultId], references: [id], onDelete: Cascade)
+
+  @@index([keyResultId, createdAt])
+  @@map("key_result_check_ins")
+}
+
+/// KR ↔ 업무·프로젝트 연결 (taskId 또는 projectId 중 하나)
+model KeyResultLink {
+  id          String   @id @default(uuid()) @db.Uuid
+  keyResultId String   @db.Uuid
+  taskId      String?  @db.Uuid
+  projectId   String?  @db.Uuid
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  keyResult KeyResult @relation(fields: [keyResultId], references: [id], onDelete: Cascade)
+
+  @@unique([keyResultId, taskId])
+  @@unique([keyResultId, projectId])
+  @@index([taskId])
+  @@index([projectId])
+  @@map("key_result_links")
+}

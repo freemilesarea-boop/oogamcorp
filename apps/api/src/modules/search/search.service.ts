@@ -7,15 +7,18 @@ import { loadConfig } from '../../config/configuration';
 import { EntityAccessService } from '../access/entity-access.service';
 import { collectRanked, patterns, rankedIds, trgmSchema, type Patterns, type RankSpec, type RankedPage } from './ranking';
 import { grantedIds, projectVisibleWhere, taskVisibleWhere } from './visibility';
+import { objectiveVisibleWhere } from '../goals/goals-access';
 
 /** 결과 그룹 순서 = 이 배열 순서 */
 export const SEARCH_TYPES = [
   'pages', 'tasks', 'projects', 'clients', 'contracts', 'contacts', 'employees', 'announcements', 'files', 'reports', 'databases', 'rows',
+  'goals',
 ] as const;
 export type SearchType = (typeof SEARCH_TYPES)[number];
 export const SEARCH_LABELS: Record<SearchType, string> = {
   pages: '문서', tasks: '업무', projects: '프로젝트', clients: '거래처', contracts: '계약', contacts: '거래처 담당자', employees: '직원',
   announcements: '공지', files: '파일', reports: '받은 리포트', databases: '데이터베이스', rows: '데이터베이스 항목',
+  goals: '목표',
 };
 
 export interface SearchHit { type: SearchType; id: string; title: string; snippet: string | null; href: string; meta?: string | null; updatedAt?: Date | null }
@@ -27,6 +30,7 @@ const CLIENT_KIND: Record<string, string> = { STORE: '매장', FRANCHISE_HQ: '�
 const CLIENT_STATUS: Record<string, string> = { LEAD: '잠재', ACTIVE: '거래 중', PAUSED: '일시 중단', ENDED: '거래 종료' };
 const CONTRACT_STATUS: Record<string, string> = { DRAFT: '작성 중', ACTIVE: '진행 중', EXPIRED: '만료', TERMINATED: '해지' };
 const REPORT_STATUS: Record<string, string> = { NEW: '신규', ACKNOWLEDGED: '확인함', IN_PROGRESS: '처리 중', RESOLVED: '해결', IGNORED: '무시' };
+const OBJECTIVE_LEVEL: Record<string, string> = { COMPANY: '회사 목표', TEAM: '팀 목표', PERSONAL: '개인 목표' };
 
 /** 일치 위치 주변 문맥 발췌 */
 export function snippet(text: string | null | undefined, q: string, radius = 60): string | null {
@@ -103,6 +107,7 @@ export class SearchService {
       reports: (c) => this.reports(c),
       databases: (c) => this.databases(c),
       rows: (c) => this.rows(c),
+      goals: (c) => this.goals(c),
     };
     const groups: SearchGroup[] = await Promise.all(
       SEARCH_TYPES.filter((t) => types.has(t)).map(async (type) => {
@@ -458,6 +463,25 @@ export class SearchService {
       (h) => ({
         type: 'rows', id: h.id, title: h.title, snippet: null, meta: names.get(h.databaseId) ?? null,
         href: `/admin/databases/${h.databaseId}?row=${h.id}`, updatedAt: h.updatedAt,
+      }),
+    );
+  }
+
+  // ───────────── 목표 (goals.read · 공개 범위: GoalsService 와 같은 objectiveVisibleWhere) ─────────────
+  private async goals(c: Ctx): Promise<RankedPage<SearchHit>> {
+    const { auth } = c;
+    if (!this.can(auth, 'goals.read')) return { items: [], hasMore: false };
+    return this.run(
+      c,
+      { from: Prisma.sql`objectives t`, id: Prisma.sql`t.id`, where: this.orgWhere(c), primary: Prisma.sql`t.title`, secondary: [Prisma.sql`t.description`], recency: Prisma.sql`t."updatedAt"` },
+      (ids) =>
+        this.prisma.objective.findMany({
+          where: { AND: [objectiveVisibleWhere(auth), { id: { in: ids } }] },
+          select: { id: true, title: true, description: true, level: true, updatedAt: true, cycle: { select: { name: true } } },
+        }),
+      (o) => ({
+        type: 'goals', id: o.id, title: o.title, snippet: snippet(o.description, c.q), href: `/admin/goals/${o.id}`,
+        meta: join([o.cycle.name, OBJECTIVE_LEVEL[o.level] ?? o.level]), updatedAt: o.updatedAt,
       }),
     );
   }
