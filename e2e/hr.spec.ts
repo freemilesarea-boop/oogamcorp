@@ -17,7 +17,8 @@ test('급여명세서 작성·발행 후 내 급여명세서에서 확인, 재�
   await expect(page.getByRole('heading', { name: `${month} 급여명세서` })).toBeVisible();
 
   // 명세서 편집: 기본급 입력 → 4대보험 제안값 → 저장
-  await page.getByRole('row').filter({ hasText: '편집' }).first().getByRole('button', { name: '편집' }).click();
+  // 다른 테스트가 만든 직원이 있을 수 있으므로 로그인한 대표(시드 이름 '최고관리자')의 행을 고른다
+  await page.getByRole('row').filter({ hasText: '최고관리자' }).filter({ hasText: '편집' }).first().getByRole('button', { name: '편집' }).click();
   const editor = page.getByRole('dialog');
   await editor.getByRole('button', { name: '항목 추가' }).first().click();
   await editor.getByLabel('지급 항목 이름').fill('기본급');
