@@ -157,6 +157,42 @@ export class DatabasesService {
     return { ok: true };
   }
 
+  /** 휴지통: 편집할 수 있었던(워크스페이스 구성원·편집 부여 — EntityAccessService 와 같은 기준) 삭제된 데이터베이스 */
+  async trash(auth: AuthContext) {
+    if (!auth.permissions.has('databases.write')) return [];
+    const granted = await this.prisma.resourceGrant.findMany({
+      where: {
+        organizationId: auth.organizationId, resourceType: 'DATABASE', access: { in: ['EDIT', 'FULL'] },
+        OR: [{ userId: auth.userId }, ...(auth.departmentId ? [{ departmentId: auth.departmentId }] : [])],
+        AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }],
+      },
+      select: { resourceId: true },
+    });
+    const items = await this.prisma.database.findMany({
+      where: {
+        organizationId: auth.organizationId,
+        deletedAt: { not: null },
+        OR: [
+          { workspace: { members: { some: { userId: auth.userId } } } },
+          ...(granted.length ? [{ id: { in: granted.map((g) => g.resourceId) } }] : []),
+        ],
+      },
+      orderBy: { deletedAt: 'desc' },
+      take: 200,
+      include: { workspace: { select: { id: true, name: true } }, _count: { select: { rows: { where: { deletedAt: null } } } } },
+    });
+    return items.map(({ _count, ...d }) => ({ id: d.id, name: d.name, icon: d.icon, workspace: d.workspace, deletedAt: d.deletedAt, rowCount: _count.rows }));
+  }
+
+  async restore(auth: AuthContext, id: string) {
+    const list = await this.trash(auth);
+    if (!list.some((d) => d.id === id)) throw new NotFoundException('휴지통에서 데이터베이스를 찾을 수 없습니다.');
+    await this.prisma.database.update({ where: { id }, data: { deletedAt: null } });
+    await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.DATABASE, entityId: id, action: 'database.restored', actorId: auth.userId });
+    await this.audit.forUser(auth, 'database.restored', { entityType: 'database', entityId: id });
+    return { ok: true };
+  }
+
   activityLog(auth: AuthContext, id: string) {
     return this.requireDb(auth, id, 'view').then(() => this.activity.list(auth.organizationId, EntityType.DATABASE, id));
   }

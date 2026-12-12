@@ -2,8 +2,9 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Maximize2, Plus, Trash2 } from 'lucide-react';
-import { Fragment, useMemo } from 'react';
+import { GripVertical, Maximize2, Plus, Trash2, X } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { useDirectory } from '@/lib/directory';
 import { cn } from '@/lib/utils';
 import type { DbMutations } from './api';
@@ -79,14 +80,42 @@ export function TableView({ properties, rows, canEdit, mutations, onOpenRow, onE
   };
   const save = (rowId: string, pid: string, v: unknown) => mutations.updateCells.mutate({ rowId, cells: { [pid]: v } });
   const colSpan = properties.length + 2;
+  // 선택(일괄 삭제): 현재 화면에 있는 행만 유효
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const selected = useMemo(() => rows.filter((r) => picked.has(r.id)).map((r) => r.id), [rows, picked]);
+  const allChecked = rows.length > 0 && selected.length === rows.length;
+  const toggle = (rowId: string) => setPicked((prev) => {
+    const next = new Set(prev);
+    if (next.has(rowId)) next.delete(rowId); else next.add(rowId);
+    return next;
+  });
+  const removeSelected = () => {
+    if (!selected.length || !window.confirm(`선택한 ${selected.length}개 행을 삭제할까요?`)) return;
+    mutations.deleteRows.mutate(selected, { onSuccess: () => setPicked(new Set()) });
+  };
 
   return (
+    <>
+    {canEdit && selected.length > 0 && (
+      <div className="sticky top-0 z-20 mb-2 flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm shadow-sm" role="region" aria-label="선택한 행">
+        <span className="font-medium tabular-nums">{selected.length}개 선택</span>
+        <Button size="sm" variant="outline" className="text-danger" onClick={removeSelected} loading={mutations.deleteRows.isPending}><Trash2 />선택 삭제</Button>
+        <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}><X />선택 해제</Button>
+      </div>
+    )}
     <div className="w-full overflow-x-auto rounded-lg border border-border">
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <table className="w-full min-w-max border-collapse text-sm">
           <thead className="bg-muted/50 text-left">
             <tr className="border-b border-border">
-              <th className="w-14"><span className="sr-only">행 도구</span></th>
+              <th className="w-20 px-1">
+                {canEdit && rows.length > 0 ? (
+                  <label className="flex size-8 cursor-pointer items-center justify-center">
+                    <input type="checkbox" className="size-4 accent-foreground" checked={allChecked} ref={(el) => { if (el) el.indeterminate = selected.length > 0 && !allChecked; }}
+                      onChange={() => setPicked(allChecked ? new Set() : new Set(rows.map((r) => r.id)))} aria-label="이 페이지의 행 모두 선택" />
+                  </label>
+                ) : <span className="sr-only">행 도구</span>}
+              </th>
               {properties.map((p) => (
                 <th key={p.id} scope="col" style={{ width: widths?.[p.id] ?? (p.type === 'TITLE' ? 260 : 180) }} className="h-9 border-l border-border px-2 text-xs font-medium text-muted-foreground first-of-type:border-l-0">
                   <button type="button" disabled={!canEdit} onClick={() => onEditProperty(p)} className="flex w-full items-center gap-1.5 truncate rounded px-1 py-1 text-left hover:bg-muted disabled:hover:bg-transparent" aria-label={`${p.name} 속성 편집`}>
@@ -117,8 +146,13 @@ export function TableView({ properties, rows, canEdit, mutations, onOpenRow, onE
                         <>
                           <td className="px-1 align-middle">
                             <div className="flex items-center">
+                              {canEdit && (
+                                <label className="flex size-7 shrink-0 cursor-pointer items-center justify-center">
+                                  <input type="checkbox" className="size-4 accent-foreground" checked={picked.has(row.id)} onChange={() => toggle(row.id)} aria-label="행 선택" />
+                                </label>
+                              )}
                               {handle}
-                              <button type="button" onClick={() => onOpenRow(row.id)} className="rounded p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label="행 열기"><Maximize2 className="size-3.5" /></button>
+                              <button type="button" onClick={() => onOpenRow(row.id)} className="rounded p-0.5 text-muted-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100" aria-label="행 열기"><Maximize2 className="size-3.5" /></button>
                             </div>
                           </td>
                           {properties.map((p) => (
@@ -128,7 +162,7 @@ export function TableView({ properties, rows, canEdit, mutations, onOpenRow, onE
                           ))}
                           <td className="border-l border-border px-1 text-center">
                             {canEdit && (
-                              <button type="button" onClick={() => window.confirm('이 행을 삭제할까요?') && mutations.deleteRow.mutate(row.id)} className="rounded p-1 text-muted-foreground opacity-0 hover:text-danger group-hover:opacity-100 focus:opacity-100" aria-label="행 삭제">
+                              <button type="button" onClick={() => window.confirm('이 행을 삭제할까요?') && mutations.deleteRow.mutate(row.id)} className="rounded p-1 text-muted-foreground hover:text-danger [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100" aria-label="행 삭제">
                                 <Trash2 className="size-3.5" />
                               </button>
                             )}
@@ -149,5 +183,6 @@ export function TableView({ properties, rows, canEdit, mutations, onOpenRow, onE
         </button>
       )}
     </div>
+    </>
   );
 }

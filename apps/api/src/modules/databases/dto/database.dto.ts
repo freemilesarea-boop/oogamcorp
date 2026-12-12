@@ -44,6 +44,11 @@ export class ReorderDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @IsUUID('all', { each: true }) orderedIds: string[];
 }
 
+/** 행 일괄 삭제·복원 */
+export class RowIdsDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsUUID('all', { each: true }) ids: string[];
+}
+
 // ───────────── Rows ─────────────
 export class CreateRowDto {
   /** { [propertyId]: value } — 값은 속성 타입별 스키마로 서버 검증 */

@@ -1,6 +1,6 @@
 'use client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileSpreadsheet, Plus } from 'lucide-react';
+import { FileSpreadsheet, Plus, Tags } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState, ErrorState, LoadingRows, Pagination } from '@/components/admin/states';
@@ -14,6 +14,7 @@ import { useCan } from '@/lib/auth';
 import { formatDateTime } from '@/lib/utils';
 import { financeKeys, useBudget, useBudgets, useBusinessUnits } from './api';
 import { BudgetFormDialog } from './budget-form';
+import { BusinessUnitsDialog } from './business-units-dialog';
 import { AMOUNT_RE, BudgetStatusBadge, cleanAmount, ExecutionBar, krw, Money } from './common';
 import { BUDGET_STATUS_LABELS, type Budget, type BudgetStatus } from './types';
 
@@ -29,6 +30,7 @@ export function BudgetsView() {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [unitsOpen, setUnitsOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const { data, isLoading, error } = useBudgets({ fiscalYear: fiscalYear || undefined, status: status || undefined, businessUnitId: businessUnitId || undefined, q: q || undefined, page, pageSize: 20 });
 
@@ -58,9 +60,11 @@ export function BudgetsView() {
           ) : (
             <Button variant="outline" disabled title="회계연도를 고르세요"><FileSpreadsheet /> 예산 대비 실적 엑셀</Button>
           )}
+          {can('finance.write') && <Button variant="outline" onClick={() => setUnitsOpen(true)}><Tags /> 사업 구분 관리</Button>}
           {can('finance.write') && <Button onClick={() => setCreating(true)}><Plus /> 예산 편성</Button>}
         </div>
       </div>
+      {can('finance.write') && <BusinessUnitsDialog open={unitsOpen} onOpenChange={setUnitsOpen} />}
 
       {error ? <ErrorState error={error} /> : isLoading || !data ? <LoadingRows /> : data.items.length === 0 ? (
         <EmptyState title="예산이 없습니다" description="예산을 편성하고 승인하면 거래 집행을 예산 항목에 배분할 수 있습니다." action={can('finance.write') ? <Button onClick={() => setCreating(true)}><Plus /> 예산 편성</Button> : undefined} />

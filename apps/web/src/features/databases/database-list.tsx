@@ -1,5 +1,5 @@
 'use client';
-import { Database as DatabaseIcon, Import, Plus, Search } from 'lucide-react';
+import { Database as DatabaseIcon, Import, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -14,7 +14,7 @@ import { apiPost } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { timeAgo } from '@/lib/utils';
 import { NotionImportDialog } from '@/features/docs/notion-import-dialog';
-import { useDatabases } from './api';
+import { useDatabaseLifecycle, useDatabases, useDatabaseTrash } from './api';
 
 function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const router = useRouter();
@@ -54,12 +54,51 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   );
 }
 
+function TrashDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const trash = useDatabaseTrash(open);
+  const { restore } = useDatabaseLifecycle();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>휴지통</DialogTitle>
+          <DialogDescription>삭제한 데이터베이스입니다. 복원하면 항목과 보기가 그대로 돌아옵니다.</DialogDescription>
+        </DialogHeader>
+        {trash.isLoading ? (
+          <LoadingRows rows={3} />
+        ) : trash.error ? (
+          <ErrorState error={trash.error} />
+        ) : !trash.data?.length ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">휴지통이 비어 있습니다.</p>
+        ) : (
+          <ul className="max-h-[60vh] divide-y divide-border overflow-y-auto">
+            {trash.data.map((d) => (
+              <li key={d.id} className="flex items-center gap-3 py-2.5">
+                <span aria-hidden className="text-lg">{d.icon || '🗂️'}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{d.name}</span>
+                  <span className="block text-xs text-muted-foreground">{d.rowCount.toLocaleString()}개 항목 · {d.workspace.name} · {timeAgo(d.deletedAt)} 삭제</span>
+                </span>
+                <Button size="sm" variant="outline" onClick={() => restore.mutate(d.id)} loading={restore.isPending && restore.variables === d.id}><RotateCcw />복원</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>닫기</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function DatabaseList() {
   const can = useCan();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
   const list = useDatabases({ q: q.trim() || undefined, page, pageSize: 24 });
   const canWrite = can('databases.write');
 
@@ -70,6 +109,7 @@ export function DatabaseList() {
         description="표·보드·캘린더로 팀의 구조화된 정보를 관리하세요."
         actions={canWrite && (
           <>
+            <Button variant="outline" onClick={() => setTrashOpen(true)}><Trash2 />휴지통</Button>
             <Button variant="outline" onClick={() => setImportOpen(true)}><Import />노션에서 가져오기</Button>
             <Button onClick={() => setOpen(true)}><Plus />새 데이터베이스</Button>
           </>
@@ -113,6 +153,7 @@ export function DatabaseList() {
         </>
       )}
       <CreateDialog open={open} onOpenChange={setOpen} />
+      {canWrite && <TrashDialog open={trashOpen} onOpenChange={setTrashOpen} />}
     </>
   );
 }

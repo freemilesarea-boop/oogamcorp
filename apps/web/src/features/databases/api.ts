@@ -18,6 +18,25 @@ export function useDatabases(params: { q?: string; page?: number; pageSize?: num
   });
 }
 
+export interface TrashedDatabase { id: string; name: string; icon: string | null; workspace: { id: string; name: string }; deletedAt: string; rowCount: number }
+
+export function useDatabaseTrash(enabled: boolean) {
+  return useQuery({ queryKey: ['databases', 'trash'], enabled, queryFn: () => apiGet<TrashedDatabase[]>('/databases/trash') });
+}
+
+export function useDatabaseLifecycle() {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: ['databases'] });
+  return {
+    remove: useMutation({ mutationFn: (dbId: string) => apiDelete(`/databases/${dbId}`), onSuccess: refresh, onError: (e) => toast.error((e as Error).message) }),
+    restore: useMutation({
+      mutationFn: (dbId: string) => apiPost(`/databases/${dbId}/restore`, {}),
+      onSuccess: () => { toast.success('데이터베이스를 복원했습니다.'); void refresh(); },
+      onError: (e) => toast.error((e as Error).message),
+    }),
+  };
+}
+
 export function useDatabase(id: string) {
   return useQuery({ queryKey: dbKeys.detail(id), enabled: !!id, retry: (n, e) => n < 2 && (e as { status?: number }).status !== 404, queryFn: () => apiGet<DatabaseDetail>(`/databases/${id}`) });
 }
@@ -74,6 +93,15 @@ export function useDbMutations(id: string) {
   const qc = useQueryClient();
   const invalidateRows = () => qc.invalidateQueries({ queryKey: dbKeys.rows(id) });
   const invalidateAll = () => Promise.all([qc.invalidateQueries({ queryKey: dbKeys.detail(id) }), invalidateRows()]);
+  const restore = async (ids: string[]) => {
+    try {
+      const r = await apiPost<{ count: number }>(`/databases/${id}/rows/restore`, { ids });
+      toast.success(`${r.count}개 행을 복원했습니다.`);
+      await invalidateAll();
+    } catch (e) {
+      onError(e);
+    }
+  };
 
   return {
     invalidateAll,
@@ -97,8 +125,17 @@ export function useDbMutations(id: string) {
     }),
     deleteRow: useMutation({
       mutationFn: (rowId: string) => apiDelete(`/databases/${id}/rows/${rowId}`),
-      onSuccess: () => {
-        toast.success('행을 삭제했습니다.');
+      onSuccess: (_r, rowId) => {
+        toast.success('행을 삭제했습니다.', { action: { label: '되돌리기', onClick: () => void restore([rowId]) } });
+        void invalidateAll();
+      },
+      onError,
+    }),
+    /** 선택한 행 일괄 삭제 (최대 500개) — 토스트의 '되돌리기'로 복원 */
+    deleteRows: useMutation({
+      mutationFn: (ids: string[]) => apiPost<{ count: number }>(`/databases/${id}/rows/bulk-delete`, { ids }),
+      onSuccess: (res, ids) => {
+        toast.success(`${res.count}개 행을 삭제했습니다.`, { action: { label: '되돌리기', onClick: () => void restore(ids) } });
         void invalidateAll();
       },
       onError,

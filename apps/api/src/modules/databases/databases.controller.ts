@@ -8,7 +8,7 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { CurrentUser, RequirePermissions } from '../../common/auth/decorators';
 import { DatabasesService } from './databases.service';
 import {
-  CreateDatabaseDto, CreatePropertyDto, CreateRowDto, CreateViewDto, DatabaseQueryDto, ExportQueryDto, ImportDto, ReorderDto, RowQueryDto,
+  CreateDatabaseDto, CreatePropertyDto, CreateRowDto, CreateViewDto, DatabaseQueryDto, ExportQueryDto, ImportDto, ReorderDto, RowIdsDto, RowQueryDto,
   UpdateDatabaseDto, UpdatePropertyDto, UpdateRowDto, UpdateViewDto, ViewPreferenceDto,
 } from './dto/database.dto';
 import { RowsService } from './rows.service';
@@ -34,6 +34,18 @@ export class DatabasesController {
   @Post()
   create(@CurrentUser() u: AuthContext, @Body() dto: CreateDatabaseDto) {
     return this.dbs.create(u, dto);
+  }
+
+  /** 휴지통 (정적 경로: ':id' 보다 먼저) */
+  @Get('trash')
+  trash(@CurrentUser() u: AuthContext) {
+    return this.dbs.trash(u);
+  }
+
+  @RequirePermissions('databases.read', 'databases.write')
+  @Post(':id/restore')
+  restore(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string) {
+    return this.dbs.restore(u, id);
   }
 
   @Get(':id')
@@ -99,6 +111,18 @@ export class DatabasesController {
   @Post(':id/rows/reorder')
   reorderRows(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string, @Body() dto: ReorderDto) {
     return this.rows.reorder(u, id, dto.orderedIds);
+  }
+
+  @RequirePermissions('databases.read', 'databases.write')
+  @Post(':id/rows/bulk-delete')
+  removeRows(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string, @Body() dto: RowIdsDto) {
+    return this.rows.removeMany(u, id, dto.ids);
+  }
+
+  @RequirePermissions('databases.read', 'databases.write')
+  @Post(':id/rows/restore')
+  restoreRows(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string, @Body() dto: RowIdsDto) {
+    return this.rows.restoreMany(u, id, dto.ids);
   }
 
   @Get(':id/rows/:rowId')

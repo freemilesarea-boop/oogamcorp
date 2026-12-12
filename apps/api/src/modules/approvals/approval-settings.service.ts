@@ -135,6 +135,16 @@ export class ApprovalSettingsService {
   }
 
   /** 결재 작성 시 사용할 양식 (활성·같은 조직) */
+  async removeTemplate(auth: AuthContext, id: string) {
+    const t = await this.prisma.approvalTemplate.findFirst({ where: { id, organizationId: auth.organizationId } });
+    if (!t) throw new NotFoundException('결재 양식을 찾을 수 없습니다.');
+    const used = await this.prisma.approvalRequest.count({ where: { templateId: id } });
+    if (used) throw new ConflictException(`이 양식으로 작성된 결재가 ${used}건 있어 삭제할 수 없습니다. 대신 사용 중지하세요.`);
+    await this.prisma.approvalTemplate.delete({ where: { id } });
+    await this.audit.forUser(auth, 'approval.template.deleted', { entityType: 'approval_template', entityId: id, metadata: { name: t.name } });
+    return { ok: true };
+  }
+
   async activeTemplate(organizationId: string, id: string) {
     const t = await this.prisma.approvalTemplate.findFirst({ where: { id, organizationId, isActive: true } });
     if (!t) throw new BadRequestException('결재 양식을 찾을 수 없거나 사용 중지되었습니다.');
