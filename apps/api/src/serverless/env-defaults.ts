@@ -7,6 +7,6 @@ export const backofficeEnabled = (): boolean =>
   process.env.NEXT_PUBLIC_WORKSPACE_ENABLED === '1' && process.env.NEXT_PUBLIC_BACKOFFICE_ENABLED === '1';
 
 // 백오피스를 연 배포(NEXT_PUBLIC_BACKOFFICE_ENABLED=1)는 결재·재무·근태·민감 인사정보를 모두 연다
-process.env.DISABLED_PERMISSION_PREFIXES ??= backofficeEnabled() ? '' : 'finance.,approvals.,attendance.,hr.sensitive.';
+process.env.DISABLED_PERMISSION_PREFIXES ??= backofficeEnabled() ? '' : 'finance.,approvals.,attendance.,hr.sensitive.,crm.,payroll.';
 
 

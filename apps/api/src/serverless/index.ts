@@ -51,6 +51,7 @@ import { DirectoryModule } from '../modules/directory/directory.module';
 import { DocumentsModule } from '../modules/documents/documents.module';
 import { EmployeesModule } from '../modules/employees/employees.module';
 import { FilesModule } from '../modules/files/files.module';
+import { HrModule } from '../modules/hr/hr.module';
 import { IntegrationsModule } from '../modules/integrations/integrations.module';
 import { ProjectsModule } from '../modules/projects/projects.module';
 import { SearchModule } from '../modules/search/search.module';
@@ -58,6 +59,7 @@ import { SettingsModule } from '../modules/settings/settings.module';
 import { TeamsModule } from '../modules/teams/teams.module';
 import { WorkspacesModule } from '../modules/workspaces/workspaces.module';
 import { CmsModule } from '../modules/cms/cms.module';
+import { CrmModule } from '../modules/crm/crm.module';
 import { NotificationsModule } from '../modules/notifications/notifications.module';
 import { PublicSiteModule } from '../modules/public-site/public-site.module';
 import { PublicSiteService, type ReadOpts } from '../modules/public-site/public-site.service';
@@ -116,6 +118,10 @@ class NoQueueModule {}
     ...(backofficeEnabled() ? [ApprovalsModule] : []),
     // 6단계: 출퇴근·근태·연차
     ...(backofficeEnabled() ? [AttendanceModule] : []),
+    // 9단계: 거래처·계약 관리
+    ...(backofficeEnabled() ? [CrmModule] : []),
+    // 9단계: 인사 고도화 (급여명세서·입사·퇴사 체크리스트·증명서)
+    ...(backofficeEnabled() ? [HrModule] : []),
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

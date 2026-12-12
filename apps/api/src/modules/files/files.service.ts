@@ -22,6 +22,7 @@ import { maxUploadBytes, tooLargeMessage } from './upload.interceptor';
 /** 대상 엔터티에 파일을 첨부할 때 필요한 접근 수준 */
 const UPLOAD_NEED: Partial<Record<EntityType, Need>> = {
   TRANSACTION: 'edit',
+  CONTRACT: 'edit',
   BUDGET: 'edit',
   CMS: 'edit',
   USER: 'edit',

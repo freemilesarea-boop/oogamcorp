@@ -36,6 +36,16 @@ export const useBudget = (id: string | null) =>
 export const useBudgetLineOptions = (enabled = true) =>
   useQuery({ queryKey: financeKeys.lineOptions(), queryFn: () => apiGet<BudgetLineOption[]>('/finance/budget-lines'), enabled, retry: false });
 
+/** 거래 입력용 거래처 선택 목록 (거래처·계약 관리) */
+export const useFinanceClientOptions = (enabled = true) =>
+  useQuery({
+    queryKey: ['finance', 'client-options'] as const,
+    queryFn: () => apiGet<{ id: string; name: string; kind: string }[]>('/finance/client-options'),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+
 export const useTransactions = (q: Q) =>
   useQuery({
     queryKey: financeKeys.transactions(q),

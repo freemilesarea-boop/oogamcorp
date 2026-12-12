@@ -92,6 +92,7 @@ enum EntityType {
   DEPARTMENT
   CMS
   CHAT_ROOM
+  CONTRACT
 }
 
 enum DbPropertyType {
@@ -339,6 +340,7 @@ model User {
   attendance        AttendanceRecord[]
   attendanceFixes   AttendanceCorrection[]
   leavePromotions   LeavePromotion[]
+  assignedReports   InboundReport[]          @relation("InboundReportAssignee")
 
   @@index([status])
   @@map("users")
@@ -1536,6 +1538,8 @@ model BusinessUnit {
   organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   budgets      Budget[]
   transactions FinancialTransaction[]
+  clients      Client[]
+  contracts    Contract[]
 
   @@unique([organizationId, code])
   @@map("business_units")
@@ -1612,16 +1616,20 @@ model FinancialTransaction {
   createdById       String            @db.Uuid
   approvedById      String?           @db.Uuid
   approvedAt        DateTime?
+  /// 거래처 (9단계, 선택) — 거래처가 삭제되면 연결만 해제
+  clientId          String?           @db.Uuid
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   deletedAt         DateTime?
 
   businessUnit BusinessUnit?           @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+  client       Client?                 @relation(fields: [clientId], references: [id], onDelete: SetNull)
   allocations  TransactionAllocation[]
 
   @@index([organizationId, txDate, type, deletedAt])
   @@index([organizationId, status])
   @@index([projectId])
+  @@index([clientId])
   @@map("financial_transactions")
 }
 
@@ -2218,29 +2226,368 @@ model IntegrationToken {
 
 /// 외부에서 받은 리포트 ("받은 리포트")
 model InboundReport {
-  id             String         @id @default(uuid()) @db.Uuid
-  organizationId String         @db.Uuid
-  tokenId        String?        @db.Uuid
+  id              String         @id @default(uuid()) @db.Uuid
+  organizationId  String         @db.Uuid
+  tokenId         String?        @db.Uuid
   /// 출처 (예: 듣다)
-  source         String
+  source          String
   /// 종류 (예: store_check)
-  kind           String?
-  severity       ReportSeverity @default(INFO)
-  title          String
+  kind            String?
+  severity        ReportSeverity @default(INFO)
+  title           String
   /// 마크다운 본문
-  body           String         @default("")
+  body            String         @default("")
   /// 원문 링크 (https 만)
-  link           String?
+  link            String?
   /// 중복 방지 키 — 같은 조직에서 24시간 안에 같은 키가 오면 새로 만들지 않는다
-  dedupeKey      String?
-  occurredAt     DateTime
-  createdAt      DateTime       @default(now())
+  dedupeKey       String?
+  occurredAt      DateTime
+  createdAt       DateTime       @default(now())
+  /// 9단계: 처리 상태·담당자
+  status          ReportStatus   @default(NEW)
+  assigneeId      String?        @db.Uuid
+  resolvedAt      DateTime?
+  resolvedById    String?        @db.Uuid
+  statusChangedAt DateTime?
 
-  token IntegrationToken? @relation(fields: [tokenId], references: [id], onDelete: SetNull)
+  token    IntegrationToken?   @relation(fields: [tokenId], references: [id], onDelete: SetNull)
+  assignee User?               @relation("InboundReportAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  notes    InboundReportNote[]
 
   @@index([organizationId, createdAt(sort: Desc)])
   @@index([organizationId, source])
   @@index([organizationId, dedupeKey])
   @@index([tokenId])
+  @@index([organizationId, status])
+  @@index([assigneeId])
   @@map("inbound_reports")
+}
+
+/// 받은 리포트 처리 상태
+enum ReportStatus {
+  NEW
+  ACKNOWLEDGED
+  IN_PROGRESS
+  RESOLVED
+  IGNORED
+}
+
+/// 받은 리포트 메모·처리 기록 종류
+enum ReportNoteKind {
+  NOTE
+  STATUS
+  ASSIGN
+  TASK
+}
+
+/// 받은 리포트 메모·처리 기록 (상태·담당자 변경, 업무 등록은 시스템 기록으로 남긴다)
+model InboundReportNote {
+  id        String         @id @default(uuid()) @db.Uuid
+  reportId  String         @db.Uuid
+  /// 작성자 — 자동 처리(복구 알림 등)는 null
+  authorId  String?        @db.Uuid
+  kind      ReportNoteKind @default(NOTE)
+  body      String
+  /// 부가 정보 (예: { from, to } / { taskId })
+  meta      Json?
+  createdAt DateTime       @default(now())
+
+  report InboundReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, createdAt])
+  @@map("inbound_report_notes")
+}
+
+// ───────────────────────────── 거래처·계약 (9단계) ─────────────────────────────
+enum ClientKind {
+  STORE
+  FRANCHISE_HQ
+  PARTNER
+  VENDOR
+  INDIVIDUAL
+  OTHER
+}
+
+enum ClientStatus {
+  LEAD
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum ClientActivityKind {
+  CALL
+  MEETING
+  EMAIL
+  NOTE
+  VISIT
+}
+
+/// 저장 상태. '만료 임박'은 저장하지 않고 API 에서 endDate·noticeDays 로 계산한다
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  TERMINATED
+}
+
+enum BillingCycle {
+  ONE_TIME
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+/// 거래처 (매장·가맹본사·파트너·공급처 등)
+model Client {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  name           String
+  kind           ClientKind   @default(STORE)
+  status         ClientStatus @default(ACTIVE)
+  /// 사업자등록번호 (숫자 10자리만 저장). 조직 내 고유 — 삭제되지 않은 거래처 기준 (부분 고유 인덱스 + 서비스 검사)
+  businessNumber String?
+  representative String?
+  phone          String?
+  email          String?
+  address        String?
+  website        String?
+  businessUnitId String?      @db.Uuid
+  /// 담당자 (사용자)
+  ownerId        String?      @db.Uuid
+  tags           String[]     @default([])
+  memo           String?
+  /// 상위 거래처 (예: 가맹본사 아래 매장)
+  parentId       String?      @db.Uuid
+  createdById    String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+
+  businessUnit BusinessUnit?          @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+  parent       Client?                @relation("ClientParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children     Client[]               @relation("ClientParent")
+  contacts     ClientContact[]
+  activities   ClientActivity[]
+  contracts    Contract[]
+  transactions FinancialTransaction[]
+
+  @@index([organizationId, deletedAt, name])
+  @@index([organizationId, businessNumber])
+  @@index([parentId])
+  @@index([businessUnitId])
+  @@index([ownerId])
+  @@map("clients")
+}
+
+/// 거래처 담당자 연락처
+model ClientContact {
+  id        String   @id @default(uuid()) @db.Uuid
+  clientId  String   @db.Uuid
+  name      String
+  title     String?
+  phone     String?
+  email     String?
+  isPrimary Boolean  @default(false)
+  memo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("client_contacts")
+}
+
+/// 거래처 응대 기록 (통화·미팅·메일·메모·방문)
+model ClientActivity {
+  id         String             @id @default(uuid()) @db.Uuid
+  clientId   String             @db.Uuid
+  kind       ClientActivityKind
+  occurredAt DateTime
+  summary    String
+  authorId   String             @db.Uuid
+  createdAt  DateTime           @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, occurredAt(sort: Desc)])
+  @@map("client_activities")
+}
+
+/// 계약. 첨부 파일은 files(targetType=CONTRACT)
+model Contract {
+  id                 String         @id @default(uuid()) @db.Uuid
+  organizationId     String         @db.Uuid
+  clientId           String         @db.Uuid
+  title              String
+  /// 계약 번호 (비우면 CT-YYYY-NNNN 자동)
+  number             String?
+  status             ContractStatus @default(DRAFT)
+  startDate          DateTime       @db.Date
+  endDate            DateTime?      @db.Date
+  autoRenew          Boolean        @default(false)
+  /// 만료 며칠 전부터 '만료 임박'으로 보고 알림을 보낼지
+  noticeDays         Int            @default(30)
+  amount             Decimal?       @db.Decimal(18, 2)
+  currency           String         @default("KRW")
+  billingCycle       BillingCycle?
+  businessUnitId     String?        @db.Uuid
+  ownerId            String?        @db.Uuid
+  memo               String?
+  /// 만료 예정 알림을 보낸 종료일 (같은 종료일로 두 번 보내지 않음)
+  renewalNotifiedFor DateTime?      @db.Date
+  createdById        String         @db.Uuid
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  deletedAt          DateTime?
+
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  businessUnit BusinessUnit? @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, number])
+  @@index([organizationId, deletedAt, status, endDate])
+  @@index([clientId])
+  @@index([businessUnitId])
+  @@index([ownerId])
+  @@map("contracts")
+}
+
+// ───────────────────────────── 인사 고도화 (9단계) ─────────────────────────────
+
+enum PayrollRunStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// 월 급여명세서 묶음 (조직·월마다 하나). 발행하면 직원이 본인 명세서를 볼 수 있다 — payroll.manage 전용
+model PayrollRun {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  /// YYYY-MM (귀속 월)
+  month          String
+  payDate        DateTime         @db.Date
+  status         PayrollRunStatus @default(DRAFT)
+  publishedAt    DateTime?
+  publishedById  String?          @db.Uuid
+  createdById    String           @db.Uuid
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  payslips Payslip[]
+
+  @@unique([organizationId, month])
+  @@map("payroll_runs")
+}
+
+/// 직원별 급여명세서 (근로기준법 제48조 임금명세서). 항목은 [{kind, code, label, amount}] — 합계는 서버가 다시 계산
+model Payslip {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  runId           String    @db.Uuid
+  userId          String    @db.Uuid
+  items           Json      @default("[]")
+  grossPay        Decimal   @default(0) @db.Decimal(18, 2)
+  totalDeduction  Decimal   @default(0) @db.Decimal(18, 2)
+  netPay          Decimal   @default(0) @db.Decimal(18, 2)
+  workDays        Int?
+  workMinutes     Int?
+  overtimeMinutes Int?
+  nightMinutes    Int?
+  holidayMinutes  Int?
+  memo            String?
+  /// 직원이 처음 열어 본 시각 (교부 확인)
+  viewedAt        DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  run PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, userId])
+  @@index([userId])
+  @@map("payslips")
+}
+
+enum ChecklistKind {
+  ONBOARDING
+  OFFBOARDING
+}
+
+/// 입사·퇴사 체크리스트 양식. items = [{title, assigneeRole?: EMPLOYEE|MANAGER|HR, dueOffsetDays}]
+model ChecklistTemplate {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  kind           ChecklistKind
+  name           String
+  items          Json          @default("[]")
+  isActive       Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  checklists EmployeeChecklist[]
+
+  @@index([organizationId, kind])
+  @@map("checklist_templates")
+}
+
+/// 직원 한 명의 입사·퇴사 체크리스트 (startDate = 입사일·퇴사일 기준일)
+model EmployeeChecklist {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  /// 대상 직원
+  userId         String        @db.Uuid
+  kind           ChecklistKind
+  templateId     String?       @db.Uuid
+  startDate      DateTime      @db.Date
+  completedAt    DateTime?
+  createdById    String        @db.Uuid
+  createdAt      DateTime      @default(now())
+
+  template ChecklistTemplate?      @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  items    EmployeeChecklistItem[]
+
+  @@index([organizationId, completedAt])
+  @@index([userId])
+  @@index([templateId])
+  @@map("employee_checklists")
+}
+
+model EmployeeChecklistItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  checklistId String    @db.Uuid
+  title       String
+  assigneeId  String?   @db.Uuid
+  dueDate     DateTime? @db.Date
+  doneAt      DateTime?
+  doneById    String?   @db.Uuid
+  order       Int       @default(0)
+
+  checklist EmployeeChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+
+  @@index([checklistId, order])
+  @@index([assigneeId, doneAt])
+  @@map("employee_checklist_items")
+}
+
+enum CertificateType {
+  EMPLOYMENT
+  CAREER
+}
+
+/// 재직·경력증명서 발급 대장. 발급 번호 OG-YYYY-0001 (조직·연도별 일련번호), 발급 시점 내용을 snapshot 에 고정
+model CertificateIssue {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  userId         String          @db.Uuid
+  type           CertificateType
+  purpose        String
+  number         String
+  issuedById     String          @db.Uuid
+  issuedAt       DateTime        @default(now())
+  snapshot       Json
+
+  @@unique([organizationId, number])
+  @@index([organizationId, issuedAt])
+  @@index([userId])
+  @@map("certificate_issues")
 }

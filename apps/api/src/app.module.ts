@@ -23,6 +23,7 @@ import { CalendarModule } from './modules/calendar/calendar.module';
 import { MessengerModule } from './modules/messenger/messenger.controller';
 import { RealtimeModule } from './common/realtime/realtime.service';
 import { CmsModule } from './modules/cms/cms.module';
+import { CrmModule } from './modules/crm/crm.module';
 import { CommentsModule } from './modules/comments/comments.module';
 import { EntityAccessModule } from './modules/access/entity-access.service';
 import { DirectoryModule } from './modules/directory/directory.module';
@@ -33,6 +34,7 @@ import { EmployeesModule } from './modules/employees/employees.module';
 import { FilesModule } from './modules/files/files.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { HealthModule } from './modules/health/health.module';
+import { HrModule } from './modules/hr/hr.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ProjectsModule } from './modules/projects/projects.module';
@@ -99,6 +101,8 @@ const cfg = loadConfig();
     SearchModule,
     DashboardModule,
     IntegrationsModule,
+    CrmModule,
+    HrModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

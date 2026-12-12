@@ -221,18 +221,30 @@ export class TodayService {
     }
   }
 
+  /** 받은 리포트: 열린 것 중 내 담당 / 미배정 건수 (reports.read 가 없으면 null) */
+  async reports(auth: AuthContext): Promise<{ mine: number; unassigned: number } | null> {
+    if (!auth.permissions.has('reports.read')) return null;
+    const base: Prisma.InboundReportWhereInput = { organizationId: auth.organizationId, status: { in: ['NEW', 'ACKNOWLEDGED', 'IN_PROGRESS'] } };
+    const [mine, unassigned] = await Promise.all([
+      this.prisma.inboundReport.count({ where: { ...base, assigneeId: auth.userId } }),
+      this.prisma.inboundReport.count({ where: { ...base, assigneeId: null } }),
+    ]);
+    return { mine, unassigned };
+  }
+
   /** 대시보드 '오늘' 묶음 */
   async today(auth: AuthContext, pre: { approvals?: Awaited<ReturnType<TodayService['approvals']>>; attendance?: AttendanceInbox | null } = {}) {
     const can = (p: Parameters<typeof auth.permissions.has>[0]) => auth.permissions.has(p);
-    const [events, tasks, approvals, attendance, myLeave, clock] = await Promise.all([
+    const [events, tasks, approvals, attendance, myLeave, clock, reports] = await Promise.all([
       can('calendar.read') ? this.events(auth).catch(() => []) : Promise.resolve([]),
       this.dueTasks(auth),
       pre.approvals !== undefined ? pre.approvals : can('approvals.request') ? this.approvals(auth) : Promise.resolve({ count: 0, items: [] }),
       pre.attendance !== undefined ? pre.attendance : this.attendanceInbox(auth),
       this.myLeave(auth),
       this.clock(auth),
+      this.reports(auth).catch(() => null),
     ]);
-    return { date: ymd(kstToday()), events, tasks, approvals, attendance, myLeave, clock };
+    return { date: ymd(kstToday()), events, tasks, approvals, attendance, myLeave, clock, reports };
   }
 
   /** 아침 요약용 건수 */

@@ -17,6 +17,10 @@
     {
       "path": "/api/v1/notifications/digest/cron",
       "schedule": "40 23 * * *"
+    },
+    {
+      "path": "/api/v1/crm/cron",
+      "schedule": "20 0 * * *"
     }
   ]
 }

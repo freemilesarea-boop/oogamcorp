@@ -35,9 +35,14 @@ const PREFIXES: { value: string; label: string }[] = [
   { value: 'file.', label: '파일' },
   { value: 'announcement.', label: '공지' },
   { value: 'integration.', label: '외부 연동·받은 리포트' },
+  { value: 'crm.', label: '거래처·계약' },
+  { value: 'payroll.', label: '급여명세서' },
+  { value: 'hr.checklist', label: '입사·퇴사 체크리스트' },
+  { value: 'hr.certificate', label: '증명서 발급' },
 ];
 
-const ENTITY_TYPES = ['user', 'invitation', 'role', 'department', 'file', 'session', 'system_setting', 'announcement', 'project', 'integration_token', 'inbound_report'];
+const ENTITY_TYPES = ['user', 'invitation', 'role', 'department', 'file', 'session', 'system_setting', 'announcement', 'project', 'integration_token', 'inbound_report',
+  'client', 'contract', 'payroll_run', 'payslip', 'employee_checklist', 'certificate_issue'];
 
 function tone(action: string): 'danger' | 'warning' | 'info' | 'muted' {
   if (/failed|locked|deactivated|deleted|revoked/.test(action)) return 'danger';

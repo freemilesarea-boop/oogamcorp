@@ -15,6 +15,19 @@ describe('default role permissions', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).toContain('reports.read');
     expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).not.toContain('integrations.manage');
     expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('reports.read');
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).toContain('reports.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('reports.manage');
+  });
+  it('crm: managers can read/write clients but not see contract amounts', () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).toEqual(expect.arrayContaining(['crm.read', 'crm.write']));
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('crm.contracts.amount');
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).toContain('crm.contracts.amount');
+    expect(DEFAULT_ROLE_PERMISSIONS.EMPLOYEE).not.toContain('crm.read');
+  });
+  it('payroll is owner-only by default', () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.OWNER).toContain('payroll.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).not.toContain('payroll.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('payroll.manage');
   });
   it('only references defined permission keys', () => {
     for (const perms of Object.values(DEFAULT_ROLE_PERMISSIONS)) {

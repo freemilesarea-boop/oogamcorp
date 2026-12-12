@@ -7,13 +7,13 @@ import { pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { InboundReportDto, ReportQueryDto } from './dto/integrations.dto';
+import { decodeGroupKey, OPEN_STATUSES, reportLink } from './report-rules';
+import { ReportWorkflowService } from './report-workflow.service';
+
+export { reportLink };
 
 const DEDUPE_WINDOW_MS = 24 * 60 * 60_000;
 const LIST_BODY_LIMIT = 500;
-
-export function reportLink(id: string): string {
-  return `/admin/reports?id=${id}`;
-}
 
 /** 알림 미리보기용: 마크다운 기호를 대략 걷어낸 일반 텍스트 */
 export function stripMarkdown(md: string, max = 300): string {
@@ -33,6 +33,7 @@ export function stripMarkdown(md: string, max = 300): string {
 
 const LIST_SELECT = {
   id: true, source: true, kind: true, severity: true, title: true, body: true, link: true, dedupeKey: true, occurredAt: true, createdAt: true, tokenId: true,
+  status: true, assigneeId: true, resolvedAt: true, resolvedById: true, statusChangedAt: true, assignee: { select: { id: true, name: true } },
 } as const;
 
 @Injectable()
@@ -44,6 +45,7 @@ export class ReportsService {
     private readonly access: AccessService,
     private readonly notify: NotifyService,
     private readonly audit: AuditService,
+    private readonly workflow: ReportWorkflowService,
   ) {}
 
   /** 외부 수신. 24시간 안에 같은 dedupeKey 가 있으면 기존 리포트를 돌려준다 */
@@ -74,7 +76,7 @@ export class ReportsService {
         dedupeKey: dto.dedupeKey ?? null,
         occurredAt: dto.occurredAt ? new Date(dto.occurredAt) : new Date(),
       },
-      select: { id: true, source: true, title: true, body: true, severity: true },
+      select: { id: true, organizationId: true, source: true, kind: true, title: true, body: true, severity: true, dedupeKey: true },
     });
     await this.touch(token.id);
     await this.audit.log({
@@ -86,6 +88,12 @@ export class ReportsService {
       metadata: { tokenId: token.id, tokenPrefix: token.prefix, source, kind: dto.kind ?? null, severity: report.severity },
       ...meta,
     });
+    // 복구 알림이면 짝이 되는 열린 장애 알림을 자동 해결 (실패해도 수신은 계속)
+    try {
+      await this.workflow.autoResolve(report);
+    } catch (e) {
+      this.logger.error(`자동 해결 실패: ${(e as Error).message}`);
+    }
     if (dto.notify !== false) {
       try {
         const userIds = await this.access.usersWithPermission(organizationId, 'reports.read');
@@ -112,10 +120,21 @@ export class ReportsService {
 
   async list(auth: AuthContext, q: ReportQueryDto) {
     const { skip, take, page, pageSize } = pageArgs(q);
+    let statuses = q.status?.length ? q.status : undefined;
+    if (q.open) statuses = statuses ? statuses.filter((s) => OPEN_STATUSES.includes(s)) : OPEN_STATUSES;
+    let groupIds: string[] | undefined;
+    if (q.group) {
+      const g = decodeGroupKey(q.group);
+      groupIds = g ? await this.workflow.idsInGroup(auth.organizationId, g) : [];
+    }
     const where: Prisma.InboundReportWhereInput = {
       organizationId: auth.organizationId,
       ...(q.source ? { source: q.source } : {}),
       ...(q.severity ? { severity: q.severity } : {}),
+      ...(q.kind ? { kind: q.kind } : {}),
+      ...(statuses ? { status: { in: statuses } } : {}),
+      ...(q.assignee === 'me' ? { assigneeId: auth.userId } : q.assignee === 'unassigned' ? { assigneeId: null } : q.assignee ? { assigneeId: q.assignee } : {}),
+      ...(groupIds ? { id: { in: groupIds } } : {}),
       ...(q.q
         ? { OR: [{ title: { contains: q.q, mode: 'insensitive' } }, { body: { contains: q.q, mode: 'insensitive' } }] }
         : {}),
