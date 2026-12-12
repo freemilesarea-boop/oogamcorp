@@ -48,6 +48,7 @@ export const PERMISSIONS = {
   'crm.write': { module: 'crm', label: '거래처·계약 등록/편집', sensitive: false },
   'crm.contracts.amount': { module: 'crm', label: '계약 금액 열람', sensitive: true },
   'payroll.manage': { module: 'payroll', label: '급여명세서 작성·발행', sensitive: true },
+  'system.monitor': { module: 'settings', label: '시스템 상태(오류·성능) 모니터링', sensitive: true },
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -69,6 +70,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     'attendance.manage', 'reports.read',
     'reports.manage',
     'crm.read', 'crm.write', 'crm.contracts.amount',
+    'system.monitor',
   ],
   MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write'],
   EMPLOYEE: [...COLLAB],

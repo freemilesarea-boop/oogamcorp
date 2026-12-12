@@ -77,6 +77,8 @@ export const NAV: NavItem[] = [
       { href: '/admin/settings/permissions', label: '역할·권한', perm: 'permissions.manage' },
       { href: '/admin/settings/audit-logs', label: '감사 로그', perm: 'audit.read' },
       { href: '/admin/settings/integrations', label: '외부 연동', perm: 'integrations.manage' },
+      // 10단계: 오류·성능 모니터링 (백오피스 여부와 무관한 핵심 관리 화면)
+      { href: '/admin/system', label: '시스템 상태', perm: 'system.monitor' },
     ],
   },
 ];
@@ -134,7 +136,7 @@ export function visibleNav(cmsSite: boolean, workspace = false, backoffice = fal
   if (workspace && backoffice) return BACKOFFICE_NAV;
   if (workspace) return WORKSPACE_NAV;
   return NAV.filter((n) => CMS_SITE_NAV_HREFS.has(n.href)).map((n) =>
-    n.href === '/admin/settings' ? { ...n, children: [{ href: '/admin/settings', label: '내 계정' }] } : n,
+    n.href === '/admin/settings' ? { ...n, children: [{ href: '/admin/settings', label: '내 계정' }, { href: '/admin/system', label: '시스템 상태', perm: 'system.monitor' }] } : n,
   );
 }
 
@@ -147,6 +149,7 @@ const LABELS: Record<string, string> = {
   inquiries: '문의 접수', 'business-areas': '사업 영역', settings: '설정', permissions: '역할·권한', 'audit-logs': '감사 로그', notifications: '알림', search: '검색',
   reports: '받은 리포트', integrations: '외부 연동',
   crm: '거래처', contracts: '계약',
+  system: '시스템 상태',
   hr: '인사', payroll: '급여명세서', checklists: '체크리스트', me: '내 정보', payslips: '급여명세서', certificates: '증명서',
 };
 

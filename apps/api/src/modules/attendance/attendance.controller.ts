@@ -18,6 +18,7 @@ import { AttendanceService } from './attendance.service';
 import { LeavePromotionService } from './leave-promotion.service';
 import { LeaveService } from './leave.service';
 import { PayrollExportService, XLSX_MIME } from './payroll-export.service';
+import { CronJob } from '../monitoring/cron-job.decorator';
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -232,6 +233,8 @@ export class AttendanceController {
 
   /** Vercel Cron: 월차·연차 자동 부여 + 연차 사용 촉진 통보 (CRON_SECRET 필요) */
   @Public()
+  // 실행 결과를 시스템 상태(cron_runs)에 기록
+  @CronJob('attendance')
   @Get('cron')
   async cron(@Headers('authorization') authz?: string) {
     const secret = loadConfig().cronSecret;

@@ -43,6 +43,7 @@ import { SearchModule } from './modules/search/search.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { TeamsModule } from './modules/teams/teams.module';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module';
+import { MonitoringModule } from './modules/monitoring/monitoring.module';
 
 const cfg = loadConfig();
 
@@ -103,6 +104,8 @@ const cfg = loadConfig();
     IntegrationsModule,
     CrmModule,
     HrModule,
+    // 10단계: 오류·성능 모니터링
+    MonitoringModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

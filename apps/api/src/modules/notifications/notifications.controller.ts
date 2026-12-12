@@ -14,6 +14,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { loadConfig } from '../../config/configuration';
 import { DigestService } from './digest.service';
 import { NotificationPreferencesService } from './notification-preferences.service';
+import { CronJob } from '../monitoring/cron-job.decorator';
 
 /** 쉼표로 구분한 목록 쿼리 → 배열 (?types=A,B 또는 ?types=A&types=B) */
 const csv = ({ value }: { value: unknown }) =>
@@ -156,6 +157,8 @@ export class NotificationsController {
 
   /** Vercel Cron: 아침 업무 요약 알림 (CRON_SECRET 필요, 한국 날짜 기준 사용자당 하루 1번) */
   @Public()
+  // 실행 결과를 시스템 상태(cron_runs)에 기록 + 모니터링 데이터 보관 기간 정리
+  @CronJob('notifications.digest', { retention: true })
   @Get('digest/cron')
   async digestCron(@Headers('authorization') authz?: string) {
     const secret = loadConfig().cronSecret;

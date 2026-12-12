@@ -63,6 +63,7 @@ import { CrmModule } from '../modules/crm/crm.module';
 import { NotificationsModule } from '../modules/notifications/notifications.module';
 import { PublicSiteModule } from '../modules/public-site/public-site.module';
 import { PublicSiteService, type ReadOpts } from '../modules/public-site/public-site.service';
+import { MonitoringModule } from '../modules/monitoring/monitoring.module';
 
 /** 큐 없음: 이메일 작업은 기록만 생략 (인앱 알림은 DB 에 정상 저장) */
 @Injectable()
@@ -122,6 +123,8 @@ class NoQueueModule {}
     ...(backofficeEnabled() ? [CrmModule] : []),
     // 9단계: 인사 고도화 (급여명세서·입사·퇴사 체크리스트·증명서)
     ...(backofficeEnabled() ? [HrModule] : []),
+    // 10단계: 오류·성능 모니터링 (핵심 관리 기능 — 백오피스 여부와 무관)
+    MonitoringModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

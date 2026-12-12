@@ -2591,3 +2591,109 @@ model CertificateIssue {
   @@index([userId])
   @@map("certificate_issues")
 }
+
+// ───────────────────────────── 10단계: 오류·성능 모니터링 ─────────────────────────────
+enum MonitorSource {
+  API
+  WEB
+  CRON
+}
+
+enum ErrorGroupStatus {
+  OPEN
+  RESOLVED
+  IGNORED
+}
+
+enum CronRunStatus {
+  SUCCESS
+  FAILED
+}
+
+/// 오류 그룹 (정규화한 메시지 + 첫 스택 프레임의 해시 단위). 조직 구분 없는 시스템 전역 데이터
+model ErrorGroup {
+  id                String           @id @default(uuid()) @db.Uuid
+  fingerprint       String           @unique @db.VarChar(64)
+  source            MonitorSource
+  level             String           @default("error") @db.VarChar(16)
+  message           String           @db.VarChar(1000)
+  route             String?          @db.VarChar(300)
+  method            String?          @db.VarChar(10)
+  statusCode        Int?
+  status            ErrorGroupStatus @default(OPEN)
+  occurrences       Int              @default(1)
+  firstSeenAt       DateTime         @default(now())
+  lastSeenAt        DateTime         @default(now())
+  /// 마지막으로 error_events 행을 남긴 시각 (지문별 분당 1건 제한)
+  lastEventAt       DateTime?
+  /// 마지막으로 남긴 error_events 행 (제한 중 발생한 횟수를 그 행의 repeats 에 더한다)
+  lastEventId       String?          @db.Uuid
+  /// 마지막 알림 시각 (그룹당 시간당 1건 제한)
+  lastNotifiedAt    DateTime?
+  statusChangedAt   DateTime?
+  statusChangedById String?          @db.Uuid
+  events            ErrorEvent[]
+
+  @@index([status, lastSeenAt])
+  @@index([lastSeenAt])
+  @@map("error_groups")
+}
+
+/// 개별 오류 발생 기록 (요청 본문·쿠키·인증 헤더는 저장하지 않음). 30일 보관
+model ErrorEvent {
+  id             String        @id @default(uuid()) @db.Uuid
+  groupId        String        @db.Uuid
+  organizationId String?       @db.Uuid
+  source         MonitorSource
+  level          String        @default("error") @db.VarChar(16)
+  message        String        @db.VarChar(1000)
+  stack          String?       @db.VarChar(8192)
+  route          String?       @db.VarChar(300)
+  method         String?       @db.VarChar(10)
+  statusCode     Int?
+  userId         String?       @db.Uuid
+  requestId      String?       @db.VarChar(100)
+  userAgent      String?       @db.VarChar(300)
+  fingerprint    String        @db.VarChar(64)
+  /// 이 행 이후 1분 제한 안에서 추가로 발생한 횟수 (발생 건수 = 1 + repeats)
+  repeats        Int           @default(0)
+  createdAt      DateTime      @default(now())
+  group          ErrorGroup    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, createdAt])
+  @@index([createdAt])
+  @@map("error_events")
+}
+
+/// 느린 요청·5xx 요청 집계 (라우트 템플릿 × 시간 단위). 90일 보관
+model RequestMetric {
+  id         String   @id @default(uuid()) @db.Uuid
+  route      String   @db.VarChar(300)
+  method     String   @db.VarChar(10)
+  /// 시간 버킷 시작 (UTC, 정시)
+  bucket     DateTime
+  count      Int      @default(0)
+  totalMs    Int      @default(0)
+  maxMs      Int      @default(0)
+  slowCount  Int      @default(0)
+  errorCount Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([route, method, bucket])
+  @@index([bucket])
+  @@map("request_metrics")
+}
+
+/// 크론 작업 실행 기록 (성공·실패·소요 시간). 90일 보관
+model CronRun {
+  id         String        @id @default(uuid()) @db.Uuid
+  job        String        @db.VarChar(60)
+  status     CronRunStatus
+  startedAt  DateTime      @default(now())
+  durationMs Int
+  error      String?       @db.VarChar(1000)
+
+  @@index([job, startedAt])
+  @@index([startedAt])
+  @@map("cron_runs")
+}

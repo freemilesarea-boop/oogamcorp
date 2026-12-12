@@ -88,8 +88,14 @@ const CMS_ADMIN_PATHS = [
   /^\/admin\/accept-invite\/?$/,
   // 내 계정(비밀번호·MFA·세션)과 알림만 — 역할·권한·감사 로그 등 나머지 설정은 제외
   /^\/admin\/settings\/?$/, /^\/admin\/notifications\/?$/,
+  // 10단계: 시스템 상태(오류·성능 모니터링) — 핵심 관리 화면이라 모든 CMS 배포에서 연다 (API 가 system.monitor 강제)
+  /^\/admin\/system\/?$/,
 ];
-const CMS_API_PATHS = [/^\/api\/v1\/auth(\/|$)/, /^\/api\/v1\/cms(\/|$)/, /^\/api\/v1\/public(\/|$)/, /^\/api\/v1\/notifications(\/|$)/];
+const CMS_API_PATHS = [
+  /^\/api\/v1\/auth(\/|$)/, /^\/api\/v1\/cms(\/|$)/, /^\/api\/v1\/public(\/|$)/, /^\/api\/v1\/notifications(\/|$)/,
+  // 10단계: 브라우저 오류 수집(공개·같은 출처만) + 시스템 상태 API(system.monitor)
+  /^\/api\/v1\/monitoring(\/|$)/,
+];
 
 /**
  * 오감 워크스페이스(NEXT_PUBLIC_WORKSPACE_ENABLED=1): 사내 협업 화면·API 를 추가로 연다.
