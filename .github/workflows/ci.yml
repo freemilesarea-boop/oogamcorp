@@ -30,6 +30,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:shared
       - run: pnpm --filter @oogam/api prisma:generate
+      # 검색 인덱스(gin_trgm_ops)에 필요한 pg_trgm — 운영(Supabase)처럼 extensions 스키마에 설치
+      - run: >-
+          psql "postgresql://oogam:oogam_ci_pw@localhost:5432/oogam_test" -v ON_ERROR_STOP=1
+          -c "create schema if not exists extensions"
+          -c "create extension if not exists pg_trgm schema extensions"
+          -c "alter database oogam_test set search_path = public, extensions"
       - run: pnpm --filter @oogam/api exec prisma migrate deploy
       - run: pnpm typecheck
       - run: pnpm lint
