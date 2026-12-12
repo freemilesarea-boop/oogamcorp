@@ -1,6 +1,6 @@
 'use client';
 import {
-  Building2, CheckSquare, Contact, Database, FileSignature, FileText, FolderKanban, Inbox, Megaphone, Paperclip, Rows3, User, type LucideIcon,
+  Building2, CheckSquare, ClipboardList, Contact, Database, FileSignature, FileText, FolderKanban, Inbox, Megaphone, Paperclip, Rows3, User, type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
@@ -9,6 +9,7 @@ import { highlightParts, isDirectHref, type SearchType } from './search-utils';
 export const SEARCH_TYPE_ICONS: Record<SearchType, LucideIcon> = {
   pages: FileText, tasks: CheckSquare, projects: FolderKanban, clients: Building2, contracts: FileSignature, contacts: Contact,
   employees: User, announcements: Megaphone, files: Paperclip, reports: Inbox, databases: Database, rows: Rows3,
+  surveys: ClipboardList,
 };
 
 /** 검색어 강조 (React 텍스트 노드로만 렌더링 — HTML 주입 없음) */

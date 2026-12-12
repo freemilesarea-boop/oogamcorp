@@ -7,15 +7,18 @@ import { loadConfig } from '../../config/configuration';
 import { EntityAccessService } from '../access/entity-access.service';
 import { collectRanked, patterns, rankedIds, trgmSchema, type Patterns, type RankSpec, type RankedPage } from './ranking';
 import { grantedIds, projectVisibleWhere, taskVisibleWhere } from './visibility';
+import { surveyAudienceWhere } from '../surveys/survey-visibility';
 
 /** 결과 그룹 순서 = 이 배열 순서 */
 export const SEARCH_TYPES = [
   'pages', 'tasks', 'projects', 'clients', 'contracts', 'contacts', 'employees', 'announcements', 'files', 'reports', 'databases', 'rows',
+  'surveys',
 ] as const;
 export type SearchType = (typeof SEARCH_TYPES)[number];
 export const SEARCH_LABELS: Record<SearchType, string> = {
   pages: '문서', tasks: '업무', projects: '프로젝트', clients: '거래처', contracts: '계약', contacts: '거래처 담당자', employees: '직원',
   announcements: '공지', files: '파일', reports: '받은 리포트', databases: '데이터베이스', rows: '데이터베이스 항목',
+  surveys: '설문',
 };
 
 export interface SearchHit { type: SearchType; id: string; title: string; snippet: string | null; href: string; meta?: string | null; updatedAt?: Date | null }
@@ -103,6 +106,7 @@ export class SearchService {
       reports: (c) => this.reports(c),
       databases: (c) => this.databases(c),
       rows: (c) => this.rows(c),
+      surveys: (c) => this.surveys(c),
     };
     const groups: SearchGroup[] = await Promise.all(
       SEARCH_TYPES.filter((t) => types.has(t)).map(async (type) => {
@@ -458,6 +462,27 @@ export class SearchService {
       (h) => ({
         type: 'rows', id: h.id, title: h.title, snippet: null, meta: names.get(h.databaseId) ?? null,
         href: `/admin/databases/${h.databaseId}?row=${h.id}`, updatedAt: h.updatedAt,
+      }),
+    );
+  }
+
+  // ───────────── 설문 (11단계) ─────────────
+  /** 설문: 내가 대상인 진행 중·마감 설문 + 내가 만든 설문(초안 포함). 공지 투표는 공지 검색으로 찾는다 */
+  private async surveys(c: Ctx): Promise<RankedPage<SearchHit>> {
+    const { auth } = c;
+    if (!this.can(auth, 'surveys.read')) return { items: [], hasMore: false };
+    const STATUS: Record<string, string> = { DRAFT: '작성 중', OPEN: '진행 중', CLOSED: '마감' };
+    return this.run(
+      c,
+      { from: Prisma.sql`surveys t`, id: Prisma.sql`t.id`, where: this.orgWhere(c), primary: Prisma.sql`t.title`, recency: Prisma.sql`t."updatedAt"` },
+      (ids) =>
+        this.prisma.survey.findMany({
+          where: { id: { in: ids }, kind: 'SURVEY', OR: [surveyAudienceWhere(auth), { organizationId: auth.organizationId, deletedAt: null, authorId: auth.userId }] },
+          select: { id: true, title: true, description: true, status: true, closesAt: true, updatedAt: true },
+        }),
+      (s) => ({
+        type: 'surveys', id: s.id, title: s.title, snippet: snippet(s.description, c.q),
+        href: `/admin/surveys/${s.id}`, meta: join([STATUS[s.status], s.closesAt ? `마감 ${ymd(s.closesAt)}` : null]), updatedAt: s.updatedAt,
       }),
     );
   }

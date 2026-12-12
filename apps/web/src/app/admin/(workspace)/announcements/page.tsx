@@ -17,6 +17,7 @@ import { cn, formatDateTime, timeAgo } from '@/lib/utils';
 import { ComposeDialog } from '@/features/announcements/compose-dialog';
 import { SCOPE_LABELS, type Announcement } from '@/features/announcements/types';
 import { ConfirmDialog } from '@/features/employees/confirm-dialog';
+import { AnnouncementPolls } from '@/features/surveys/announcement-polls';
 
 type Filter = 'all' | 'unread' | 'mine';
 
@@ -159,6 +160,8 @@ function AnnouncementDialog({ id, onClose, onEdit, onDelete }: { id: string | nu
               </DialogDescription>
             </DialogHeader>
             <div className="whitespace-pre-wrap break-words text-[15px] leading-7">{a.body}</div>
+            {/* 11단계: 공지에 붙은 빠른 투표 */}
+            <AnnouncementPolls announcementId={a.id} canAdd={a.canEdit} />
             {a.canEdit && (
               <div className="flex items-center justify-between border-t border-border pt-4">
                 <span className="text-xs text-muted-foreground">{a.readCount !== undefined ? `${a.readCount}명이 읽음` : ''}</span>
