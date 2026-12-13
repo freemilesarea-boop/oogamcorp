@@ -93,6 +93,7 @@ enum EntityType {
   CMS
   CHAT_ROOM
   CONTRACT
+  ASSET
 }
 
 enum DbPropertyType {
@@ -343,6 +344,8 @@ model User {
   attendanceFixes   AttendanceCorrection[]
   leavePromotions   LeavePromotion[]
   assignedReports   InboundReport[]          @relation("InboundReportAssignee")
+  bookingsOrganized Booking[]                @relation("BookingOrganizer")
+  bookingAttendance BookingAttendee[]
 
   @@index([status])
   // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
@@ -2408,6 +2411,7 @@ model Client {
   activities   ClientActivity[]
   contracts    Contract[]
   transactions FinancialTransaction[]
+  assets       Asset[]
 
   @@index([organizationId, deletedAt, name])
   @@index([organizationId, businessNumber])
@@ -2765,4 +2769,644 @@ model BusinessReportRun {
 
   @@unique([organizationId, kind, period])
   @@map("business_report_runs")
+}
+
+// ───────────────────────────── 목표·성과 관리 OKR (11단계) ─────────────────────────────
+// 사용자·부서·업무·프로젝트는 다른 모듈과의 충돌을 피하려고 관계 없이 id 만 저장한다 (CRM ownerId 와 같은 방식).
+
+enum GoalCycleStatus {
+  PLANNING
+  ACTIVE
+  CLOSED
+}
+
+enum ObjectiveLevel {
+  COMPANY
+  TEAM
+  PERSONAL
+}
+
+enum ObjectiveVisibility {
+  PUBLIC
+  TEAM
+  PRIVATE
+}
+
+enum ObjectiveStatus {
+  ON_TRACK
+  AT_RISK
+  OFF_TRACK
+  DONE
+  CANCELED
+}
+
+enum KeyResultMetric {
+  NUMBER
+  PERCENT
+  CURRENCY
+  BOOLEAN
+  MILESTONE
+  /// 연결된 업무(직접 연결 + 연결된 프로젝트의 업무) 완료 비율로 진행률 자동 계산
+  LINKED_TASKS
+}
+
+/// 목표 주기 (예: 2027 Q1). 마감(CLOSED)되면 소속 목표·KR 은 읽기 전용
+model GoalCycle {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  name           String
+  startDate      DateTime        @db.Date
+  endDate        DateTime        @db.Date
+  status         GoalCycleStatus @default(PLANNING)
+  closedAt       DateTime?
+  createdById    String          @db.Uuid
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  objectives Objective[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, status])
+  @@map("goal_cycles")
+}
+
+/// 목표 (Objective). parentId 로 상위 목표에 정렬(회사 → 팀 → 개인)
+model Objective {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  cycleId        String              @db.Uuid
+  level          ObjectiveLevel
+  ownerId        String              @db.Uuid
+  /// 팀 목표의 부서, 개인 목표는 작성 시점 담당자 부서 (TEAM 공개 범위 판단에 사용)
+  departmentId   String?             @db.Uuid
+  parentId       String?             @db.Uuid
+  title          String
+  description    String?
+  visibility     ObjectiveVisibility @default(PUBLIC)
+  status         ObjectiveStatus     @default(ON_TRACK)
+  /// true 이면 status 를 사람이 정한 값으로 유지 (false 면 진행률·자신감으로 자동 계산)
+  statusManual   Boolean             @default(false)
+  /// '다음 분기로 복사' 원본 (같은 주기에 두 번 복사하지 않음)
+  copiedFromId   String?             @db.Uuid
+  createdById    String              @db.Uuid
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  deletedAt      DateTime?
+
+  cycle      GoalCycle   @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  parent     Objective?  @relation("ObjectiveAlignment", fields: [parentId], references: [id], onDelete: SetNull)
+  children   Objective[] @relation("ObjectiveAlignment")
+  keyResults KeyResult[]
+
+  @@unique([cycleId, copiedFromId])
+  @@index([organizationId, cycleId, level, deletedAt])
+  @@index([ownerId])
+  @@index([departmentId])
+  @@index([parentId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "objectives_title_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "objectives_description_trgm_idx")
+  @@map("objectives")
+}
+
+/// 핵심 결과 (Key Result)
+model KeyResult {
+  id             String          @id @default(uuid()) @db.Uuid
+  objectiveId    String          @db.Uuid
+  title          String
+  metricType     KeyResultMetric @default(NUMBER)
+  startValue     Decimal         @default(0) @db.Decimal(18, 4)
+  targetValue    Decimal         @default(100) @db.Decimal(18, 4)
+  currentValue   Decimal         @default(0) @db.Decimal(18, 4)
+  unit           String?
+  ownerId        String          @db.Uuid
+  /// 목표 진행률 가중 평균의 가중치
+  weight         Int             @default(1)
+  dueDate        DateTime?       @db.Date
+  position       Int             @default(0)
+  lastCheckInAt  DateTime?
+  /// 주간 체크인 알림을 보낸 주(월요일, KST) — 같은 주에 두 번 보내지 않음
+  remindedWeekOf DateTime?       @db.Date
+  copiedFromId   String?         @db.Uuid
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  deletedAt      DateTime?
+
+  objective Objective          @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+  checkIns  KeyResultCheckIn[]
+  links     KeyResultLink[]
+
+  @@index([objectiveId, deletedAt])
+  @@index([ownerId])
+  @@map("key_results")
+}
+
+/// KR 체크인 기록 (추가만 — 수정·삭제 없음)
+model KeyResultCheckIn {
+  id          String   @id @default(uuid()) @db.Uuid
+  keyResultId String   @db.Uuid
+  value       Decimal  @db.Decimal(18, 4)
+  /// 그 시점 KR 진행률 (0~1, 기록용)
+  progress    Decimal  @db.Decimal(7, 4)
+  /// 달성 자신감 1~10
+  confidence  Int
+  comment     String?
+  authorId    String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  keyResult KeyResult @relation(fields: [keyResultId], references: [id], onDelete: Cascade)
+
+  @@index([keyResultId, createdAt])
+  @@map("key_result_check_ins")
+}
+
+/// KR ↔ 업무·프로젝트 연결 (taskId 또는 projectId 중 하나)
+model KeyResultLink {
+  id          String   @id @default(uuid()) @db.Uuid
+  keyResultId String   @db.Uuid
+  taskId      String?  @db.Uuid
+  projectId   String?  @db.Uuid
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  keyResult KeyResult @relation(fields: [keyResultId], references: [id], onDelete: Cascade)
+
+  @@unique([keyResultId, taskId])
+  @@unique([keyResultId, projectId])
+  @@index([taskId])
+  @@index([projectId])
+  @@map("key_result_links")
+}
+
+// ───────────────────────────── 회의실·장비 예약 (11단계) ─────────────────────────────
+
+enum ReservationResourceType {
+  ROOM
+  EQUIPMENT
+  VEHICLE
+  OTHER
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  CANCELED
+}
+
+enum BookingFrequency {
+  DAILY
+  WEEKLY
+}
+
+/// 예약 가능한 자원 (회의실·장비·차량 등) + 예약 규칙
+model ReservationResource {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  organizationId       String                  @db.Uuid
+  type                 ReservationResourceType @default(ROOM)
+  name                 String
+  location             String?
+  capacity             Int?
+  description          String?
+  /// 사진 (files 모듈에 업로드한 이미지)
+  photoFileId          String?                 @db.Uuid
+  active               Boolean                 @default(true)
+  /// 예약 규칙: 최소·최대 사용 시간(분)
+  minDurationMin       Int                     @default(30)
+  maxDurationMin       Int                     @default(240)
+  /// 예약 가능 시간대 (한국 시간 자정 기준 분, 예: 480 = 08:00, 1320 = 22:00)
+  openMinute           Int                     @default(480)
+  closeMinute          Int                     @default(1320)
+  /// 며칠 앞까지 예약할 수 있는지
+  maxAdvanceDays       Int                     @default(60)
+  requiresApproval     Boolean                 @default(false)
+  /// 승인자 사용자 ID 목록 (requiresApproval 일 때 1명 이상)
+  approverIds          String[]                @db.Uuid
+  /// 비어 있으면 모두 예약 가능. 값이 있으면 역할 키 또는 부서 중 하나에 해당해야 한다
+  allowedRoleKeys      String[]
+  allowedDepartmentIds String[]                @db.Uuid
+  position             Int                     @default(0)
+  createdById          String?                 @db.Uuid
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  bookings Booking[]
+  series   BookingSeries[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, active])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "reservation_resources_name_trgm_idx")
+  @@index([location(ops: raw("gin_trgm_ops"))], type: Gin, map: "reservation_resources_location_trgm_idx")
+  @@map("reservation_resources")
+}
+
+/// 반복 예약 규칙. 회차(bookings)는 예약 가능 기간(horizon)까지 미리 만들어 두고 크론이 이어서 만든다
+model BookingSeries {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  resourceId     String           @db.Uuid
+  organizerId    String           @db.Uuid
+  title          String
+  note           String?
+  attendeeIds    String[]         @db.Uuid
+  frequency      BookingFrequency
+  interval       Int              @default(1)
+  /// 첫 회차 시작·종료 (회차의 시각·길이 기준)
+  startAt        DateTime         @db.Timestamptz(3)
+  endAt          DateTime         @db.Timestamptz(3)
+  /// 종료일(한국 날짜, 포함) 또는 횟수 중 하나
+  untilDate      DateTime?        @db.Date
+  count          Int?
+  /// 회차를 만들어 둔 마지막 시작 시각 (크론이 이어서 만들 때 기준)
+  materializedTo DateTime?        @db.Timestamptz(3)
+  /// 만든 회차 수 (count 제한용)
+  generated      Int              @default(0)
+  canceledAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  resource ReservationResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([organizationId])
+  @@map("booking_series")
+}
+
+/// 예약. 같은 자원의 활성(PENDING·CONFIRMED) 예약은 시간이 겹칠 수 없다 — DB 배제 제약 bookings_no_overlap (btree_gist 필요, 마이그레이션 raw SQL)
+model Booking {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  resourceId     String        @db.Uuid
+  seriesId       String?       @db.Uuid
+  title          String
+  organizerId    String        @db.Uuid
+  startAt        DateTime      @db.Timestamptz(3)
+  endAt          DateTime      @db.Timestamptz(3)
+  status         BookingStatus @default(CONFIRMED)
+  note           String?
+  /// 반복 예약의 회차를 따로 수정함 (시리즈 전체 수정에서 시각은 바꾸지 않음)
+  detached       Boolean       @default(false)
+  decidedById    String?       @db.Uuid
+  decidedAt      DateTime?
+  decisionNote   String?
+  canceledById   String?       @db.Uuid
+  canceledAt     DateTime?
+  cancelReason   String?
+  /// 시작 15분 전 알림 발송 시각 (중복 발송 방지)
+  reminderSentAt DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  resource  ReservationResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  series    BookingSeries?      @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  organizer User                @relation("BookingOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  attendees BookingAttendee[]
+
+  @@index([organizationId, startAt])
+  @@index([resourceId, startAt])
+  @@index([organizerId, startAt])
+  @@index([seriesId])
+  @@index([status, startAt])
+  @@map("bookings")
+}
+
+model BookingAttendee {
+  id        String   @id @default(uuid()) @db.Uuid
+  bookingId String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, userId])
+  @@index([userId])
+  @@map("booking_attendees")
+}
+
+// ───────────────────────────── 사내 설문·투표 (11단계) ─────────────────────────────
+
+/// SURVEY: 일반 설문 · POLL: 공지에 붙는 한 문항 빠른 투표 (같은 엔진)
+enum SurveyKind {
+  SURVEY
+  POLL
+}
+
+/// 대상: 전 직원 / 지정 부서 / 지정 사용자 / 공지 열람자(빠른 투표)
+enum SurveyAudience {
+  ALL
+  DEPARTMENTS
+  USERS
+  ANNOUNCEMENT
+}
+
+enum SurveyAnonymity {
+  NAMED
+  ANONYMOUS
+}
+
+enum SurveyStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+/// 결과 공개: 작성자·관리자만 / 응답한 사람 / 마감 후 대상자 전원 / 항상 대상자 전원
+enum SurveyResultsVisibility {
+  AUTHOR_ONLY
+  AFTER_RESPONSE
+  AFTER_CLOSE
+  ALWAYS
+}
+
+enum SurveyQuestionType {
+  SINGLE_CHOICE
+  MULTI_CHOICE
+  TEXT
+  LONG_TEXT
+  SCALE
+  DATE
+  RANKING
+}
+
+model Survey {
+  id                String                  @id @default(uuid()) @db.Uuid
+  organizationId    String                  @db.Uuid
+  kind              SurveyKind              @default(SURVEY)
+  title             String                  @db.VarChar(200)
+  description       String?                 @db.VarChar(5000)
+  authorId          String                  @db.Uuid
+  audience          SurveyAudience          @default(ALL)
+  audienceDeptIds   String[]                @default([]) @db.Uuid
+  audienceUserIds   String[]                @default([]) @db.Uuid
+  /// 빠른 투표가 붙은 공지 (audience=ANNOUNCEMENT)
+  announcementId    String?                 @db.Uuid
+  anonymity         SurveyAnonymity         @default(NAMED)
+  status            SurveyStatus            @default(DRAFT)
+  opensAt           DateTime?
+  closesAt          DateTime?
+  /// 마감 전 응답 수정 허용 (실명 설문만 — 익명 설문은 응답과 응답자를 연결하지 않으므로 불가)
+  allowEdit         Boolean                 @default(false)
+  resultsVisibility SurveyResultsVisibility @default(AFTER_CLOSE)
+  publishedAt       DateTime?
+  /// 대상자에게 '설문 시작' 알림을 보낸 시각 (중복 발송 방지)
+  openNotifiedAt    DateTime?
+  /// 마감 24시간 전 미응답자 알림을 보낸 시각 (중복 발송 방지)
+  reminderSentAt    DateTime?
+  closedAt          DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  deletedAt         DateTime?
+
+  questions      SurveyQuestion[]
+  responses      SurveyResponse[]
+  participations SurveyParticipation[]
+
+  @@index([organizationId, status, closesAt])
+  @@index([announcementId])
+  // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "surveys_title_trgm_idx")
+  @@map("surveys")
+}
+
+model SurveyQuestion {
+  id            String             @id @default(uuid()) @db.Uuid
+  surveyId      String             @db.Uuid
+  order         Int
+  type          SurveyQuestionType
+  title         String             @db.VarChar(500)
+  description   String?            @db.VarChar(2000)
+  required      Boolean            @default(false)
+  /// 척도형: 1–5 또는 0–10
+  scaleMin      Int?
+  scaleMax      Int?
+  scaleMinLabel String?            @db.VarChar(50)
+  scaleMaxLabel String?            @db.VarChar(50)
+  /// 선택형: '기타' 직접 입력 허용
+  allowOther    Boolean            @default(false)
+
+  survey  Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  options SurveyOption[]
+  answers SurveyAnswer[]
+
+  @@index([surveyId, order])
+  @@map("survey_questions")
+}
+
+model SurveyOption {
+  id         String @id @default(uuid()) @db.Uuid
+  questionId String @db.Uuid
+  order      Int
+  label      String @db.VarChar(300)
+
+  question SurveyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId, order])
+  @@map("survey_options")
+}
+
+/// 응답. 익명 설문은 respondentId·submittedAt 을 저장하지 않는다 (id 는 무작위 UUID, 생성 시각 컬럼 없음).
+/// 참여 여부(SurveyParticipation)와 이 행을 잇는 컬럼은 없다.
+model SurveyResponse {
+  id           String    @id @default(uuid()) @db.Uuid
+  surveyId     String    @db.Uuid
+  /// 실명 설문만
+  respondentId String?   @db.Uuid
+  /// 실명 설문만
+  submittedAt  DateTime?
+  /// 실명 설문만 (마감 전 수정)
+  editedAt     DateTime?
+
+  survey  Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  answers SurveyAnswer[]
+
+  @@unique([surveyId, respondentId])
+  @@map("survey_responses")
+}
+
+model SurveyAnswer {
+  id         String    @id @default(uuid()) @db.Uuid
+  responseId String    @db.Uuid
+  questionId String    @db.Uuid
+  /// 선택형: 고른 보기 / 순위형: 1위부터 순서대로
+  optionIds  String[]  @default([]) @db.Uuid
+  /// '기타' 직접 입력
+  otherText  String?   @db.VarChar(500)
+  text       String?   @db.VarChar(5000)
+  number     Int?
+  date       DateTime? @db.Date
+
+  response SurveyResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  question SurveyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([responseId, questionId])
+  @@index([questionId])
+  @@map("survey_answers")
+}
+
+/// 참여 여부 (1인 1응답 강제·미응답자 알림·응답률). 응답 행과 연결하는 컬럼·시각 컬럼을 두지 않는다.
+model SurveyParticipation {
+  surveyId String @db.Uuid
+  userId   String @db.Uuid
+
+  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+
+  @@id([surveyId, userId])
+  @@index([userId])
+  @@map("survey_participations")
+}
+
+// ───────────────────────────── 비품·자산 관리 (11단계) ─────────────────────────────
+
+enum AssetStatus {
+  IN_STOCK
+  ASSIGNED
+  IN_REPAIR
+  LOST
+  DISPOSED
+}
+
+enum AssetMaintenanceType {
+  INSPECTION
+  REPAIR
+  UPGRADE
+}
+
+/// 자산 분류 (노트북·모니터·휴대폰·매장 플레이어·소프트웨어·가구 등). 자산 번호 접두어(code)와 기본 내용연수를 정한다
+model AssetCategory {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @db.Uuid
+  name             String
+  /// 자산 번호 접두어 (예: NB → OG-NB-0001). 영문 대문자·숫자 2~6자
+  code             String
+  /// 기본 내용연수(개월) — 정액법 감가상각 기준
+  usefulLifeMonths Int      @default(60)
+  /// 소프트웨어 라이선스 분류 (라이선스 만료일·좌석 수 입력)
+  isSoftware       Boolean  @default(false)
+  /// 분류별 추가 입력 항목 정의 [{ key, label, type: text|number|date }]
+  fields           Json     @default("[]")
+  /// 마지막으로 발급한 자산 번호 순번 (번호는 재사용하지 않는다)
+  lastSeq          Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  assets Asset[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, name])
+  @@map("asset_categories")
+}
+
+/// 회사 자산. 현재 사용자(assigneeId)는 열린 지급 기록과 같게 유지한다 (asset_assignments 부분 고유 인덱스로 1명만)
+model Asset {
+  id                 String      @id @default(uuid()) @db.Uuid
+  organizationId     String      @db.Uuid
+  categoryId         String      @db.Uuid
+  /// 자산 번호 OG-<접두어>-NNNN (조직 내 고유)
+  tag                String
+  name               String
+  serialNumber       String?
+  manufacturer       String?
+  model              String?
+  status             AssetStatus @default(IN_STOCK)
+  /// 보관·설치 위치 (자유 입력)
+  location           String?
+  /// 설치 거래처 (예: 매장에 설치한 플레이어)
+  clientId           String?     @db.Uuid
+  /// 현재 사용자 (지급 중일 때만)
+  assigneeId         String?     @db.Uuid
+  purchaseDate       DateTime?   @db.Date
+  vendor             String?
+  /// 구입가 — assets.cost 권한자에게만 응답
+  purchaseCost       Decimal?    @db.Decimal(18, 2)
+  /// 내용연수(개월) — 비우면 분류 기본값
+  usefulLifeMonths   Int?
+  warrantyEndDate    DateTime?   @db.Date
+  licenseExpiryDate  DateTime?   @db.Date
+  licenseSeats       Int?
+  /// 다음 점검 예정일 (가장 최근 점검 기록의 다음 예정일 — 목록 필터·알림용)
+  nextInspectionDate DateTime?   @db.Date
+  notes              String?
+  /// 분류별 추가 항목 값 { key: value }
+  customFields       Json        @default("{}")
+  /// 분실·폐기 사유
+  statusReason       String?
+  /// 폐기 일시 (폐기는 되돌릴 수 없다)
+  disposedAt         DateTime?
+  createdById        String      @db.Uuid
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  category     AssetCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  client       Client?            @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  assignments  AssetAssignment[]
+  maintenances AssetMaintenance[]
+  alerts       AssetAlert[]
+
+  @@unique([organizationId, tag])
+  @@index([organizationId, status])
+  @@index([organizationId, categoryId])
+  @@index([assigneeId])
+  @@index([clientId])
+  @@map("assets")
+}
+
+/// 지급·반납 이력. 반납되지 않은 기록(returnedAt IS NULL)은 자산당 하나 — 부분 고유 인덱스 asset_assignments_open_key
+model AssetAssignment {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  assetId         String    @db.Uuid
+  userId          String    @db.Uuid
+  assignedAt      DateTime  @default(now())
+  returnedAt      DateTime?
+  /// 반납 시 상태 GOOD|FAIR|DAMAGED|MISSING_PARTS
+  returnCondition String?
+  note            String?
+  returnNote      String?
+  assignedById    String    @db.Uuid
+  returnedById    String?   @db.Uuid
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, assignedAt])
+  @@index([organizationId, userId, returnedAt])
+  @@map("asset_assignments")
+}
+
+/// 점검·수리·업그레이드 기록 (다음 점검 예정일은 알림 대상)
+model AssetMaintenance {
+  id          String               @id @default(uuid()) @db.Uuid
+  assetId     String               @db.Uuid
+  date        DateTime             @db.Date
+  type        AssetMaintenanceType
+  cost        Decimal?             @db.Decimal(18, 2)
+  vendor      String?
+  note        String?
+  nextDueDate DateTime?            @db.Date
+  createdById String               @db.Uuid
+  createdAt   DateTime             @default(now())
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, date])
+  @@index([nextDueDate])
+  @@map("asset_maintenances")
+}
+
+/// 만료·점검 알림 발송 기록 — (자산, 종류, 기준일, 남은 일수 기준)마다 한 번 (크론 재실행·동시 실행에도 중복 없음)
+model AssetAlert {
+  id        String   @id @default(uuid()) @db.Uuid
+  assetId   String   @db.Uuid
+  /// WARRANTY | LICENSE | INSPECTION
+  kind      String
+  dueDate   DateTime @db.Date
+  /// 남은 일수 기준 (30·7·0)
+  threshold Int
+  createdAt DateTime @default(now())
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, kind, dueDate, threshold])
+  @@map("asset_alerts")
 }

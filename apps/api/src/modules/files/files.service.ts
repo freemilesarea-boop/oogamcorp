@@ -23,6 +23,7 @@ import { maxUploadBytes, tooLargeMessage } from './upload.interceptor';
 const UPLOAD_NEED: Partial<Record<EntityType, Need>> = {
   TRANSACTION: 'edit',
   CONTRACT: 'edit',
+  ASSET: 'edit',
   BUDGET: 'edit',
   CMS: 'edit',
   USER: 'edit',

@@ -29,9 +29,22 @@ describe('default role permissions', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).not.toContain('payroll.manage');
     expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('payroll.manage');
   });
+  it('goals: everyone reads; only OWNER/EXECUTIVE manage cycles and company objectives', () => {
+    for (const role of ['OWNER', 'EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'GUEST'] as const) expect(DEFAULT_ROLE_PERMISSIONS[role]).toContain('goals.read');
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).toContain('goals.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('goals.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.EMPLOYEE).not.toContain('goals.manage');
+  });
   it('only references defined permission keys', () => {
     for (const perms of Object.values(DEFAULT_ROLE_PERMISSIONS)) {
       for (const p of perms) expect(PERMISSION_KEYS).toContain(p);
     }
+  });
+  it('assets: managers read; executives manage and see cost; employees have none', () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).toContain('assets.read');
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('assets.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain('assets.cost');
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).toEqual(expect.arrayContaining(['assets.read', 'assets.manage', 'assets.cost']));
+    expect(DEFAULT_ROLE_PERMISSIONS.EMPLOYEE.filter((p) => p.startsWith('assets.'))).toEqual([]);
   });
 });

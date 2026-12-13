@@ -22,6 +22,10 @@ const MODULE_LABELS: Record<string, string> = {
   workspace: '워크스페이스', docs: '문서', databases: '데이터베이스', projects: '프로젝트·업무', calendar: '캘린더', approvals: '전자결재',
   finance: '재무', employees: '직원·인사', teams: '부서', announcements: '공지', files: '파일', cms: '홈페이지 CMS', reports: '받은 리포트', payroll: '급여', settings: '설정·보안',
   crm: '거래처·계약',
+  goals: '목표(OKR)',
+  reservations: '회의실·장비 예약',
+  surveys: '설문·투표',
+  assets: '비품·자산',
 };
 
 export function usePermissionCatalog() {

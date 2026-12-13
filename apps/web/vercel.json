@@ -23,8 +23,24 @@
       "schedule": "20 0 * * *"
     },
     {
+      "path": "/api/v1/assets/cron",
+      "schedule": "30 0 * * *"
+    },
+    {
       "path": "/api/v1/finance/reports/cron",
       "schedule": "30 0 1-3 * *"
+    },
+    {
+      "path": "/api/v1/goals/cron",
+      "schedule": "10 0 * * 1"
+    },
+    {
+      "path": "/api/v1/reservations/cron",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/v1/surveys/cron",
+      "schedule": "15 * * * *"
     }
   ]
 }

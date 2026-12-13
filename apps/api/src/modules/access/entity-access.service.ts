@@ -3,6 +3,7 @@ import { AccessLevel, EntityType, Page } from '@prisma/client';
 import { AccessService } from '../../common/auth/access.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { loadConfig } from '../../config/configuration';
 import { ProjectAccessService } from '../projects/project-access.service';
 import { ProjectsModule } from '../projects/projects.module';
 import { TasksService } from '../projects/tasks.service';
@@ -138,6 +139,14 @@ export class EntityAccessService {
       case 'CONTRACT': {
         if (!auth.permissions.has(need === 'edit' ? 'crm.write' : 'crm.read')) return false;
         return (await this.prisma.contract.count({ where: { id, organizationId: auth.organizationId, deletedAt: null } })) > 0;
+      }
+      case 'ASSET': {
+        // 자산 사진·첨부: 수정은 assets.manage, 열람은 assets.read 또는 현재 지급받은 본인 (자산 기능이 꺼진 배포는 모두 거부)
+        if (loadConfig().disabledPermissionPrefixes.some((d) => 'assets.'.startsWith(d))) return false;
+        const asset = await this.prisma.asset.findFirst({ where: { id, organizationId: auth.organizationId }, select: { assigneeId: true } });
+        if (!asset) return false;
+        if (need === 'edit') return auth.permissions.has('assets.manage');
+        return auth.permissions.has('assets.read') || asset.assigneeId === auth.userId;
       }
       case 'USER':
       case 'DEPARTMENT':

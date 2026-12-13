@@ -1,7 +1,10 @@
 import type { PermissionKey } from '@oogam/shared';
 import {
   Bell, Building2, Calendar, CalendarCheck, Clock, MessagesSquare, CheckSquare, Database, FileText, Folder, FolderKanban, Globe, Handshake, Inbox, LayoutDashboard, Megaphone, Settings, Stamp, Users, Wallet,
-  ClipboardCheck, Receipt, UserRound,
+  ClipboardCheck, Receipt, UserRound, DoorOpen,
+  Target,
+  ClipboardList,
+  Package,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -25,6 +28,10 @@ export const NAV: NavItem[] = [
   { href: '/admin/docs', label: '문서', icon: FileText, perm: 'docs.read', shortcut: 'G O' },
   { href: '/admin/databases', label: '데이터베이스', icon: Database, perm: 'databases.read' },
   { href: '/admin/calendar', label: '캘린더', icon: Calendar, perm: 'calendar.read', shortcut: 'G C' },
+  // 11단계: 목표·성과 관리(OKR)
+  { href: '/admin/goals', label: '목표', icon: Target, perm: 'goals.read' },
+  // 11단계: 회의실·장비 예약
+  { href: '/admin/reservations', label: '예약', icon: DoorOpen, perm: 'reservations.read' },
   { href: '/admin/attendance', label: '출퇴근', icon: Clock, perm: 'attendance.use' },
   { href: '/admin/leave', label: '휴가', icon: CalendarCheck, perm: 'attendance.use' },
   { href: '/admin/approvals', label: '전자결재', icon: Stamp, perm: 'approvals.request' },
@@ -48,6 +55,8 @@ export const NAV: NavItem[] = [
   { href: '/admin/teams', label: '부서', icon: Building2, perm: 'employees.read' },
   { href: '/admin/announcements', label: '공지', icon: Megaphone, perm: 'announcements.read' },
   { href: '/admin/files', label: '파일', icon: Folder, perm: 'files.read' },
+  // 11단계: 사내 설문·투표
+  { href: '/admin/surveys', label: '설문', icon: ClipboardList, perm: 'surveys.read' },
   { href: '/admin/reports', label: '받은 리포트', icon: Inbox, perm: 'reports.read' },
   // 9단계: 인사 고도화
   { href: '/admin/hr/payroll', label: '급여명세서', icon: Receipt, perm: 'payroll.manage' },
@@ -58,6 +67,16 @@ export const NAV: NavItem[] = [
       { href: '/admin/me/payslips', label: '내 급여명세서' },
       { href: '/admin/me/certificates', label: '증명서 발급' },
       { href: '/admin/me/checklists', label: '내 체크리스트' },
+      { href: '/admin/me/assets', label: '내 자산' },
+    ],
+  },
+  // 11단계: 비품·자산 관리 (구입가·감가상각은 assets.cost)
+  {
+    href: '/admin/assets', label: '자산', icon: Package, perm: 'assets.read',
+    children: [
+      { href: '/admin/assets', label: '자산 목록' },
+      { href: '/admin/assets/categories', label: '분류 설정' },
+      { href: '/admin/assets/import', label: 'CSV 가져오기', perm: 'assets.manage' },
     ],
   },
   {
@@ -95,11 +114,14 @@ export const WORKSPACE_NAV: NavItem[] = [
   { ...byHref('/admin/messenger'), section: WS },
   { ...byHref('/admin/my-tasks'), section: WS },
   { ...byHref('/admin/calendar'), section: WS },
+  { ...byHref('/admin/reservations'), section: WS },
   { ...byHref('/admin/docs'), section: WS },
   { ...byHref('/admin/databases'), section: WS },
   { ...byHref('/admin/projects'), section: WS },
+  { ...byHref('/admin/goals'), section: WS },
   { ...byHref('/admin/announcements'), section: WS },
   { ...byHref('/admin/files'), section: WS },
+  { ...byHref('/admin/surveys'), section: WS },
   {
     ...byHref('/admin/employees'), label: '구성원', section: WS,
     children: [
@@ -124,6 +146,7 @@ export const BACKOFFICE_NAV: NavItem[] = [
   { ...byHref('/admin/approvals'), section: BIZ },
   { ...byHref('/admin/finance'), section: BIZ },
   { ...byHref('/admin/crm'), section: BIZ },
+  { ...byHref('/admin/assets'), section: BIZ },
   ...WORKSPACE_NAV.filter((n) => n.section !== WS),
 ];
 
@@ -153,6 +176,10 @@ const LABELS: Record<string, string> = {
   system: '시스템 상태',
   hr: '인사', payroll: '급여명세서', checklists: '체크리스트', me: '내 정보', payslips: '급여명세서', certificates: '증명서',
   'business-report': '경영 리포트',
+  goals: '목표',
+  reservations: '예약',
+  surveys: '설문', results: '결과', new: '새로 만들기', edit: '수정',
+  assets: '자산', categories: '분류 설정', import: 'CSV 가져오기', labels: '라벨 인쇄',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {

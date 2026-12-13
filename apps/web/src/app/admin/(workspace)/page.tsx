@@ -13,6 +13,7 @@ import type { DashboardData } from '@/features/dashboard/types';
 import { MoneyCard, Panel, PanelEmpty, StatCard } from '@/features/dashboard/widgets';
 import { ClockWidget } from '@/features/attendance/clock-widget';
 import { TodayCard } from '@/features/dashboard/today-card';
+import { MyGoalsCard } from '@/features/goals/my-goals-card';
 
 function greeting(): string {
   const h = Number(new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', hour12: false, timeZone: 'Asia/Seoul' }).format(new Date()).replace(/\D/g, ''));
@@ -164,8 +165,10 @@ export default function DashboardPage() {
               </Panel>
             )}
 
+            {can('goals.read') && <MyGoalsCard className="lg:col-span-1" />}
+
             {can('docs.read') && (
-              <Panel title="최근 문서" className="lg:col-span-3" action={<Link href="/admin/docs" className="text-xs text-muted-foreground hover:text-foreground">문서로 이동</Link>}>
+              <Panel title="최근 문서" className={can('goals.read') ? 'lg:col-span-2' : 'lg:col-span-3'} action={<Link href="/admin/docs" className="text-xs text-muted-foreground hover:text-foreground">문서로 이동</Link>}>
                 {d.documents.length === 0 ? <PanelEmpty>최근 작성하거나 수정한 문서가 없습니다.</PanelEmpty> : (
                   <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
                     {d.documents.map((doc) => (

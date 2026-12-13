@@ -19,6 +19,13 @@ export const CRON_JOBS: CronJobDef[] = [
   { key: 'attendance', label: '연차 자동 부여·사용 촉진', path: '/api/v1/attendance/cron', schedule: '10 15 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'attendance.') },
   { key: 'notifications.digest', label: '아침 업무 요약 알림 · 모니터링 데이터 정리', path: '/api/v1/notifications/digest/cron', schedule: '40 23 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret },
   { key: 'crm', label: '계약 만료·자동 갱신', path: '/api/v1/crm/cron', schedule: '20 0 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'crm.') },
+  // 10단계: 월간 경영 요약 알림 (매월 1~3일 09:30 KST — 3일 중 처음 성공한 날 한 번만 발송)
+  { key: 'finance.reports', label: '월간 경영 요약 알림', path: '/api/v1/finance/reports/cron', schedule: '30 0 1-3 * *', intervalMinutes: 44640, enabled: (c) => !!c.cronSecret && featureOn(c, 'finance.') },
+  // 11단계: 목표 주간 체크인 알림 (매주 월요일 09:10 KST)
+  { key: 'goals.reminders', label: '목표 주간 체크인 알림', path: '/api/v1/goals/cron', schedule: '10 0 * * 1', intervalMinutes: 10080, enabled: (c) => !!c.cronSecret && featureOn(c, 'goals.') },
+  { key: 'reservations', label: '예약 시작 전 알림·반복 예약 회차 생성', path: '/api/v1/reservations/cron', schedule: '*/15 * * * *', intervalMinutes: 15, enabled: (c) => !!c.cronSecret },
+  { key: 'surveys', label: '설문 자동 마감·마감 임박 알림', path: '/api/v1/surveys/cron', schedule: '15 * * * *', intervalMinutes: 60, enabled: (c) => !!c.cronSecret },
+  { key: 'assets', label: '자산 보증·라이선스 만료·점검 알림', path: '/api/v1/assets/cron', schedule: '30 0 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'assets.') },
 ];
 
 /** 지연 판정 여유: 간격의 25% (최소 10분) */
