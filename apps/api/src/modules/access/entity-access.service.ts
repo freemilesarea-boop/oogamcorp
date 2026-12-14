@@ -33,10 +33,20 @@ export class EntityAccessService {
    * - PRIVATE: 작성자만 (+명시 부여)
    * - RESTRICTED: 명시 부여(resource_grants PAGE)된 사용자/부서만
    * - 상위 문서가 RESTRICTED/PRIVATE 이면 하위 문서도 상위 문서 접근 권한을 함께 요구한다(상속)
+   * - 데이터베이스 행 본문 페이지(databaseRowId)는 문서 규칙 대신 그 데이터베이스 권한을 따른다
+   *   (편집 가능 → EDIT, 열람만 → COMMENT, 행이 삭제됐거나 열람 불가 → 없음)
    */
-  async pageLevel(auth: AuthContext, page: Pick<Page, 'id' | 'organizationId' | 'workspaceId' | 'createdById' | 'visibility' | 'parentId'>, depth = 0): Promise<AccessLevel | null> {
+  async pageLevel(
+    auth: AuthContext,
+    page: Pick<Page, 'id' | 'organizationId' | 'workspaceId' | 'createdById' | 'visibility' | 'parentId'> & { databaseRowId?: string | null },
+    depth = 0,
+  ): Promise<AccessLevel | null> {
     if (page.organizationId !== auth.organizationId) return null;
     if (!auth.permissions.has('docs.read')) return null;
+    const rowId = page.databaseRowId !== undefined
+      ? page.databaseRowId
+      : (await this.prisma.page.findUnique({ where: { id: page.id }, select: { databaseRowId: true } }))?.databaseRowId ?? null;
+    if (rowId) return this.rowPageLevel(auth, rowId, depth);
     if (auth.permissions.has('docs.manage') || page.createdById === auth.userId) return 'FULL';
     const grant = await this.access.grantedLevel(auth, 'PAGE', page.id);
     let level: AccessLevel | null = grant;
@@ -54,7 +64,7 @@ export class EntityAccessService {
     if (page.parentId && depth < 10) {
       const parent = await this.prisma.page.findUnique({
         where: { id: page.parentId },
-        select: { id: true, organizationId: true, workspaceId: true, createdById: true, visibility: true, parentId: true },
+        select: { id: true, organizationId: true, workspaceId: true, createdById: true, visibility: true, parentId: true, databaseRowId: true },
       });
       if (parent && parent.visibility !== 'WORKSPACE') {
         const parentLevel = await this.pageLevel(auth, parent, depth + 1);
@@ -63,6 +73,70 @@ export class EntityAccessService {
       }
     }
     return level;
+  }
+
+  /** 행 본문 페이지 접근 수준 = 데이터베이스 권한 */
+  private async rowPageLevel(auth: AuthContext, rowId: string, depth: number): Promise<AccessLevel | null> {
+    const row = await this.prisma.databaseRow.findFirst({
+      where: { id: rowId, deletedAt: null, database: { organizationId: auth.organizationId, deletedAt: null } },
+      select: { databaseId: true },
+    });
+    if (!row) return null;
+    if (!(await this.databaseAccess(auth, row.databaseId, 'view', depth + 1))) return null;
+    return (await this.databaseAccess(auth, row.databaseId, 'edit', depth + 1)) ? 'EDIT' : 'COMMENT';
+  }
+
+  /**
+   * 데이터베이스 접근.
+   * - databases.read(편집은 databases.write) + 워크스페이스 구성원 또는 명시 부여(resource_grants DATABASE)
+   * - 문서에 속한 데이터베이스(parentPageId)는 그 문서도 볼 수 있어야 하고, 편집은 문서 편집 권한도 필요하다
+   *   (비공개·제한 문서 안 인라인 데이터베이스가 목록·검색으로 새지 않게)
+   */
+  async databaseAccess(auth: AuthContext, dbId: string, need: Need, depth = 0): Promise<boolean> {
+    const perm = need === 'edit' ? 'databases.write' : 'databases.read';
+    if (!auth.permissions.has(perm)) return false;
+    const db = await this.prisma.database.findFirst({ where: { id: dbId, organizationId: auth.organizationId, deletedAt: null } });
+    if (!db) return false;
+    const member = await this.prisma.workspaceMember.count({ where: { workspaceId: db.workspaceId, userId: auth.userId } });
+    if (!member) {
+      const grant = await this.access.grantedLevel(auth, 'DATABASE', dbId);
+      if (!grant || RANK[grant] < NEED_RANK[need]) return false;
+    }
+    if (db.parentPageId) {
+      if (depth > 5) return false;
+      const parent = await this.prisma.page.findFirst({
+        where: { id: db.parentPageId, organizationId: auth.organizationId },
+        select: { id: true, organizationId: true, workspaceId: true, createdById: true, visibility: true, parentId: true, databaseRowId: true },
+      });
+      if (parent) {
+        const lvl = await this.pageLevel(auth, parent, depth + 1);
+        if (!lvl) return false;
+        if (need === 'edit' && RANK[lvl] < RANK.EDIT) return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * 목록·검색용: 소속 문서 때문에 볼 수 없는(또는 편집할 수 없는) 데이터베이스 ID.
+   * 기본 열람 조건(구성원·부여)은 호출부의 WHERE 가 담당하고, 여기서는 소속 문서 조건만 판단한다.
+   */
+  async hiddenDatabaseIds(auth: AuthContext, opts: { need?: Need; deleted?: boolean } = {}): Promise<string[]> {
+    const dbs = await this.prisma.database.findMany({
+      where: { organizationId: auth.organizationId, parentPageId: { not: null }, ...(opts.deleted ? {} : { deletedAt: null }) },
+      select: { id: true, parentPageId: true },
+    });
+    if (!dbs.length) return [];
+    const parents = await this.prisma.page.findMany({
+      where: { id: { in: [...new Set(dbs.map((d) => d.parentPageId!))] }, organizationId: auth.organizationId },
+      select: { id: true, organizationId: true, workspaceId: true, createdById: true, visibility: true, parentId: true, databaseRowId: true },
+    });
+    const ok = new Map<string, boolean>();
+    for (const p of parents) {
+      const lvl = await this.pageLevel(auth, p, 1);
+      ok.set(p.id, !!lvl && (opts.need !== 'edit' || RANK[lvl] >= RANK.EDIT));
+    }
+    return dbs.filter((d) => ok.get(d.parentPageId!) === false).map((d) => d.id);
   }
 
   /** 엔터티 접근 가능 여부 */
@@ -106,16 +180,9 @@ export class EntityAccessService {
       }
       case 'DATABASE':
       case 'DATABASE_ROW': {
-        const perm = need === 'edit' ? 'databases.write' : 'databases.read';
-        if (!auth.permissions.has(perm)) return false;
         const dbId = type === 'DATABASE' ? id : (await this.prisma.databaseRow.findUnique({ where: { id }, select: { databaseId: true } }))?.databaseId;
         if (!dbId) return false;
-        const db = await this.prisma.database.findFirst({ where: { id: dbId, organizationId: auth.organizationId, deletedAt: null } });
-        if (!db) return false;
-        const member = await this.prisma.workspaceMember.count({ where: { workspaceId: db.workspaceId, userId: auth.userId } });
-        if (member) return true;
-        const grant = await this.access.grantedLevel(auth, 'DATABASE', dbId);
-        return !!grant && RANK[grant] >= NEED_RANK[need];
+        return this.databaseAccess(auth, dbId, need);
       }
       case 'ANNOUNCEMENT':
         return auth.permissions.has(need === 'edit' ? 'announcements.write' : 'announcements.read');

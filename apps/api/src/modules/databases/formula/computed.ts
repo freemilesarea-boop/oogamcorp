@@ -1,5 +1,5 @@
 import type { DbPropertyType } from '@prisma/client';
-import { cfg, displayText, type PropLike } from '../schema';
+import { cfg, displayText, effType, type PropLike } from '../schema';
 import { compile, evaluate, FormulaError, resultTypeOf, ROLLUP_AGGREGATES, toCellValue, type Compiled, type FType, type FValue, type ResultType, type RollupAggregate } from './formula';
 export { ROLLUP_AGGREGATES, type RollupAggregate } from './formula';
 
@@ -27,9 +27,10 @@ export interface Plan {
 /** 수식 안에서 속성 값의 타입 */
 function baseFType(t: DbPropertyType): FType {
   switch (t) {
-    case 'NUMBER': case 'PERSON': case 'RELATION': case 'FILE': return 'number';
+    case 'NUMBER': case 'PERSON': case 'RELATION': case 'FILE': case 'UNIQUE_ID': return 'number';
     case 'CHECKBOX': return 'boolean';
-    case 'DATE': return 'date';
+    case 'DATE': case 'CREATED_TIME': case 'LAST_EDITED_TIME': return 'date';
+    // 생성자·최종 편집자는 이름(텍스트), 상태·이메일·전화는 텍스트
     default: return 'text';
   }
 }
@@ -125,15 +126,16 @@ export function annotate<P extends PropLike>(props: P[], plan: Plan): P[] {
 }
 
 /** 수식이 읽는 속성 값 */
-export function formulaValue(p: PropLike, v: unknown, computed: ResultType | undefined): FValue {
+export function formulaValue(p: PropLike, v: unknown, computed: ResultType | undefined, names?: Map<string, string>): FValue {
   if (v === null || v === undefined) return null;
   const t = computed ?? p.type;
   switch (t) {
-    case 'NUMBER': return typeof v === 'number' ? v : null;
+    case 'NUMBER': case 'UNIQUE_ID': return typeof v === 'number' ? v : null;
     case 'CHECKBOX': return v === true;
-    case 'DATE': { const s = (v as { start?: string }).start; return s ? new Date(s) : null; }
+    case 'DATE': case 'CREATED_TIME': case 'LAST_EDITED_TIME': { const s = (v as { start?: string }).start; return s ? new Date(s) : null; }
     case 'PERSON': case 'RELATION': case 'FILE': return Array.isArray(v) ? v.length : 0;
-    case 'SELECT': case 'MULTI_SELECT': return displayText(p, v, undefined);
+    case 'CREATED_BY': case 'LAST_EDITED_BY': return Array.isArray(v) ? v.map((id) => names?.get(id as string) ?? '').join(', ') : '';
+    case 'SELECT': case 'MULTI_SELECT': case 'STATUS': return displayText(p, v, undefined);
     default: return typeof v === 'string' ? v : String(v);
   }
 }
@@ -152,6 +154,11 @@ export interface RelatedLoader {
 export async function computeRows(plan: Plan, props: PropLike[], rows: Row[], loader: RelatedLoader, now = new Date()) {
   if (!plan.order.length || !rows.length) return;
   const byName = new Map(props.map((p) => [p.name, p]));
+  // 수식이 생성자·최종 편집자를 읽으면 이름이 필요하다
+  const personProps = props.filter((p) => p.type === 'CREATED_BY' || p.type === 'LAST_EDITED_BY');
+  const personIds = new Set<string>();
+  for (const p of personProps) for (const r of rows) for (const id of (r.cells[p.id] as string[] | undefined) ?? []) personIds.add(id);
+  const personNames = personIds.size && plan.order.some((id) => plan.info.get(id)?.compiled) ? await loader.userNames([...personIds]) : undefined;
   for (const pid of plan.order) {
     const i = plan.info.get(pid)!;
     if (i.error) { rows.forEach((r) => delete r.cells[pid]); continue; }
@@ -162,7 +169,7 @@ export async function computeRows(plan: Plan, props: PropLike[], rows: Row[], lo
       for (const r of rows) for (const id of (r.cells[relation.id] as string[] | undefined) ?? []) ids.add(id);
       const values = ids.size ? await loader.rows(targetDbId, [...ids], target) : new Map<string, unknown>();
       const tComputed = target.type === 'FORMULA' ? ((cfg(target) as { resultType?: ResultType }).resultType ?? 'TEXT') : undefined;
-      const names = target.type === 'PERSON' ? await loader.userNames([...new Set([...values.values()].flatMap((v) => (Array.isArray(v) ? (v as string[]) : [])))]) : undefined;
+      const names = effType(target) === 'PERSON' && !tComputed ? await loader.userNames([...new Set([...values.values()].flatMap((v) => (Array.isArray(v) ? (v as string[]) : [])))]) : undefined;
       for (const r of rows) {
         const rel = ((r.cells[relation.id] as string[] | undefined) ?? []).filter((id) => values.has(id));
         const out = aggregateValues(aggregate, rel.map((id) => values.get(id)), target, tComputed, names);
@@ -178,7 +185,7 @@ export async function computeRows(plan: Plan, props: PropLike[], rows: Row[], lo
         v = evaluate(compiled, (name) => {
           const p = byName.get(name)!;
           const ci = plan.info.get(p.id);
-          return formulaValue(p, r.cells[p.id], ci?.resultType);
+          return formulaValue(p, r.cells[p.id], ci?.resultType, personNames);
         }, now);
       } catch {
         v = null;
@@ -192,7 +199,8 @@ export async function computeRows(plan: Plan, props: PropLike[], rows: Row[], lo
 
 function aggregateValues(agg: RollupAggregate, vals: unknown[], target: PropLike, tComputed: ResultType | undefined, names?: Map<string, string>): unknown {
   const present = vals.filter((v) => !(v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0)));
-  const t = tComputed ?? target.type;
+  // 시스템 속성은 같은 모양의 기본 타입으로 (생성 시각 → DATE, 생성자 → PERSON, 고유 ID → NUMBER)
+  const t = tComputed ?? effType(target);
   const nums = (): number[] => present.flatMap((v) => {
     if (typeof v === 'number') return [v];
     if (t === 'DATE') { const s = (v as { start?: string }).start; return s ? [Date.parse(s)] : []; }
@@ -216,7 +224,7 @@ function aggregateValues(agg: RollupAggregate, vals: unknown[], target: PropLike
     case 'show_unique': {
       const texts = present.flatMap((v) => {
         if (t === 'PERSON' && Array.isArray(v)) return (v as string[]).map((id) => names?.get(id) ?? '');
-        if (tComputed) return [typeof v === 'object' ? (v as { start?: string }).start?.slice(0, 10) ?? '' : String(v)];
+        if (tComputed || t === 'DATE') return [typeof v === 'object' ? (v as { start?: string }).start?.slice(0, 10) ?? '' : String(v)];
         return displayText(target, v, undefined).split(', ');
       });
       const s = [...new Set(texts.filter(Boolean))].join(', ');

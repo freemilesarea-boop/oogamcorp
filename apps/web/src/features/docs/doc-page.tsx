@@ -26,6 +26,7 @@ import { InlineCommentStyles } from './inline-comments/inline-comment-styles';
 import { useFocusedThread } from './inline-comments/store';
 import { LockBanner, PageInfoPanel, PageOptionsMenuItems } from './page-options';
 import { PageReactions } from './reactions';
+import { AddChildDatabaseItem } from './add-child-database';
 
 const ICONS = ['📄', '📘', '📗', '📕', '📒', '📝', '📌', '📎', '📊', '📈', '🗂️', '🗓️', '✅', '💡', '🚀', '🎯', '🧭', '🛠️', '⚙️', '🔒', '🏢', '👥', '💬', '📣', '🎨', '🧪', '📦', '💰', '🌱', '⭐'];
 
@@ -272,6 +273,7 @@ function DocHeader({
                 <FilePlus2 /> 하위 문서 추가
               </DropdownMenuItem>
             )}
+            {editable && can('databases.write') && <AddChildDatabaseItem pageId={doc.id} />}
             {can('docs.write') && (
               <DropdownMenuItem onSelect={() => duplicate.mutate({ id: doc.id, includeChildren: false }, { onSuccess: (r) => router.push(`/admin/docs/${r.id}`), onError })}>
                 <Copy /> 복제

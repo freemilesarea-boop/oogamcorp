@@ -15,6 +15,8 @@ export interface SlashItem {
   keywords: string[];
   icon: typeof Type;
   run: (editor: Editor) => void;
+  /** 메뉴 구분 머리글 (예: '데이터베이스') */
+  group?: string;
 }
 
 /** 블록 선택 항목. 이미지/파일은 업로드 콜백을 사용 */
@@ -70,8 +72,9 @@ const SlashMenu = forwardRef<MenuHandle, { items: SlashItem[]; command: (item: S
         <p className="px-2 py-3 text-center text-xs text-muted-foreground">일치하는 블록이 없습니다</p>
       ) : (
         items.map((item, i) => (
+          <div key={item.key} role="presentation">
+          {item.group && item.group !== items[i - 1]?.group && <p className="px-2 pb-1 pt-2 text-[11px] font-medium text-muted-foreground">{item.group}</p>}
           <button
-            key={item.key}
             type="button"
             role="option"
             aria-selected={i === index}
@@ -87,6 +90,7 @@ const SlashMenu = forwardRef<MenuHandle, { items: SlashItem[]; command: (item: S
               <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
             </span>
           </button>
+          </div>
         ))
       )}
     </div>

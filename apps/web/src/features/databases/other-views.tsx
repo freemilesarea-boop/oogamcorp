@@ -66,7 +66,7 @@ export function CalendarView({ properties, rows, canEdit, mutations, onOpenRow, 
               <div className="mb-1 flex items-center justify-between">
                 <span className={cn('flex size-6 items-center justify-center rounded-full tabular-nums', isToday(d) && 'bg-foreground font-semibold text-background')}>{format(d, 'd')}</span>
                 {canEdit && (
-                  <button type="button" onClick={() => mutations.createRow.mutate({ [dateProp.id]: { start: key } })} className="rounded p-0.5 opacity-0 hover:bg-muted group-hover:opacity-100 focus:opacity-100" aria-label={`${key}에 항목 추가`}>
+                  <button type="button" onClick={() => mutations.createRow.mutate({ cells: { [dateProp.id]: { start: key } } })} className="rounded p-0.5 opacity-0 hover:bg-muted group-hover:opacity-100 focus:opacity-100" aria-label={`${key}에 항목 추가`}>
                     <Plus className="size-3.5" />
                   </button>
                 )}

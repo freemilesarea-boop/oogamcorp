@@ -16,6 +16,7 @@ import type * as Y from 'yjs';
 import { Callout } from './callout';
 import { FileAttachment } from './file-attachment';
 import { InlineComment } from './inline-comment';
+import { InlineDatabase } from './inline-database';
 import { buildMention, MentionView, type MentionOptionsExtra } from './mention';
 import { SlashCommand, type SlashItem } from './slash-command';
 import { Toggle, ToggleContent, ToggleSummary } from './toggle';
@@ -69,6 +70,7 @@ export function buildExtensions(opts: BuildOptions = {}): Extensions {
     ToggleContent,
     Callout,
     FileAttachment,
+    InlineDatabase,
     opts.mention ? buildMention(opts.mention) : MentionView,
     InlineComment,
   ];

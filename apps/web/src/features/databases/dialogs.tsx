@@ -9,13 +9,15 @@ import type { DbMutations } from './api';
 import { VIEW_TYPE_LABELS, type DbView, type ImportResult, type ViewType } from './types';
 
 /** 뷰 추가/이름 변경 */
-export function ViewDialog({ open, onOpenChange, view, canEdit, mutations, onCreated }: {
+export function ViewDialog({ open, onOpenChange, view, canEdit, mutations, onCreated, blockId }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   view: DbView | null;
   canEdit: boolean;
   mutations: DbMutations;
   onCreated: (id: string) => void;
+  /** 연결 보기 블록 전용 뷰로 만들기 */
+  blockId?: string;
 }) {
   const [name, setName] = useState('');
   const [type, setType] = useState<ViewType>('TABLE');
@@ -31,7 +33,7 @@ export function ViewDialog({ open, onOpenChange, view, canEdit, mutations, onCre
     e.preventDefault();
     if (view) await mutations.updateView.mutateAsync({ viewId: view.id, name });
     else {
-      const created = await mutations.createView.mutateAsync({ name, type, personal });
+      const created = await mutations.createView.mutateAsync(blockId ? { name, type, blockId } : { name, type, personal });
       onCreated(created.id);
     }
     onOpenChange(false);
@@ -55,10 +57,10 @@ export function ViewDialog({ open, onOpenChange, view, canEdit, mutations, onCre
                   {Object.entries(VIEW_TYPE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </NativeSelect>
               </Field>
-              <label className="flex items-center gap-2 text-sm">
+              {!blockId && <label className="flex items-center gap-2 text-sm">
                 <Checkbox checked={personal} disabled={!canEdit} onCheckedChange={(c) => setPersonal(c === true)} />
                 개인 뷰 (나만 보기){!canEdit && <span className="text-xs text-muted-foreground">— 편집 권한이 없어 개인 뷰만 만들 수 있습니다</span>}
-              </label>
+              </label>}
             </>
           )}
           <DialogFooter>

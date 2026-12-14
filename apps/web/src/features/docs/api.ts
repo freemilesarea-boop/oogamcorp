@@ -17,6 +17,8 @@ export interface TreeNode {
   access: AccessLevel;
   updatedAt: string;
   children: TreeNode[];
+  /** 문서에 속한 데이터베이스는 'database' (링크: /admin/docs/db/:id) */
+  kind?: 'page' | 'database';
 }
 
 /** Tiptap(ProseMirror) JSON 문서 */

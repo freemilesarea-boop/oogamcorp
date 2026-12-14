@@ -2,7 +2,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api, apiDelete, apiGet, apiPatch, apiPost, apiPut, type Paginated } from '@/lib/api';
-import type { DatabaseDetail, DatabaseSummary, DbProperty, DbRow, DbView, ImportResult, RowsResponse, ViewConfig } from './types';
+import type { BuiltinTemplate, DatabaseDetail, DatabaseSummary, DbProperty, DbRow, DbView, ImportResult, RowTemplate, RowsResponse, ViewConfig, ViewType } from './types';
 
 export const dbKeys = {
   list: (params: object) => ['databases', 'list', params] as const,
@@ -43,6 +43,8 @@ export function useDatabase(id: string) {
 
 export interface RowParams {
   filters?: ViewConfig['filters'];
+  /** 내부 키 구분용 (같은 DB 의 여러 블록) — 요청에는 쓰지 않음 */
+  scope?: string;
   filterMode?: 'and' | 'or';
   sorts?: ViewConfig['sorts'];
   groupBy?: string | null;
@@ -111,7 +113,7 @@ export function useDbMutations(id: string) {
       onError,
     }),
     createRow: useMutation({
-      mutationFn: (cells: Record<string, unknown>) => apiPost<DbRow>(`/databases/${id}/rows`, { cells }),
+      mutationFn: (input: { cells?: Record<string, unknown>; templateId?: string }) => apiPost<DbRow>(`/databases/${id}/rows`, input),
       onSuccess: invalidateAll,
       onError,
     }),
@@ -165,18 +167,18 @@ export function useDbMutations(id: string) {
       onError,
     }),
     createView: useMutation({
-      mutationFn: (body: { name: string; type: string; personal?: boolean; config?: ViewConfig }) => apiPost<DbView>(`/databases/${id}/views`, body),
-      onSuccess: invalidateAll,
+      mutationFn: (body: { name: string; type: string; personal?: boolean; config?: ViewConfig; blockId?: string }) => apiPost<DbView>(`/databases/${id}/views`, body),
+      onSuccess: () => Promise.all([invalidateAll(), qc.invalidateQueries({ queryKey: ['databases', id, 'block-views'] })]),
       onError,
     }),
     updateView: useMutation({
       mutationFn: ({ viewId, ...body }: { viewId: string; name?: string; config?: ViewConfig }) => apiPatch<DbView>(`/databases/${id}/views/${viewId}`, body),
-      onSuccess: invalidateAll,
+      onSuccess: () => Promise.all([invalidateAll(), qc.invalidateQueries({ queryKey: ['databases', id, 'block-views'] })]),
       onError,
     }),
     deleteView: useMutation({
       mutationFn: (viewId: string) => apiDelete(`/databases/${id}/views/${viewId}`),
-      onSuccess: invalidateAll,
+      onSuccess: () => Promise.all([invalidateAll(), qc.invalidateQueries({ queryKey: ['databases', id, 'block-views'] })]),
       onError,
     }),
     savePreference: useMutation({
@@ -203,6 +205,68 @@ export function useDbMutations(id: string) {
 }
 
 export type DbMutations = ReturnType<typeof useDbMutations>;
+
+/** 연결 보기 블록 전용 뷰 (블록 id 별) */
+export function useBlockViews(databaseId: string | null | undefined, blockId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['databases', databaseId, 'block-views', blockId],
+    enabled: !!databaseId && !!blockId,
+    retry: false,
+    queryFn: () => apiGet<DbView[]>(`/databases/${databaseId}/views`, { blockId: blockId ?? undefined }),
+  });
+}
+
+export interface CreateDatabaseInput {
+  name: string;
+  workspaceId?: string;
+  parentPageId?: string;
+  isInline?: boolean;
+  template?: string;
+  viewType?: ViewType;
+  icon?: string;
+}
+export const createDatabase = (body: CreateDatabaseInput) => apiPost<DatabaseDetail>('/databases', body);
+
+export function useBuiltinTemplates() {
+  return useQuery({ queryKey: ['databases', 'builtin-templates'], staleTime: Infinity, queryFn: () => apiGet<BuiltinTemplate[]>('/databases/builtin-templates') });
+}
+
+/** 행 템플릿 (기본값 + 본문) */
+export function useRowTemplates(databaseId: string) {
+  return useQuery({ queryKey: ['databases', databaseId, 'templates'], enabled: !!databaseId, queryFn: () => apiGet<RowTemplate[]>(`/databases/${databaseId}/templates`) });
+}
+
+export function useRowTemplateMutations(databaseId: string) {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: ['databases', databaseId, 'templates'] });
+  return {
+    create: useMutation({
+      mutationFn: (body: { name: string; icon?: string | null; cells?: Record<string, unknown>; content?: unknown; isDefault?: boolean }) => apiPost<RowTemplate>(`/databases/${databaseId}/templates`, body),
+      onSuccess: refresh,
+      onError,
+    }),
+    update: useMutation({
+      mutationFn: ({ tid, ...body }: { tid: string; name?: string; icon?: string | null; cells?: Record<string, unknown>; content?: unknown; isDefault?: boolean }) =>
+        apiPatch<RowTemplate>(`/databases/${databaseId}/templates/${tid}`, body),
+      onSuccess: refresh,
+      onError,
+    }),
+    remove: useMutation({ mutationFn: (tid: string) => apiDelete(`/databases/${databaseId}/templates/${tid}`), onSuccess: refresh, onError }),
+  };
+}
+
+/** 행 단건 */
+export function useRow(databaseId: string, rowId: string | null) {
+  return useQuery({
+    queryKey: ['databases', databaseId, 'rows', 'one', rowId],
+    enabled: !!rowId,
+    retry: (n, e) => n < 2 && ![403, 404].includes((e as { status?: number }).status ?? 0),
+    queryFn: () => apiGet<DbRow>(`/databases/${databaseId}/rows/${rowId}`),
+  });
+}
+
+/** 행 페이지(본문 문서) 확보 — 없으면 편집 권한이 있을 때 생성 */
+export const ensureRowPage = (databaseId: string, rowId: string) => apiPost<{ pageId: string | null; created: boolean }>(`/databases/${databaseId}/rows/${rowId}/page`, {});
 
 /** FILE 속성 업로드 (Files API 계약: POST /files multipart) */
 export async function uploadFile(file: File, rowId: string) {

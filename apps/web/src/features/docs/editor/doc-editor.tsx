@@ -8,6 +8,7 @@ import { useDirectory, type DirectoryUser } from '@/lib/directory';
 import { buildExtensions, type CollabProvider } from '../extensions';
 import type { MentionItem } from '../extensions/mention';
 import { slashItems } from '../extensions/slash-command';
+import { databaseSlashItems } from '../extensions/database-slash';
 import { uploadFile, type DocJson, type DocListItem } from '../api';
 import { EditorToolbar } from './toolbar';
 import { InlineCommentButton } from '../inline-comments/inline-comment-button';
@@ -114,7 +115,7 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
   const openUpload = useCallback((kind: 'image' | 'file') => (kind === 'image' ? imageInput : fileInput).current?.click(), []);
 
   const extensions = useMemo(
-    () => buildExtensions({ collab: collab ?? undefined, getSlashItems: editable ? () => slashItems(openUpload) : undefined, mention: editable ? mention : { search: () => [], onOpenPage: mention.onOpenPage } }),
+    () => buildExtensions({ collab: collab ?? undefined, getSlashItems: editable ? () => [...slashItems(openUpload), ...databaseSlashItems(pageId)] : undefined, mention: editable ? mention : { search: () => [], onOpenPage: mention.onOpenPage } }),
     // 확장 구성은 모드가 바뀔 때만 다시 만든다
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [collab?.provider, editable],

@@ -8,10 +8,13 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { CurrentUser, RequirePermissions } from '../../common/auth/decorators';
 import { DatabasesService } from './databases.service';
 import {
-  CreateDatabaseDto, CreatePropertyDto, CreateRowDto, CreateViewDto, DatabaseQueryDto, ExportQueryDto, ImportDto, ReorderDto, RowIdsDto, RowQueryDto,
-  UpdateDatabaseDto, UpdatePropertyDto, UpdateRowDto, UpdateViewDto, ViewPreferenceDto,
+  CreateDatabaseDto, CreatePropertyDto, CreateRowDto, CreateTemplateDto, CreateViewDto, DatabaseQueryDto, ExportQueryDto, ImportDto, ReorderDto, RowIdsDto, RowQueryDto,
+  UpdateDatabaseDto, UpdatePropertyDto, UpdateRowDto, UpdateTemplateDto, UpdateViewDto, ViewListQueryDto, ViewPreferenceDto,
 } from './dto/database.dto';
+import { RowPagesService } from './row-pages.service';
+import { RowTemplatesService } from './row-templates.service';
 import { RowsService } from './rows.service';
+import { builtinTemplateList } from './templates';
 
 const UUID = new ParseUUIDPipe();
 
@@ -22,6 +25,8 @@ export class DatabasesController {
   constructor(
     private readonly dbs: DatabasesService,
     private readonly rows: RowsService,
+    private readonly rowPages: RowPagesService,
+    private readonly templates: RowTemplatesService,
   ) {}
 
   // ───────────── Databases ─────────────
@@ -34,6 +39,12 @@ export class DatabasesController {
   @Post()
   create(@CurrentUser() u: AuthContext, @Body() dto: CreateDatabaseDto) {
     return this.dbs.create(u, dto);
+  }
+
+  /** 기본 제공 데이터베이스 템플릿 (정적 경로: ':id' 보다 먼저) */
+  @Get('builtin-templates')
+  builtinTemplates() {
+    return builtinTemplateList();
   }
 
   /** 휴지통 (정적 경로: ':id' 보다 먼저) */
@@ -130,6 +141,12 @@ export class DatabasesController {
     return this.rows.get(u, id, rowId);
   }
 
+  /** 행 본문 페이지 (없으면 편집 권한자에게 생성). 본문 편집은 문서 API(/documents/:pageId/...)를 그대로 쓴다 */
+  @Post(':id/rows/:rowId/page')
+  rowPage(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string, @Param('rowId', UUID) rowId: string) {
+    return this.rowPages.ensure(u, id, rowId);
+  }
+
   @Get(':id/rows/:rowId/activity')
   rowActivity(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string, @Param('rowId', UUID) rowId: string) {
     return this.rows.rowActivity(u, id, rowId);
@@ -149,8 +166,8 @@ export class DatabasesController {
 
   // ───────────── Views ─────────────
   @Get(':id/views')
-  listViews(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string) {
-    return this.dbs.listViews(u, id);
+  listViews(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string, @Query() q: ViewListQueryDto) {
+    return this.dbs.listViews(u, id, false, q.blockId);
   }
 
   /** 공유 뷰는 databases.write + 편집 권한, 개인 뷰(personal=true)는 열람 권한만 필요 */
@@ -177,6 +194,30 @@ export class DatabasesController {
   @Delete(':id/views/:viewId/preference')
   clearPreference(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string, @Param('viewId', UUID) viewId: string) {
     return this.dbs.clearPreference(u, id, viewId);
+  }
+
+  // ───────────── Row templates ─────────────
+  @Get(':id/templates')
+  listTemplates(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string) {
+    return this.templates.list(u, id);
+  }
+
+  @RequirePermissions('databases.read', 'databases.write')
+  @Post(':id/templates')
+  createTemplate(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string, @Body() dto: CreateTemplateDto) {
+    return this.templates.create(u, id, dto);
+  }
+
+  @RequirePermissions('databases.read', 'databases.write')
+  @Patch(':id/templates/:tid')
+  updateTemplate(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string, @Param('tid', UUID) tid: string, @Body() dto: UpdateTemplateDto) {
+    return this.templates.update(u, id, tid, dto);
+  }
+
+  @RequirePermissions('databases.read', 'databases.write')
+  @Delete(':id/templates/:tid')
+  removeTemplate(@CurrentUser() u: AuthContext, @Param('id', UUID) id: string, @Param('tid', UUID) tid: string) {
+    return this.templates.remove(u, id, tid);
   }
 
   // ───────────── CSV ─────────────
