@@ -30,6 +30,8 @@ export const CRON_JOBS: CronJobDef[] = [
   { key: 'reviews', label: '인사평가 단계 시작·마감 임박 알림', path: '/api/v1/reviews/cron', schedule: '5 0 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'reviews.') },
   // 12단계: 업무 자동화 — 재시도·예약 트리거·마감 임박·90일 지난 실행 기록 정리
   { key: 'automations', label: '업무 자동화 재시도·예약 실행', path: '/api/v1/automations/cron', schedule: '*/15 * * * *', intervalMinutes: 15, enabled: (c) => !!c.cronSecret },
+  // 13단계: 완료되지 않은 대용량 직접 업로드 정리 (매일 04:40 KST)
+  { key: 'files.cleanup', label: '미완료 파일 업로드 정리', path: '/api/v1/files/cron', schedule: '40 19 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret },
 ];
 
 /** 지연 판정 여유: 간격의 25% (최소 10분) */

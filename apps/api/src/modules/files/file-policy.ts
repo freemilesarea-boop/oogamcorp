@@ -24,13 +24,34 @@ export const ALLOWED_TYPES: Record<string, string[]> = {
   'application/csv': ['csv'],
   'application/zip': ['zip'],
   'application/x-zip-compressed': ['zip'],
+  // 13단계: 동영상·오디오
+  'video/mp4': ['mp4', 'm4v'],
+  'video/x-m4v': ['m4v'],
+  'video/quicktime': ['mov'],
+  'video/webm': ['webm'],
+  'audio/mpeg': ['mp3'],
+  'audio/mp3': ['mp3'],
+  'audio/mp4': ['m4a'],
+  'audio/x-m4a': ['m4a'],
+  'audio/m4a': ['m4a'],
+  'audio/aac': ['m4a'],
+  'audio/wav': ['wav'],
+  'audio/x-wav': ['wav'],
+  'audio/wave': ['wav'],
+  'audio/ogg': ['ogg', 'oga'],
+  'audio/webm': ['webm'],
+  'audio/flac': ['flac'],
+  'audio/x-flac': ['flac'],
 };
 
 /**
  * 브라우저에서 inline 으로 표시해도 안전한 형식 (판별된 실제 형식 기준).
  * SVG/HTML 은 허용 목록에 없고, 그 외 형식은 모두 attachment 로 내려준다.
  */
-export const INLINE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf']);
+export const INLINE_TYPES = new Set([
+  'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'application/pdf',
+  'video/mp4', 'video/quicktime', 'video/webm', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/flac', 'audio/webm',
+]);
 
 /** 이름 어디에 있어도 업로드를 거부하는 확장자 (이중 확장자 위장 포함) */
 export const DANGEROUS_EXTENSIONS = new Set([
@@ -104,6 +125,18 @@ const COMPATIBLE_DETECTED: Record<string, string[]> = {
   'text/markdown': ['text/plain'],
   'text/csv': ['text/plain'],
   'application/csv': ['text/plain'],
+  'video/mp4': ['video/mp4', 'audio/mp4'],
+  'video/x-m4v': ['video/mp4'],
+  'video/quicktime': ['video/quicktime', 'video/mp4'],
+  'audio/mp3': ['audio/mpeg'],
+  'audio/mp4': ['audio/mp4', 'video/mp4'],
+  'audio/x-m4a': ['audio/mp4', 'video/mp4'],
+  'audio/m4a': ['audio/mp4', 'video/mp4'],
+  'audio/aac': ['audio/mp4', 'video/mp4'],
+  'audio/x-wav': ['audio/wav'],
+  'audio/wave': ['audio/wav'],
+  'audio/webm': ['video/webm'],
+  'audio/x-flac': ['audio/flac'],
 };
 
 /** 선언 형식과 판별 형식이 일치하는지 */
@@ -119,15 +152,32 @@ export function canonicalDetectedMime(detectedMime: string, declaredMime: string
     if (ext === 'md') return 'text/markdown';
     return 'text/plain';
   }
+  // 오디오로 선언된 MP4 컨테이너(m4a)·WebM 은 오디오로 저장
+  if (declaredMime.startsWith('audio/') && detectedMime === 'video/mp4') return 'audio/mp4';
+  if (declaredMime.startsWith('audio/') && detectedMime === 'video/webm') return 'audio/webm';
   if (ZIP_FAMILY.includes(detectedMime) && (declaredMime === 'application/zip' || declaredMime === 'application/x-zip-compressed')) {
     return 'application/zip';
   }
   return detectedMime;
 }
 
-/** RFC 5987/6266 Content-Disposition (한글 파일명 지원) */
-export function contentDisposition(type: 'inline' | 'attachment', fileName: string): string {
-  const ascii = fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\;]/g, '_');
-  const encoded = encodeURIComponent(fileName).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  return `${type}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+export { contentDisposition } from '../../common/storage/content-disposition';
+
+/** 파일 분류 (파일 모아보기 필터·편집기 블록 선택) */
+export type FileCategory = 'image' | 'video' | 'audio' | 'pdf' | 'document' | 'archive' | 'other';
+
+export function fileCategory(mime: string): FileCategory {
+  const m = (mime ?? '').toLowerCase();
+  if (m.startsWith('image/')) return 'image';
+  if (m.startsWith('video/')) return 'video';
+  if (m.startsWith('audio/')) return 'audio';
+  if (m === 'application/pdf') return 'pdf';
+  if (m === 'application/zip' || m === 'application/x-zip-compressed') return 'archive';
+  if (m.startsWith('text/') || m.includes('word') || m.includes('excel') || m.includes('powerpoint') || m.includes('officedocument') || m.includes('hwp') || m.includes('hancom') || m === 'application/csv') return 'document';
+  return 'other';
+}
+
+/** 분류별 MIME 목록 (DB 필터용 — 선언 MIME 기준) */
+export function mimesOfCategory(cat: FileCategory): string[] {
+  return Object.keys(ALLOWED_TYPES).filter((m) => fileCategory(m) === cat);
 }

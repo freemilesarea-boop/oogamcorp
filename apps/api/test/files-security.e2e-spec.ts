@@ -288,12 +288,13 @@ describe('File upload security', () => {
   });
 
   describe('download headers', () => {
-    it('serves text as attachment with sandbox CSP, nosniff and no-store using the detected type', async () => {
+    it('serves text as attachment with a locked-down CSP, nosniff and no-store using the detected type', async () => {
       const up = await upload(alice, Buffer.from('<b>not html</b> plain'), 'memo.txt', 'text/plain');
       expect(up.status).toBe(201);
       const dl = await alice.get(`/files/${up.body.id}/download`);
       expect(dl.status).toBe(200);
-      expect(dl.headers['content-security-policy']).toContain('sandbox');
+      // 내려받기(attachment)는 렌더링되지 않으므로 sandbox 없이 default-src 'none' (sandbox 가 있으면 Chrome 이 파일 이름을 버린다)
+      expect(dl.headers['content-security-policy']).not.toContain('sandbox');
       expect(dl.headers['content-security-policy']).toContain("default-src 'none'");
       expect(dl.headers['x-content-type-options']).toBe('nosniff');
       expect(dl.headers['cache-control']).toBe('private, no-store');

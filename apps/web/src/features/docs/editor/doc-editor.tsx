@@ -2,14 +2,14 @@
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { toast } from 'sonner';
 import { api, ApiError, apiGet, type Paginated } from '@/lib/api';
 import { useDirectory, type DirectoryUser } from '@/lib/directory';
 import { buildExtensions, type CollabProvider } from '../extensions';
 import type { MentionItem } from '../extensions/mention';
 import { slashItems } from '../extensions/slash-command';
 import { databaseSlashItems } from '../extensions/database-slash';
-import { uploadFile, type DocJson, type DocListItem } from '../api';
+import { mediaSlashItems, useMediaUpload } from '../media';
+import { type DocJson, type DocListItem } from '../api';
 import { EditorToolbar } from './toolbar';
 import { InlineCommentButton } from '../inline-comments/inline-comment-button';
 
@@ -50,8 +50,8 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
   const blockedRef = useRef(false); // 충돌 상태에서는 자동 저장 중지
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorRef = useRef<Editor | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const imageInput = useRef<HTMLInputElement>(null);
+  // 파일·미디어 업로드 (스토리지 직접 업로드, 진행률·취소, 업로드 중 자리 표시)
+  const media = useMediaUpload(editorRef, pageId);
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   const isCollab = !!collab;
@@ -112,10 +112,11 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
     timerRef.current = setTimeout(() => void save(), AUTOSAVE_MS);
   }, [isCollab, save]);
 
-  const openUpload = useCallback((kind: 'image' | 'file') => (kind === 'image' ? imageInput : fileInput).current?.click(), []);
+  const { pick } = media;
+  const openUpload = useCallback((kind: 'image' | 'file') => pick(kind), [pick]);
 
   const extensions = useMemo(
-    () => buildExtensions({ collab: collab ?? undefined, getSlashItems: editable ? () => [...slashItems(openUpload), ...databaseSlashItems(pageId)] : undefined, mention: editable ? mention : { search: () => [], onOpenPage: mention.onOpenPage } }),
+    () => buildExtensions({ collab: collab ?? undefined, getSlashItems: editable ? () => [...slashItems(openUpload).filter((i) => i.key !== 'image' && i.key !== 'file'), ...mediaSlashItems(pick), ...databaseSlashItems(pageId)] : undefined, mention: editable ? mention : { search: () => [], onOpenPage: mention.onOpenPage } }),
     // 확장 구성은 모드가 바뀔 때만 다시 만든다
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [collab?.provider, editable],
@@ -130,17 +131,18 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
       content: collab ? undefined : (content ?? { type: 'doc', content: [] }),
       editorProps: {
         attributes: { class: 'doc-prose', 'aria-label': '문서 본문', role: 'textbox', 'aria-multiline': 'true' },
-        handleDrop: (_view, event) => {
+        handleDrop: (view, event) => {
           const files = Array.from((event as DragEvent).dataTransfer?.files ?? []);
           if (!files.length || !editable) return false;
           event.preventDefault();
-          void handleFiles(files);
+          const at = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY });
+          media.handleFiles(files, { pos: at?.pos });
           return true;
         },
         handlePaste: (_view, event) => {
           const files = Array.from(event.clipboardData?.files ?? []);
           if (!files.length || !editable) return false;
-          void handleFiles(files);
+          media.handleFiles(files);
           return true;
         },
       },
@@ -152,23 +154,6 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
     [extensions],
   );
   editorRef.current = editor;
-
-  async function handleFiles(files: File[], kind?: 'image' | 'file') {
-    const ed = editorRef.current;
-    if (!ed) return;
-    for (const file of files) {
-      const id = toast.loading(`${file.name} 업로드 중…`);
-      try {
-        const up = await uploadFile(file, pageId);
-        const asImage = kind === 'image' || (kind === undefined && file.type.startsWith('image/'));
-        if (asImage) ed.chain().focus().setImage({ src: up.url, alt: up.originalName, title: up.originalName }).run();
-        else ed.chain().focus().setFileAttachment({ href: up.url, name: up.originalName, size: up.size, mime: up.mimeType }).run();
-        toast.success('업로드했습니다.', { id });
-      } catch (e) {
-        toast.error((e as Error).message, { id });
-      }
-    }
-  }
 
   useEffect(() => {
     editor?.setEditable(editable);
@@ -203,8 +188,7 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
       {editable && <EditorToolbar editor={editor} onUpload={openUpload} collab={!!collab} />}
       <EditorContent editor={editor} />
       {inlineComments && <InlineCommentButton editor={editor} pageId={pageId} canComment={inlineComments.canComment} canAnchor={inlineComments.canAnchor} />}
-      <input ref={imageInput} type="file" accept="image/*" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(f, 'image'); }} />
-      <input ref={fileInput} type="file" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(f, 'file'); }} />
+      {editable && media.input}
     </div>
   );
 }

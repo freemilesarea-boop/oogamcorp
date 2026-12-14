@@ -1,5 +1,5 @@
 'use client';
-import { FileText, Import, LayoutTemplate, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { FileText, Import, LayoutTemplate, Paperclip, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -12,6 +12,7 @@ import { Avatar } from '@/components/ui/misc';
 import { useCan } from '@/lib/auth';
 import { cn, formatDateTime, timeAgo } from '@/lib/utils';
 import { NotionImportDialog } from '@/features/docs/notion-import-dialog';
+import { DocFilesView } from '@/features/docs/media/doc-files-view';
 import { useCreateDocument, useDocActions, useDocSearch, useTemplates, useTrash, type DocListItem, type TrashItem } from '@/features/docs/api';
 
 export default function DocsHomePage() {
@@ -38,6 +39,7 @@ function DocsHome() {
   const tabs = [
     { key: null, label: '홈', icon: Search },
     { key: 'templates', label: '템플릿', icon: LayoutTemplate },
+    { key: 'files', label: '파일', icon: Paperclip },
     { key: 'trash', label: '휴지통', icon: Trash2 },
   ];
 
@@ -70,7 +72,7 @@ function DocsHome() {
           );
         })}
       </div>
-      {view === 'templates' ? <TemplatesView onCreate={newDoc} canWrite={can('docs.write')} /> : view === 'trash' ? <TrashView /> : <HomeView onCreate={newDoc} canWrite={can('docs.write')} />}
+      {view === 'files' ? <DocFilesView pageId={params.get('pageId')} /> : view === 'templates' ? <TemplatesView onCreate={newDoc} canWrite={can('docs.write')} /> : view === 'trash' ? <TrashView /> : <HomeView onCreate={newDoc} canWrite={can('docs.write')} />}
     </div>
   );
 }

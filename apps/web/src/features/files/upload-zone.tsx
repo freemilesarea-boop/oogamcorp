@@ -3,9 +3,10 @@ import { UploadCloud } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
-import { ACCEPT_ATTR, uploadFile, type UploadedFile } from './upload';
+import { uploadDirect } from '@/features/docs/media/upload-client';
+import { ACCEPT_ATTR, type UploadedFile } from './upload';
 
-/** 드래그&드롭 / 클릭 업로드 영역. 여러 파일을 순차 업로드한다 */
+/** 드래그&드롭 / 클릭 업로드 영역. 여러 파일을 순차 업로드한다 (스토리지 직접 업로드 — 동영상 등 큰 파일 가능) */
 export function UploadZone({
   target, onUploaded, className, compact,
 }: {
@@ -25,7 +26,7 @@ export function UploadZone({
     let ok = 0;
     for (const [i, f] of list.entries()) {
       try {
-        const up = await uploadFile(f, target);
+        const up = (await uploadDirect(f, { target })) as unknown as UploadedFile;
         ok += 1;
         onUploaded?.(up);
       } catch (e) {
@@ -61,7 +62,7 @@ export function UploadZone({
       ) : (
         <>
           <p className="text-sm font-medium">파일을 끌어다 놓거나 클릭해 선택하세요</p>
-          <p className="text-xs text-muted-foreground">이미지, PDF, 오피스·한글 문서, 텍스트, CSV, ZIP</p>
+          <p className="text-xs text-muted-foreground">이미지, 동영상, 오디오, PDF, 오피스·한글 문서, 텍스트, CSV, ZIP</p>
         </>
       )}
       <input ref={input} type="file" multiple accept={ACCEPT_ATTR} className="hidden" onChange={(e) => e.target.files && void handle(e.target.files)} />

@@ -13,14 +13,15 @@ import { contentRisk, detectFileType } from '../../common/storage/file-signature
 import { containsEicar, MalwareScanner, type ScanOutcome } from '../../common/storage/malware-scanner';
 import { StorageService } from '../../common/storage/storage.service';
 import { EntityAccessService, type Need } from '../access/entity-access.service';
+import { loadConfig } from '../../config/configuration';
 import {
-  canonicalDetectedMime, detectedMatchesDeclared, hasControlChars, hasDangerousExtension, isAllowed, sanitizeFileName,
+  INLINE_TYPES, canonicalDetectedMime, detectedMatchesDeclared, hasControlChars, hasDangerousExtension, isAllowed, sanitizeFileName,
 } from './file-policy';
 import { FileQueryDto, UploadFileDto } from './files.dto';
 import { maxUploadBytes, tooLargeMessage } from './upload.interceptor';
 
 /** 대상 엔터티에 파일을 첨부할 때 필요한 접근 수준 */
-const UPLOAD_NEED: Partial<Record<EntityType, Need>> = {
+export const UPLOAD_NEED: Partial<Record<EntityType, Need>> = {
   TRANSACTION: 'edit',
   CONTRACT: 'edit',
   ASSET: 'edit',
@@ -34,11 +35,11 @@ const UPLOAD_NEED: Partial<Record<EntityType, Need>> = {
 };
 
 /** 다운로드를 허용하지 않는 검사 상태 (검사 대기/엔진 오류/감염) */
-const BLOCKED_SCAN: FileScanStatus[] = ['PENDING', 'ERROR', 'INFECTED'];
+export const BLOCKED_SCAN: FileScanStatus[] = ['PENDING', 'ERROR', 'INFECTED'];
 
 export function presentFile(
   f: Pick<FileRow, 'id' | 'originalName' | 'mimeType' | 'size' | 'createdAt' | 'targetType' | 'targetId' | 'uploadedById'> &
-    Partial<Pick<FileRow, 'detectedMime' | 'scanStatus'>>,
+    Partial<Pick<FileRow, 'detectedMime' | 'scanStatus' | 'downloadCount'>>,
 ) {
   return {
     id: f.id,
@@ -52,6 +53,7 @@ export function presentFile(
     targetType: f.targetType,
     targetId: f.targetId,
     uploadedById: f.uploadedById,
+    downloadCount: f.downloadCount ?? 0,
     url: `/api/v1/files/${f.id}/download`,
   };
 }
@@ -84,7 +86,7 @@ export class FilesService {
     }
     const mimeType = (file.mimetype ?? '').toLowerCase().split(';')[0].trim();
     if (!isAllowed(mimeType, originalName)) {
-      throw new UnsupportedMediaTypeException('허용되지 않는 파일 형식입니다. (이미지, PDF, 오피스 문서, 텍스트, CSV, ZIP 만 가능)');
+      throw new UnsupportedMediaTypeException('허용되지 않는 파일 형식입니다. (이미지, 동영상, 오디오, PDF, 오피스 문서, 텍스트, CSV, ZIP 만 가능)');
     }
 
     // 실제 내용(매직 바이트) 판별
@@ -148,7 +150,7 @@ export class FilesService {
    * - off: SKIPPED / clamav: 엔진 오류 시 ERROR 로 저장(다운로드 차단) / required: 엔진 오류 시 업로드 거부(503)
    * - 감염 판정 시 저장하지 않고 422 + 감사 로그
    */
-  private async scanForUpload(
+  async scanForUpload(
     auth: AuthContext,
     buf: Buffer,
     info: { name: string; checksum: string; size: number },
@@ -192,8 +194,8 @@ export class FilesService {
     return presentFile(await this.requireViewable(auth, id));
   }
 
-  async open(auth: AuthContext, id: string): Promise<{ file: FileRow; stream: Readable }> {
-    const file = await this.requireViewable(auth, id);
+  async open(auth: AuthContext, id: string, range?: { start: number; end: number }, preloaded?: FileRow): Promise<{ file: FileRow; stream: Readable }> {
+    const file = preloaded ?? (await this.requireViewable(auth, id));
     if (BLOCKED_SCAN.includes(file.scanStatus)) {
       throw new HttpException(
         file.scanStatus === 'INFECTED'
@@ -203,11 +205,43 @@ export class FilesService {
       );
     }
     try {
-      return { file, stream: await this.storage.getStream(file.storageKey) };
+      return { file, stream: await this.storage.getStream(file.storageKey, range) };
     } catch (e) {
       this.logger.error(`스토리지 읽기 실패 ${file.id}: ${(e as Error).message}`);
       throw new NotFoundException('파일 내용을 찾을 수 없습니다.');
     }
+  }
+
+  /**
+   * 다운로드 대상 (13단계).
+   * - 서명 URL 을 지원하는 드라이버(supabase/s3): 권한 확인 후 짧은 수명의 서명 URL (Range 지원 — 동영상 탐색)
+   * - local: API 가 직접 스트리밍
+   * attachment(내려받기)일 때만 다운로드 횟수를 센다(보기·미리보기는 제외).
+   */
+  async downloadTarget(auth: AuthContext, id: string, disposition: 'inline' | 'attachment' | undefined, opts: { count?: boolean } = {}) {
+    const file = await this.requireViewable(auth, id);
+    if (BLOCKED_SCAN.includes(file.scanStatus)) {
+      throw new HttpException(
+        file.scanStatus === 'INFECTED'
+          ? '악성코드가 탐지된 파일은 다운로드할 수 없습니다.'
+          : '악성코드 검사가 완료되지 않아 다운로드할 수 없습니다. 재검사 후 다시 시도해 주세요.',
+        HttpStatus.LOCKED,
+      );
+    }
+    const type = file.detectedMime ?? (INLINE_TYPES.has(file.mimeType) ? file.mimeType : 'application/octet-stream');
+    const attachment = disposition === 'attachment' || !INLINE_TYPES.has(type);
+    if (attachment && opts.count !== false) {
+      await this.prisma.file.update({ where: { id }, data: { downloadCount: { increment: 1 }, lastDownloadedAt: new Date() } }).catch(() => undefined);
+    }
+    const ttl = loadConfig().storage.signedUrlTtlSec;
+    let url: string | null = null;
+    try {
+      url = await this.storage.signedDownloadUrl(file.storageKey, { expiresInSec: ttl, download: attachment ? { fileName: file.originalName } : null });
+    } catch (e) {
+      this.logger.error(`서명 URL 발급 실패 ${file.id}: ${(e as Error).message}`);
+      throw new ServiceUnavailableException('다운로드 주소를 만들 수 없습니다. 잠시 후 다시 시도해 주세요.');
+    }
+    return { file, type, attachment, url, expiresAt: url ? new Date(Date.now() + ttl * 1000) : null };
   }
 
   async list(auth: AuthContext, q: FileQueryDto) {
