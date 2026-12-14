@@ -14,7 +14,8 @@ import { apiPost } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { timeAgo } from '@/lib/utils';
 import { NotionImportDialog } from '@/features/docs/notion-import-dialog';
-import { useDatabaseLifecycle, useDatabases, useDatabaseTrash } from './api';
+import { useBuiltinTemplates, useDatabaseLifecycle, useDatabases, useDatabaseTrash } from './api';
+import { cn } from '@/lib/utils';
 
 function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const router = useRouter();
@@ -22,8 +23,12 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('');
   const [description, setDescription] = useState('');
+  const [template, setTemplate] = useState('');
+  const templates = useBuiltinTemplates();
   const create = useMutation({
-    mutationFn: () => apiPost<{ id: string }>('/databases', { name: name.trim(), ...(icon.trim() ? { icon: icon.trim() } : {}), ...(description.trim() ? { description: description.trim() } : {}) }),
+    mutationFn: () => apiPost<{ id: string }>('/databases', {
+      name: name.trim(), ...(icon.trim() ? { icon: icon.trim() } : {}), ...(description.trim() ? { description: description.trim() } : {}), ...(template ? { template } : {}),
+    }),
     onSuccess: (db) => {
       void qc.invalidateQueries({ queryKey: ['databases'] });
       toast.success('데이터베이스를 만들었습니다.');
@@ -37,12 +42,34 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
         <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }} className="space-y-4">
           <DialogHeader>
             <DialogTitle>새 데이터베이스</DialogTitle>
-            <DialogDescription>기본 워크스페이스에 만들어지며, &lsquo;이름&rsquo; 제목 속성과 표 보기가 자동으로 생성됩니다.</DialogDescription>
+            <DialogDescription>기본 워크스페이스에 만들어집니다. 템플릿을 고르면 속성·보기·행 템플릿이 함께 만들어집니다.</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-[5rem_1fr] gap-3">
             <Field label="아이콘" htmlFor="db-icon"><Input id="db-icon" value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={16} placeholder="📋" /></Field>
             <Field label="이름" htmlFor="db-name"><Input id="db-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} required autoFocus /></Field>
           </div>
+          <fieldset className="space-y-1.5">
+            <legend className="text-[13px] font-medium">시작 템플릿</legend>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {[{ key: '', name: '빈 데이터베이스', icon: '🗂️', description: '이름 속성과 표 보기' }, ...(templates.data ?? [])].map((t) => (
+                <button
+                  key={t.key || 'blank'}
+                  type="button"
+                  aria-pressed={template === t.key}
+                  onClick={() => {
+                    setTemplate(t.key);
+                    if (t.key && !name.trim()) setName(t.name);
+                    if (t.key && !icon.trim()) setIcon(t.icon);
+                  }}
+                  className={cn('rounded-md border p-2 text-left text-xs transition-colors', template === t.key ? 'border-foreground bg-muted' : 'border-border hover:bg-muted/50')}
+                  title={t.description}
+                >
+                  <span className="block truncate text-sm font-medium"><span aria-hidden>{t.icon}</span> {t.name}</span>
+                  <span className="line-clamp-2 text-muted-foreground">{t.description}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
           <Field label="설명 (선택)" htmlFor="db-desc"><Textarea id="db-desc" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} rows={3} /></Field>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>취소</Button>

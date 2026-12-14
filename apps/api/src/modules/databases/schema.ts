@@ -9,9 +9,21 @@ import { ROLLUP_AGGREGATES } from './formula/formula';
  * 형태만 여기서 검증하고, 실제 존재 여부는 CellRefs 를 모아 서비스에서 일괄 확인한다.
  */
 
-export interface SelectOption { id: string; name: string; color: string }
+export interface SelectOption { id: string; name: string; color: string; group?: StatusGroup }
+/** 상태(STATUS) 옵션 그룹 */
+export const STATUS_GROUPS = ['todo', 'in_progress', 'complete'] as const;
+export type StatusGroup = (typeof STATUS_GROUPS)[number];
+export const STATUS_GROUP_LABELS: Record<StatusGroup, string> = { todo: '할 일', in_progress: '진행 중', complete: '완료' };
+/** 상태 속성 기본 옵션 */
+export const DEFAULT_STATUS_OPTIONS: SelectOption[] = [
+  { id: 'not_started', name: '시작 전', color: 'gray', group: 'todo' },
+  { id: 'in_progress', name: '진행 중', color: 'blue', group: 'in_progress' },
+  { id: 'done', name: '완료', color: 'green', group: 'complete' },
+];
 export interface PropertyConfig {
   options?: SelectOption[];
+  /** UNIQUE_ID 접두사 (예: TASK → TASK-12) */
+  prefix?: string;
   format?: NumberFormat;
   targetDatabaseId?: string;
   includeTime?: boolean;
@@ -31,11 +43,72 @@ export const NUMBER_FORMATS = ['number', 'integer', 'percent', 'currency_krw', '
 export type NumberFormat = (typeof NUMBER_FORMATS)[number];
 export const OPTION_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
 export const UNSUPPORTED_TYPES: DbPropertyType[] = [];
-/** 계산 속성의 필터·정렬·표시용 타입 (결과 타입) */
+/** 행 메타데이터에서 값을 만드는 시스템 속성 (직접 입력 불가, 셀에 저장하지 않음) */
+export const SYSTEM_TYPES: DbPropertyType[] = ['CREATED_TIME', 'LAST_EDITED_TIME', 'CREATED_BY', 'LAST_EDITED_BY', 'UNIQUE_ID'];
+/** 직접 입력할 수 없는 속성 (계산 + 시스템) */
+export const READONLY_TYPES: DbPropertyType[] = ['FORMULA', 'ROLLUP', ...SYSTEM_TYPES];
+/**
+ * 필터·정렬·표시용 타입.
+ * 계산 속성은 결과 타입, 시스템 속성은 같은 모양의 기본 타입(생성·수정 시각 → DATE, 생성·수정자 → PERSON, 고유 ID → NUMBER).
+ * 이메일·전화·상태는 자체 타입을 유지한다(연산자 표 OPERATORS 참고).
+ */
 export function effType(p: { type: DbPropertyType; config: unknown }): DbPropertyType {
-  if (p.type === 'FORMULA' || p.type === 'ROLLUP') return (cfg(p).resultType as DbPropertyType | undefined) ?? 'TEXT';
-  return p.type;
+  switch (p.type) {
+    case 'FORMULA':
+    case 'ROLLUP':
+      return (cfg(p).resultType as DbPropertyType | undefined) ?? 'TEXT';
+    case 'CREATED_TIME':
+    case 'LAST_EDITED_TIME':
+      return 'DATE';
+    case 'CREATED_BY':
+    case 'LAST_EDITED_BY':
+      return 'PERSON';
+    case 'UNIQUE_ID':
+      return 'NUMBER';
+    default:
+      return p.type;
+  }
 }
+
+/** 행 메타데이터 (시스템 속성 값의 원천) */
+export interface RowMeta {
+  number?: number;
+  createdAt: Date;
+  updatedAt: Date;
+  createdById?: string;
+  updatedById?: string | null;
+}
+
+/** 시스템 속성 값 (셀 모양: 시각 → { start }, 사람 → [id], 고유 ID → 번호) */
+export function systemValue(type: DbPropertyType, row: RowMeta): unknown {
+  switch (type) {
+    case 'CREATED_TIME': return { start: row.createdAt.toISOString() };
+    case 'LAST_EDITED_TIME': return { start: row.updatedAt.toISOString() };
+    case 'CREATED_BY': return row.createdById ? [row.createdById] : null;
+    case 'LAST_EDITED_BY': {
+      const id = row.updatedById ?? row.createdById;
+      return id ? [id] : null;
+    }
+    case 'UNIQUE_ID': return row.number && row.number > 0 ? row.number : null;
+    default: return undefined;
+  }
+}
+
+/** rows[].cells 에 시스템 속성 값 채우기 (제자리) */
+export function fillSystem(props: PropLike[], rows: (RowMeta & { cells: Record<string, unknown> })[]) {
+  const sys = props.filter((p) => SYSTEM_TYPES.includes(p.type));
+  if (!sys.length) return;
+  for (const r of rows) {
+    for (const p of sys) {
+      const v = systemValue(p.type, r);
+      if (v === null || v === undefined) delete r.cells[p.id];
+      else r.cells[p.id] = v;
+    }
+  }
+}
+
+export const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+export const PHONE_RE = /^\+?[0-9][0-9\-() .]{1,28}[0-9]$/;
 export const MAX_TEXT = 10_000;
 export const MAX_TITLE = 2_000;
 
@@ -66,6 +139,10 @@ export function normalizeConfig(type: DbPropertyType, raw: Record<string, unknow
   const allowed: Record<string, string[]> = {
     SELECT: ['options'],
     MULTI_SELECT: ['options'],
+    STATUS: ['options'],
+    UNIQUE_ID: ['prefix'],
+    CREATED_TIME: ['includeTime'],
+    LAST_EDITED_TIME: ['includeTime'],
     NUMBER: ['format'],
     RELATION: ['targetDatabaseId'],
     DATE: ['includeTime'],
@@ -77,15 +154,17 @@ export function normalizeConfig(type: DbPropertyType, raw: Record<string, unknow
     if (!keys.includes(k)) throw new BadRequestException(`config.${k}: ${type} 속성에서 지원하지 않는 설정입니다.`);
   }
   const out: PropertyConfig = {};
-  if (type === 'SELECT' || type === 'MULTI_SELECT') {
-    const opts = c.options ?? [];
+  if (type === 'SELECT' || type === 'MULTI_SELECT' || type === 'STATUS') {
+    const opts = c.options ?? (type === 'STATUS' ? DEFAULT_STATUS_OPTIONS : []);
     if (!Array.isArray(opts) || opts.length > 200) throw new BadRequestException('config.options: 옵션은 최대 200개의 배열이어야 합니다.');
     const ids = new Set<string>();
     const names = new Set<string>();
     out.options = opts.map((o, i) => {
       if (!o || typeof o !== 'object') throw new BadRequestException(`config.options[${i}]: 옵션 형식이 올바르지 않습니다.`);
-      const { id, name, color, ...rest } = o as Record<string, unknown>;
+      const { id, name, color, group, ...rest } = o as Record<string, unknown>;
       if (Object.keys(rest).length) throw new BadRequestException(`config.options[${i}]: 허용되지 않는 필드가 있습니다.`);
+      if (type === 'STATUS' && !(STATUS_GROUPS as readonly unknown[]).includes(group ?? 'todo')) throw new BadRequestException(`config.options[${i}].group: todo, in_progress, complete 중 하나여야 합니다.`);
+      if (type !== 'STATUS' && group !== undefined) throw new BadRequestException(`config.options[${i}].group: 상태 속성에서만 쓸 수 있습니다.`);
       if (typeof name !== 'string' || !name.trim() || name.length > 100) throw new BadRequestException(`config.options[${i}].name: 1~100자 이름이 필요합니다.`);
       if (id !== undefined && (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,50}$/.test(id))) throw new BadRequestException(`config.options[${i}].id: 형식이 올바르지 않습니다.`);
       if (color !== undefined && !(OPTION_COLORS as readonly unknown[]).includes(color)) throw new BadRequestException(`config.options[${i}].color: 허용되지 않는 색상입니다.`);
@@ -94,8 +173,14 @@ export function normalizeConfig(type: DbPropertyType, raw: Record<string, unknow
       if (names.has(name.trim())) throw new BadRequestException(`config.options[${i}].name: 중복된 옵션 이름입니다.`);
       ids.add(oid);
       names.add(name.trim());
-      return { id: oid, name: name.trim(), color: (color as string | undefined) ?? 'gray' };
+      return { id: oid, name: name.trim(), color: (color as string | undefined) ?? 'gray', ...(type === 'STATUS' ? { group: (group as StatusGroup | undefined) ?? 'todo' } : {}) };
     });
+    if (type === 'STATUS' && !out.options.length) throw new BadRequestException('config.options: 상태 속성에는 옵션이 하나 이상 필요합니다.');
+  } else if (type === 'UNIQUE_ID') {
+    if (c.prefix !== undefined && c.prefix !== null && c.prefix !== '') {
+      if (typeof c.prefix !== 'string' || !/^[A-Za-z0-9가-힣_-]{1,10}$/.test(c.prefix)) throw new BadRequestException('config.prefix: 영문·숫자·한글 10자 이하여야 합니다.');
+      out.prefix = c.prefix;
+    }
   } else if (type === 'NUMBER') {
     if (c.format !== undefined && !(NUMBER_FORMATS as readonly unknown[]).includes(c.format)) throw new BadRequestException('config.format: 지원하지 않는 숫자 형식입니다.');
     out.format = (c.format as NumberFormat | undefined) ?? 'number';
@@ -116,7 +201,7 @@ export function normalizeConfig(type: DbPropertyType, raw: Record<string, unknow
     out.aggregate = c.aggregate;
     if (c.format !== undefined && !(NUMBER_FORMATS as readonly unknown[]).includes(c.format)) throw new BadRequestException('config.format: 지원하지 않는 숫자 형식입니다.');
     if (c.format) out.format = c.format as NumberFormat;
-  } else if (type === 'DATE') {
+  } else if (type === 'DATE' || type === 'CREATED_TIME' || type === 'LAST_EDITED_TIME') {
     if (c.includeTime !== undefined && typeof c.includeTime !== 'boolean') throw new BadRequestException('config.includeTime: boolean 이어야 합니다.');
     if (c.includeTime !== undefined) out.includeTime = c.includeTime as boolean;
   }
@@ -164,7 +249,8 @@ export function normalizeCell(prop: PropLike, raw: unknown, refs: CellRefs): Pri
       if (c.format === 'integer' && !Number.isInteger(raw)) throw new CellError(f, '정수여야 합니다.');
       return raw;
     }
-    case 'SELECT': {
+    case 'SELECT':
+    case 'STATUS': {
       if (typeof raw !== 'string') throw new CellError(f, '선택 옵션 ID 여야 합니다.');
       if (!(c.options ?? []).some((o) => o.id === raw)) throw new CellError(f, '존재하지 않는 선택 옵션입니다.');
       return raw;
@@ -209,6 +295,20 @@ export function normalizeCell(prop: PropLike, raw: unknown, refs: CellRefs): Pri
       if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new CellError(f, 'http(s) URL 만 허용됩니다.');
       return raw;
     }
+    case 'EMAIL': {
+      if (typeof raw !== 'string' || raw.length > 254) throw new CellError(f, '254자 이하의 이메일이어야 합니다.');
+      const v = raw.trim();
+      if (v === '') return null;
+      if (!EMAIL_RE.test(v)) throw new CellError(f, '올바른 이메일 형식이 아닙니다.');
+      return v;
+    }
+    case 'PHONE': {
+      if (typeof raw !== 'string' || raw.length > 30) throw new CellError(f, '30자 이하의 전화번호여야 합니다.');
+      const v = raw.trim();
+      if (v === '') return null;
+      if (!PHONE_RE.test(v)) throw new CellError(f, '올바른 전화번호 형식이 아닙니다 (숫자, +, -, 괄호, 공백).');
+      return v;
+    }
     case 'FILE': {
       const ids = uuidArray(f, raw, 20, '파일');
       ids.forEach((id) => refs.files.add(id));
@@ -223,7 +323,7 @@ export function normalizeCell(prop: PropLike, raw: unknown, refs: CellRefs): Pri
       return ids.length ? ids : null;
     }
     default:
-      throw new CellError(f, '계산 속성(수식·롤업)은 직접 입력할 수 없습니다.');
+      throw new CellError(f, SYSTEM_TYPES.includes(prop.type) ? '자동으로 채워지는 속성은 직접 입력할 수 없습니다.' : '계산 속성(수식·롤업)은 직접 입력할 수 없습니다.');
   }
 }
 
@@ -240,6 +340,10 @@ export function convertValue(
     case 'TITLE':
     case 'TEXT':
       return text ? text.slice(0, to.type === 'TITLE' ? MAX_TITLE : MAX_TEXT) : undefined;
+    case 'EMAIL':
+      return EMAIL_RE.test(text.trim()) && text.trim().length <= 254 ? text.trim() : undefined;
+    case 'PHONE':
+      return PHONE_RE.test(text.trim()) ? text.trim() : undefined;
     case 'NUMBER': {
       if (from.type === 'CHECKBOX') return value ? 1 : 0;
       const n = typeof value === 'number' ? value : Number(String(text).replace(/,/g, '').trim());
@@ -251,7 +355,8 @@ export function convertValue(
       const b = parseBool(text);
       return b === undefined ? undefined : b;
     }
-    case 'SELECT': {
+    case 'SELECT':
+    case 'STATUS': {
       const first = from.type === 'MULTI_SELECT' && Array.isArray(value) ? displayText(from, [value[0]], undefined) : text;
       if (!first) return undefined;
       return ensureOption(first);
@@ -307,16 +412,20 @@ export interface DisplayCtx {
 export function displayText(prop: PropLike, value: unknown, ctx: DisplayCtx | undefined): string {
   if (value === null || value === undefined) return '';
   const c = cfg(prop);
+  if (prop.type === 'UNIQUE_ID') return typeof value === 'number' ? (c.prefix ? `${c.prefix}-${value}` : String(value)) : '';
   switch (effType(prop)) {
     case 'TITLE':
     case 'TEXT':
     case 'URL':
+    case 'EMAIL':
+    case 'PHONE':
       return String(value);
     case 'NUMBER':
       return typeof value === 'number' ? String(value) : '';
     case 'CHECKBOX':
       return value ? 'true' : 'false';
     case 'SELECT':
+    case 'STATUS':
       return c.options?.find((o) => o.id === value)?.name ?? '';
     case 'MULTI_SELECT':
       return Array.isArray(value) ? value.map((id) => c.options?.find((o) => o.id === id)?.name).filter(Boolean).join(', ') : '';

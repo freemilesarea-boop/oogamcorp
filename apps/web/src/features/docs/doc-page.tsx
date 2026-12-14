@@ -22,6 +22,7 @@ import { userColor } from './extensions';
 import { CommentsPanel } from './panels/comments-panel';
 import { ShareDialog } from './panels/share-dialog';
 import { VersionsPanel } from './panels/versions-panel';
+import { AddChildDatabaseItem } from './add-child-database';
 
 const ICONS = ['📄', '📘', '📗', '📕', '📒', '📝', '📌', '📎', '📊', '📈', '🗂️', '🗓️', '✅', '💡', '🚀', '🎯', '🧭', '🛠️', '⚙️', '🔒', '🏢', '👥', '💬', '📣', '🎨', '🧪', '📦', '💰', '🌱', '⭐'];
 
@@ -254,6 +255,7 @@ function DocHeader({
                 <FilePlus2 /> 하위 문서 추가
               </DropdownMenuItem>
             )}
+            {editable && can('databases.write') && <AddChildDatabaseItem pageId={doc.id} />}
             {can('docs.write') && (
               <DropdownMenuItem onSelect={() => duplicate.mutate({ id: doc.id, includeChildren: false }, { onSuccess: (r) => router.push(`/admin/docs/${r.id}`), onError })}>
                 <Copy /> 복제

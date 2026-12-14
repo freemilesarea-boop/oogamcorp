@@ -161,7 +161,8 @@ export class SearchService {
     const granted = await grantedIds(this.prisma, auth, 'PAGE');
     return this.run(
       c,
-      { from: Prisma.sql`pages t`, id: Prisma.sql`t.id`, where: this.orgWhere(c), primary: Prisma.sql`t.title`, secondary: [Prisma.sql`t."contentText"`], recency: Prisma.sql`t."updatedAt"` },
+      // 데이터베이스 행 본문 페이지는 '데이터베이스 항목'에서 데이터베이스 권한으로 검색한다
+      { from: Prisma.sql`pages t`, id: Prisma.sql`t.id`, where: Prisma.sql`${this.orgWhere(c)} AND t."databaseRowId" IS NULL`, primary: Prisma.sql`t.title`, secondary: [Prisma.sql`t."contentText"`], recency: Prisma.sql`t."updatedAt"` },
       (ids) =>
         this.prisma.page.findMany({
           where: {
@@ -429,11 +430,13 @@ export class SearchService {
 
   // ───────────── 데이터베이스 ─────────────
   private async visibleDatabaseWhere(auth: AuthContext): Promise<Prisma.DatabaseWhereInput> {
-    const granted = await grantedIds(this.prisma, auth, 'DATABASE');
+    const [granted, hidden] = await Promise.all([grantedIds(this.prisma, auth, 'DATABASE'), this.entityAccess.hiddenDatabaseIds(auth)]);
     return {
       organizationId: auth.organizationId,
       deletedAt: null,
       OR: [{ workspace: { members: { some: { userId: auth.userId } } } }, ...(granted.length ? [{ id: { in: granted } }] : [])],
+      // 소속 문서(비공개·제한)를 볼 수 없는 데이터베이스 제외
+      ...(hidden.length ? { id: { notIn: hidden } } : {}),
     };
   }
 
@@ -448,32 +451,34 @@ export class SearchService {
     );
   }
 
-  /** 데이터베이스 행: 제목(TITLE) 셀 텍스트 — 열람 가능한 데이터베이스만 SQL 에서 거른다 */
+  /** 데이터베이스 행: 제목(TITLE) 셀 + 행 본문 페이지 텍스트 — 열람 가능한 데이터베이스만 SQL 에서 거른다 */
   private async rows(c: Ctx): Promise<RankedPage<SearchHit>> {
     if (!this.can(c.auth, 'databases.read')) return { items: [], hasMore: false };
     const dbs = await this.prisma.database.findMany({ where: await this.visibleDatabaseWhere(c.auth), select: { id: true, name: true }, take: 2000 });
     if (!dbs.length) return { items: [], hasMore: false };
     const names = new Map(dbs.map((d) => [d.id, d.name]));
     const titleExpr = Prisma.sql`(cell.value #>> '{}')`;
+    const from = Prisma.sql`database_rows r
+      LEFT JOIN database_properties prop ON prop."databaseId" = r."databaseId" AND prop.type = 'TITLE'
+      LEFT JOIN database_cells cell ON cell."rowId" = r.id AND cell."propertyId" = prop.id
+      LEFT JOIN pages pg ON pg."databaseRowId" = r.id AND pg."deletedAt" IS NULL`;
     return this.run(
       c,
       {
-        from: Prisma.sql`database_rows r JOIN database_cells cell ON cell."rowId" = r.id JOIN database_properties prop ON prop.id = cell."propertyId" AND prop.type = 'TITLE'`,
+        from,
         id: Prisma.sql`r.id`,
         where: Prisma.sql`r."databaseId" IN (${uuidList(dbs.map((d) => d.id))}) AND r."deletedAt" IS NULL`,
-        primary: titleExpr, recency: Prisma.sql`r."updatedAt"`,
+        primary: titleExpr, secondary: [Prisma.sql`pg."contentText"`], recency: Prisma.sql`r."updatedAt"`,
       },
       async (ids) => {
-        const rows = await this.prisma.$queryRaw<{ id: string; databaseId: string; title: string; updatedAt: Date }[]>`
-          SELECT r.id, r."databaseId", ${titleExpr} AS title, r."updatedAt"
-          FROM database_rows r
-          JOIN database_cells cell ON cell."rowId" = r.id
-          JOIN database_properties prop ON prop.id = cell."propertyId" AND prop.type = 'TITLE'
+        const rows = await this.prisma.$queryRaw<{ id: string; databaseId: string; title: string | null; body: string | null; updatedAt: Date }[]>`
+          SELECT r.id, r."databaseId", ${titleExpr} AS title, pg."contentText" AS body, r."updatedAt"
+          FROM ${from}
           WHERE r.id IN (${uuidList(ids)}) AND r."deletedAt" IS NULL`;
         return rows;
       },
       (h) => ({
-        type: 'rows', id: h.id, title: h.title, snippet: null, meta: names.get(h.databaseId) ?? null,
+        type: 'rows', id: h.id, title: h.title || '제목 없음', snippet: h.body ? snippet(h.body, c.q) : null, meta: names.get(h.databaseId) ?? null,
         href: `/admin/databases/${h.databaseId}?row=${h.id}`, updatedAt: h.updatedAt,
       }),
     );

@@ -11,11 +11,12 @@ import { ComputedService } from './computed.service';
 import { DatabasesService } from './databases.service';
 import { CreateRowDto, RowQueryDto, UpdateRowDto } from './dto/database.dto';
 import {
-  applyFilters, applySorts, GROUPABLE, groupCounts, parseJsonParam, sanitizeViewConfig, validateFilter, validateSort, type Filter, type RowLike, type Sort, type ViewConfig,
+  applyFilters, applySorts, GROUPABLE, groupCounts, parseJsonParam, sanitizeViewConfig, validateFilters, validateSort, type RowLike, type Sort, type ViewConfig,
 } from './query';
 import {
-  CellError, cfg, displayText, emptyRefs, normalizeConfig, normalizeCell, parseBool, parseDateText, type CellRefs, type DisplayCtx, type PropLike,
+  CellError, cfg, displayText, effType, emptyRefs, fillSystem, normalizeConfig, normalizeCell, parseBool, parseDateText, READONLY_TYPES, type CellRefs, type DisplayCtx, type PropLike,
 } from './schema';
+import { RowPagesService } from './row-pages.service';
 
 const MAX_IMPORT_ROWS = 5000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,27 +31,31 @@ export class RowsService {
     private readonly entityAccess: EntityAccessService,
     private readonly activity: ActivityService,
     private readonly computed: ComputedService,
+    private readonly rowPages: RowPagesService,
   ) {}
 
   // ───────────── 내부 유틸 ─────────────
-  private async loadRows(databaseId: string): Promise<RowLike[]> {
-    const rows = await this.prisma.databaseRow.findMany({
-      where: { databaseId, deletedAt: null },
-      include: { cells: { select: { propertyId: true, value: true } } },
-      orderBy: { position: 'asc' },
-    });
-    return rows.map((r) => ({
-      id: r.id,
-      position: r.position,
-      createdAt: r.createdAt,
-      updatedAt: r.updatedAt,
-      createdById: r.createdById,
-      cells: Object.fromEntries(r.cells.map((c) => [c.propertyId, c.value])),
-    }));
+  /**
+   * 살아 있는 행 전체 + 셀을 한 번의 SQL 로 읽는다 (행마다 셀을 JSON 객체로 모음).
+   * 수천 행 데이터베이스에서도 행·셀을 따로 읽어 합치는 것보다 빠르다. 시스템 속성 값은 메타데이터로 채운다.
+   */
+  private async loadRows(databaseId: string, props: PropLike[] = []): Promise<RowLike[]> {
+    const rows = await this.prisma.$queryRaw<{ id: string; position: number; number: number; createdAt: Date; updatedAt: Date; createdById: string; updatedById: string | null; cells: Record<string, unknown> | null }[]>`
+      SELECT r.id, r.position, r.number, r."createdAt", r."updatedAt", r."createdById", r."updatedById",
+             (SELECT jsonb_object_agg(c."propertyId", c.value) FROM database_cells c WHERE c."rowId" = r.id) AS cells
+      FROM database_rows r
+      WHERE r."databaseId" = ${databaseId}::uuid AND r."deletedAt" IS NULL
+      ORDER BY r.position ASC, r.id ASC`;
+    const out: RowLike[] = rows.map((r) => ({ ...r, position: Number(r.position), cells: r.cells ?? {} }));
+    fillSystem(props, out);
+    return out;
   }
 
-  private present(r: RowLike & { createdById?: string }) {
-    return { id: r.id, position: r.position, createdAt: r.createdAt, updatedAt: r.updatedAt, createdById: r.createdById, cells: r.cells };
+  private present(r: RowLike & { pageId?: string | null }) {
+    return {
+      id: r.id, number: r.number, position: r.position, createdAt: r.createdAt, updatedAt: r.updatedAt, createdById: r.createdById, updatedById: r.updatedById ?? null,
+      cells: r.cells, ...(r.pageId !== undefined ? { pageId: r.pageId } : {}),
+    };
   }
 
   /** 참조형 셀 값의 실제 존재·조직 소속 확인 (일괄) */
@@ -79,7 +84,7 @@ export class RowsService {
   }
 
   /** 셀 입력 검증 → { propertyId: 정규화 값|null } */
-  private async validateCells(auth: AuthContext, props: DatabaseProperty[], input: Record<string, unknown>) {
+  async validateCells(auth: AuthContext, props: DatabaseProperty[], input: Record<string, unknown>) {
     const byId = new Map(props.map((p) => [p.id, p]));
     const refs = emptyRefs();
     const out = new Map<string, Prisma.InputJsonValue | null>();
@@ -129,6 +134,24 @@ export class RowsService {
     return t ? String(cells[t.id] ?? '') : '';
   }
 
+  /** 템플릿 셀 중 아직 존재하고 직접 입력 가능한 속성 값만 (속성 삭제·옵션 변경 후에도 안전하게) */
+  private liveTemplateCells(props: DatabaseProperty[], raw: unknown): Record<string, unknown> {
+    const cells = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    const out: Record<string, unknown> = {};
+    for (const p of props) {
+      if (!(p.id in cells) || READONLY_TYPES.includes(p.type)) continue;
+      const v = cells[p.id];
+      if ((p.type === 'SELECT' || p.type === 'STATUS') && !(cfg(p).options ?? []).some((o) => o.id === v)) continue;
+      if (p.type === 'MULTI_SELECT' && Array.isArray(v)) {
+        const ok = new Set((cfg(p).options ?? []).map((o) => o.id));
+        out[p.id] = v.filter((x) => ok.has(x as string));
+        continue;
+      }
+      out[p.id] = v;
+    }
+    return out;
+  }
+
   // ───────────── 조회 ─────────────
   /** 뷰 설정 + 개인 설정 + 요청 파라미터 순으로 덮어쓴 유효 설정 */
   private async effectiveConfig(auth: AuthContext, databaseId: string, props: DatabaseProperty[], q: { viewId?: string; filters?: string; sorts?: string; filterMode?: 'and' | 'or'; groupBy?: string }): Promise<ViewConfig> {
@@ -147,13 +170,13 @@ export class RowsService {
     }
     const map = new Map<string, PropLike>(props.map((p) => [p.id, p]));
     const filters = parseJsonParam(q.filters, 'filters');
-    if (filters) config.filters = filters.map((f, i) => validateFilter(f, map, `filters[${i}]`));
+    if (filters) config.filters = validateFilters(filters, map, 'filters');
     const sorts = parseJsonParam(q.sorts, 'sorts');
     if (sorts) config.sorts = sorts.map((s, i) => validateSort(s, map, `sorts[${i}]`));
     if (q.filterMode) config.filterMode = q.filterMode;
     if (q.groupBy) {
       const p = map.get(q.groupBy);
-      if (!p || !GROUPABLE.includes(p.type)) throw new BadRequestException('groupBy: 선택/사람/체크박스 속성만 그룹 기준이 될 수 있습니다.');
+      if (!p || !GROUPABLE.includes(p.type)) throw new BadRequestException('groupBy: 선택/상태/사람/체크박스 속성만 그룹 기준이 될 수 있습니다.');
       config.groupBy = p.id;
     }
     return config;
@@ -161,7 +184,7 @@ export class RowsService {
 
   private async queryRows(auth: AuthContext, db: Database, props: DatabaseProperty[], config: ViewConfig, text?: string) {
     const map = new Map<string, PropLike>(props.map((p) => [p.id, p]));
-    let rows = await this.loadRows(db.id);
+    let rows = await this.loadRows(db.id, props);
     if (text) {
       const t = props.find((p) => p.type === 'TITLE');
       const needle = text.toLowerCase();
@@ -169,9 +192,8 @@ export class RowsService {
     }
     // 수식·롤업 값 계산 (필터·정렬 전에)
     await this.computed.fill(auth, props, rows);
-    // PERSON 필터의 "me" 는 현재 사용자로 치환
-    const filters: Filter[] = (config.filters ?? []).map((f) => (map.get(f.propertyId)?.type === 'PERSON' && f.value === 'me' ? { ...f, value: auth.userId } : f));
-    rows = applyFilters(rows, filters, config.filterMode ?? 'and', map);
+    // 사람 필터의 "me" 는 현재 사용자, 상대 날짜는 지금(한국 시간) 기준
+    rows = applyFilters(rows, config.filters ?? [], config.filterMode ?? 'and', map, { userId: auth.userId, now: new Date() });
     rows = applySorts(rows, (config.sorts ?? []) as Sort[], map);
     return rows;
   }
@@ -200,20 +222,33 @@ export class RowsService {
   async get(auth: AuthContext, databaseId: string, rowId: string) {
     await this.dbs.requireDb(auth, databaseId, 'view');
     const r = await this.requireRow(databaseId, rowId);
-    const row = { ...r, cells: Object.fromEntries(r.cells.map((c) => [c.propertyId, c.value])) as Record<string, unknown> };
-    await this.computed.fill(auth, await this.dbs.properties(databaseId), [row]);
+    const page = await this.prisma.page.findUnique({ where: { databaseRowId: rowId }, select: { id: true } });
+    const row = { ...r, pageId: page?.id ?? null, cells: Object.fromEntries(r.cells.map((c) => [c.propertyId, c.value])) as Record<string, unknown> };
+    const props = await this.dbs.properties(databaseId);
+    fillSystem(props, [row]);
+    await this.computed.fill(auth, props, [row]);
     return this.present(row);
   }
 
   // ───────────── 변경 ─────────────
   async create(auth: AuthContext, databaseId: string, dto: CreateRowDto) {
-    await this.dbs.requireDb(auth, databaseId, 'edit');
+    const db = await this.dbs.requireDb(auth, databaseId, 'edit');
     const props = await this.dbs.properties(databaseId);
-    const values = await this.validateCells(auth, props, dto.cells ?? {});
+    // 행 템플릿: 템플릿 셀 값 위에 요청 셀 값을 덮어쓴다 (둘 다 같은 규칙으로 검증)
+    const template = dto.templateId ? await this.prisma.databaseTemplate.findFirst({ where: { id: dto.templateId, databaseId } }) : null;
+    if (dto.templateId && !template) throw new NotFoundException('행 템플릿을 찾을 수 없습니다.');
+    const tplCells = template ? this.liveTemplateCells(props, template.cells) : {};
+    const values = await this.validateCells(auth, props, { ...tplCells, ...(dto.cells ?? {}) });
     const max = await this.prisma.databaseRow.aggregate({ where: { databaseId }, _max: { position: true } });
     const row = await this.prisma.$transaction(async (tx) => {
-      const r = await tx.databaseRow.create({ data: { databaseId, createdById: auth.userId, position: dto.position ?? (max._max.position ?? 0) + 1024 } });
+      // 행 번호(고유 ID): 데이터베이스 카운터를 원자적으로 증가
+      const counter = await tx.database.update({ where: { id: databaseId }, data: { nextRowNumber: { increment: 1 } }, select: { nextRowNumber: true } });
+      const r = await tx.databaseRow.create({ data: { databaseId, number: counter.nextRowNumber - 1, createdById: auth.userId, position: dto.position ?? (max._max.position ?? 0) + 1024 } });
       await this.writeCells(tx, r.id, values);
+      if (template?.content) {
+        const cells = Object.fromEntries([...values].filter(([, v]) => v !== null));
+        await this.rowPages.createInTx(tx, auth, db, r.id, this.titleOf(props, cells), template.content, template.icon);
+      }
       await tx.database.update({ where: { id: databaseId }, data: { updatedAt: new Date() } });
       const cells = Object.fromEntries([...values].filter(([, v]) => v !== null));
       await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.DATABASE_ROW, entityId: r.id, action: 'row.created', actorId: auth.userId, changes: { databaseId, title: this.titleOf(props, cells) } }, tx);
@@ -233,9 +268,14 @@ export class RowsService {
     for (const [pid, v] of values) {
       if (JSON.stringify(before[pid] ?? null) !== JSON.stringify(v)) changes[nameOf.get(pid)!] = { from: before[pid] ?? null, to: v };
     }
+    const titleProp = props.find((p) => p.type === 'TITLE');
     await this.prisma.$transaction(async (tx) => {
       await this.writeCells(tx, rowId, values);
       await tx.databaseRow.update({ where: { id: rowId }, data: { updatedById: auth.userId, updatedAt: new Date() } });
+      // 행 본문 페이지 제목은 행 제목을 따른다 (검색·멘션 표시용)
+      if (titleProp && values.has(titleProp.id)) {
+        await tx.page.updateMany({ where: { databaseRowId: rowId }, data: { title: String(values.get(titleProp.id) ?? '').slice(0, 300) } });
+      }
       if (Object.keys(changes).length) {
         await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.DATABASE_ROW, entityId: rowId, action: 'row.updated', actorId: auth.userId, changes: { databaseId, ...changes } }, tx);
       }
@@ -330,7 +370,7 @@ export class RowsService {
       for (const r of rows) {
         const v = r.cells[p.id];
         if (!Array.isArray(v)) continue;
-        if (p.type === 'PERSON') v.forEach((id) => userIds.add(id as string));
+        if (effType(p) === 'PERSON' && p.type !== 'FORMULA' && p.type !== 'ROLLUP') v.forEach((id) => userIds.add(id as string));
         if (p.type === 'FILE') v.forEach((id) => fileIds.add(id as string));
         if (p.type === 'RELATION' && cfg(p).targetDatabaseId) {
           const s = relRows.get(cfg(p).targetDatabaseId!) ?? new Set<string>();
@@ -399,8 +439,8 @@ export class RowsService {
         props = [...props, prop];
         createdProperties.push(name);
       }
-      if (prop && (prop.type === 'FORMULA' || prop.type === 'ROLLUP')) {
-        errors.push({ row: 1, column: name, message: '계산 속성(수식·롤업)은 가져오지 않습니다(무시됨).' });
+      if (prop && READONLY_TYPES.includes(prop.type)) {
+        errors.push({ row: 1, column: name, message: '계산·자동 속성(수식·롤업·생성 일시 등)은 가져오지 않습니다(무시됨).' });
         columns.push(null);
         continue;
       }
@@ -409,8 +449,8 @@ export class RowsService {
     }
 
     // 선택 옵션 자동 추가를 위한 가변 설정
-    const optionConfigs = new Map<string, { id: string; name: string; color: string }[]>();
-    for (const p of props) if (p.type === 'SELECT' || p.type === 'MULTI_SELECT') optionConfigs.set(p.id, [...(cfg(p).options ?? [])]);
+    const optionConfigs = new Map<string, { id: string; name: string; color: string; group?: 'todo' | 'in_progress' | 'complete' }[]>();
+    for (const p of props) if (p.type === 'SELECT' || p.type === 'MULTI_SELECT' || p.type === 'STATUS') optionConfigs.set(p.id, [...(cfg(p).options ?? [])]);
     const ensureOption = (pid: string, name: string): string | null => {
       const opts = optionConfigs.get(pid)!;
       const n = name.trim().slice(0, 100);
@@ -418,7 +458,8 @@ export class RowsService {
       if (found) return found.id;
       if (opts.length >= 200) return null;
       const id = Math.random().toString(36).slice(2, 10);
-      opts.push({ id, name: n, color: 'gray' });
+      // 상태 속성에 새로 생기는 옵션은 '할 일' 그룹
+      opts.push(props.find((p) => p.id === pid)?.type === 'STATUS' ? { id, name: n, color: 'gray', group: 'todo' } : { id, name: n, color: 'gray' });
       return id;
     };
 
@@ -445,7 +486,9 @@ export class RowsService {
         case 'TITLE':
         case 'TEXT':
         case 'URL':
-          return p.type === 'URL' ? t : v;
+        case 'EMAIL':
+        case 'PHONE':
+          return p.type === 'TEXT' || p.type === 'TITLE' ? v : t;
         case 'NUMBER': {
           const n = Number(t.replace(/,/g, ''));
           if (!Number.isFinite(n)) throw new CellError(p.name, `숫자가 아닙니다: "${t.slice(0, 50)}"`);
@@ -461,7 +504,8 @@ export class RowsService {
           if (!d) throw new CellError(p.name, `날짜 형식(YYYY-MM-DD 또는 시작 ~ 종료)이 아닙니다: "${t.slice(0, 50)}"`);
           return d;
         }
-        case 'SELECT': {
+        case 'SELECT':
+        case 'STATUS': {
           const id = ensureOption(p.id, t);
           if (!id) throw new CellError(p.name, '선택 옵션은 최대 200개입니다.');
           return id;
@@ -528,6 +572,9 @@ export class RowsService {
     const max = await this.prisma.databaseRow.aggregate({ where: { databaseId }, _max: { position: true } });
     let pos = max._max.position ?? 0;
     await this.prisma.$transaction(async (tx) => {
+      // 행 번호 구간 확보
+      const counter = await tx.database.update({ where: { id: databaseId }, data: { nextRowNumber: { increment: prepared.length } }, select: { nextRowNumber: true } });
+      let num = counter.nextRowNumber - prepared.length;
       // 자동 추가된 선택 옵션 저장
       for (const p of props) {
         const opts = optionConfigs.get(p.id);
@@ -535,7 +582,7 @@ export class RowsService {
           await tx.databaseProperty.update({ where: { id: p.id }, data: { config: normalizeConfig(p.type, { ...cfg(p), options: opts }) as Prisma.InputJsonValue } });
         }
       }
-      const rowData = prepared.map(() => ({ id: randomUUID(), databaseId, createdById: auth.userId, position: (pos += 1024) }));
+      const rowData = prepared.map(() => ({ id: randomUUID(), databaseId, number: num++, createdById: auth.userId, position: (pos += 1024) }));
       for (let i = 0; i < rowData.length; i += 1000) await tx.databaseRow.createMany({ data: rowData.slice(i, i + 1000) });
       const cellData = prepared.flatMap((p, i) => [...p.values].map(([propertyId, value]) => ({ rowId: rowData[i].id, propertyId, value })));
       for (let i = 0; i < cellData.length; i += 2000) await tx.databaseCell.createMany({ data: cellData.slice(i, i + 2000) });

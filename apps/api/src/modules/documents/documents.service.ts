@@ -6,6 +6,7 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { orderByArg, pageArgs, paginated, PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { extractText, sanitizeDoc } from '../../common/utils/tiptap';
+import { EntityAccessService } from '../access/entity-access.service';
 import { DocumentAccessService, LEVEL_RANK, type PageLite } from './document-access.service';
 import {
   CreateDocumentDto, DocumentQueryDto, DuplicateDocumentDto, MoveDocumentDto, SaveContentDto, TreeQueryDto, UpdateDocumentDto,
@@ -31,6 +32,8 @@ const PAGE_PUBLIC_SELECT = {
 } as const;
 
 export interface TreeNode {
+  /** 'database' 면 문서 아래에 속한 데이터베이스 (링크: /admin/docs/db/:id) */
+  kind?: 'page' | 'database';
   id: string;
   title: string;
   icon: string | null;
@@ -55,6 +58,7 @@ export class DocumentsService {
     private readonly sync: DocumentSyncService,
     private readonly effects: PageEffectsService,
     private readonly library: DocumentLibraryService,
+    private readonly entityAccess: EntityAccessService,
   ) {}
 
   private normalizeContent(content: unknown) {
@@ -82,6 +86,7 @@ export class DocumentsService {
     let workspaceId = dto.workspaceId;
     if (dto.parentId) {
       const { page: parent } = await this.docAccess.require(auth, dto.parentId, 'edit');
+      if (parent.databaseRowId) throw new BadRequestException('데이터베이스 항목 페이지 아래에는 하위 문서를 만들 수 없습니다.');
       if (workspaceId && workspaceId !== parent.workspaceId) throw new BadRequestException('상위 문서와 다른 워크스페이스입니다.');
       workspaceId = parent.workspaceId;
     }
@@ -232,6 +237,20 @@ export class DocumentsService {
         access: level(p.id)!, updatedAt: p.updatedAt, createdAt: p.createdAt, children: [],
       });
     }
+    // 문서에 속한 데이터베이스 (인라인·전체 페이지) — 데이터베이스 열람 권한이 있을 때만
+    const dbs = await this.prisma.database.findMany({
+      where: { organizationId: auth.organizationId, workspaceId: ws.id, deletedAt: null, parentPageId: { in: [...nodes.keys()] } },
+      select: { id: true, name: true, icon: true, parentPageId: true, updatedAt: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    for (const d of dbs) {
+      if (!(await this.entityAccess.can(auth, 'DATABASE', d.id, 'view'))) continue;
+      const canEdit = await this.entityAccess.can(auth, 'DATABASE', d.id, 'edit');
+      nodes.get(d.parentPageId!)!.children.push({
+        kind: 'database', id: d.id, title: d.name, icon: d.icon, parentId: d.parentPageId, position: Number.MAX_SAFE_INTEGER, visibility: 'WORKSPACE',
+        access: canEdit ? 'EDIT' : 'VIEW', updatedAt: d.updatedAt, children: [],
+      });
+    }
     const roots: TreeNode[] = [];
     for (const n of nodes.values()) {
       const parent = n.parentId ? nodes.get(n.parentId) : undefined;
@@ -248,6 +267,7 @@ export class DocumentsService {
     if (parentId) {
       if (parentId === id) throw new BadRequestException('문서를 자기 자신 아래로 이동할 수 없습니다.');
       const { page: parent } = await this.docAccess.require(auth, parentId, 'edit');
+      if (parent.databaseRowId || page.databaseRowId) throw new BadRequestException('데이터베이스 항목 페이지는 문서 트리로 이동할 수 없습니다.');
       if (parent.workspaceId !== page.workspaceId) throw new BadRequestException('다른 워크스페이스로는 이동할 수 없습니다.');
       // 순환 방지: 새 상위 문서의 조상 중 자신이 있으면 거부
       let cur: string | null = parent.parentId;
@@ -397,7 +417,11 @@ export class DocumentsService {
     const { pages } = await this.docAccess.accessMap(auth, { workspaceId: page.workspaceId });
     const ids = [id, ...DocumentAccessService.descendants(pages, id, (p) => !p.deletedAt)];
     const now = new Date();
-    await this.prisma.page.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { deletedAt: now, deletedById: auth.userId } });
+    await this.prisma.$transaction([
+      this.prisma.page.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { deletedAt: now, deletedById: auth.userId } }),
+      // 문서에 속한 데이터베이스도 같은 시각으로 휴지통 이동 (문서 복원 시 함께 복원)
+      this.prisma.database.updateMany({ where: { organizationId: auth.organizationId, parentPageId: { in: ids }, deletedAt: null }, data: { deletedAt: now } }),
+    ]);
     await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.PAGE, entityId: id, action: 'page.deleted', actorId: auth.userId, changes: { count: ids.length } });
     await this.audit.forUser(auth, 'page.deleted', { entityType: 'page', entityId: id, metadata: { title: page.title, descendants: ids.length - 1 }, ...meta });
     return { ok: true, count: ids.length };
@@ -441,6 +465,7 @@ export class DocumentsService {
     const detach = !!page.parentId && (!parent || !!parent.deletedAt);
     await this.prisma.$transaction(async (tx) => {
       await tx.page.updateMany({ where: { id: { in: ids } }, data: { deletedAt: null, deletedById: null } });
+      await tx.database.updateMany({ where: { organizationId: auth.organizationId, parentPageId: { in: ids }, deletedAt: page.deletedAt! }, data: { deletedAt: null } });
       if (detach) {
         const position = await this.nextPosition(auth.organizationId, page.workspaceId, null, tx);
         await tx.page.update({ where: { id }, data: { parentId: null, position } });
@@ -463,6 +488,8 @@ export class DocumentsService {
       await tx.comment.deleteMany({ where: { organizationId: auth.organizationId, targetType: 'PAGE', targetId: { in: ids } } });
       await tx.resourceGrant.deleteMany({ where: { organizationId: auth.organizationId, resourceType: 'PAGE', resourceId: { in: ids } } });
       await tx.entityLink.deleteMany({ where: { OR: [{ sourceType: 'PAGE', sourceId: { in: ids } }, { targetType: 'PAGE', targetId: { in: ids } }] } });
+      // 문서와 함께 휴지통에 있던 데이터베이스는 영구 삭제 (행·행 페이지는 연쇄 삭제). 따로 복원된 데이터베이스는 독립으로 남는다
+      await tx.database.deleteMany({ where: { organizationId: auth.organizationId, parentPageId: { in: ids }, deletedAt: { not: null } } });
       await tx.page.deleteMany({ where: { id: { in: ids }, organizationId: auth.organizationId } });
     });
     await this.audit.forUser(auth, 'page.purged', { entityType: 'page', entityId: id, metadata: { title: page.title, count: ids.length }, ...meta });

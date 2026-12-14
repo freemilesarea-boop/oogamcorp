@@ -13,6 +13,7 @@ import { ComputedService } from './computed.service';
 import { COMPUTED_TYPES } from './formula/computed';
 import { sanitizeViewConfig, validateViewConfig } from './query';
 import { assertSupportedType, cfg, convertValue, normalizeConfig, type PropertyConfig } from './schema';
+import { applyBuiltinTemplate, builtinTemplate, VIEW_NAMES } from './templates';
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 const REF_TYPES: DbPropertyType[] = ['PERSON', 'FILE', 'RELATION'];
@@ -38,6 +39,10 @@ export class DatabasesService {
     return db;
   }
 
+  canEdit(auth: AuthContext, id: string) {
+    return this.entityAccess.can(auth, 'DATABASE', id, 'edit');
+  }
+
   /** 속성 목록 (수식·롤업은 최신 결과 타입·오류가 config 에 반영됨) */
   async properties(databaseId: string, tx: Prisma.TransactionClient = this.prisma) {
     return this.computed.annotateProps(await this.computed.rawProps(databaseId, tx));
@@ -58,7 +63,7 @@ export class DatabasesService {
 
   /** EntityAccessService.can(DATABASE) 와 동일한 열람 조건 (워크스페이스 구성원 또는 명시 부여) */
   async visibleWhere(auth: AuthContext): Promise<Prisma.DatabaseWhereInput> {
-    const granted = await this.grantedDatabaseIds(auth);
+    const [granted, hidden] = await Promise.all([this.grantedDatabaseIds(auth), this.entityAccess.hiddenDatabaseIds(auth)]);
     return {
       organizationId: auth.organizationId,
       deletedAt: null,
@@ -66,7 +71,19 @@ export class DatabasesService {
         { workspace: { members: { some: { userId: auth.userId } } } },
         ...(granted.length ? [{ id: { in: granted } }] : []),
       ],
+      // 소속 문서를 볼 수 없는 데이터베이스 제외
+      ...(hidden.length ? { id: { notIn: hidden } } : {}),
     };
+  }
+
+  /** 소속 문서 확인: 편집 권한이 있는 일반 문서여야 한다. 반환: 문서 */
+  private async requireParentPage(auth: AuthContext, pageId: string) {
+    const page = await this.prisma.page.findFirst({ where: { id: pageId, organizationId: auth.organizationId, deletedAt: null } });
+    const lvl = page ? await this.entityAccess.pageLevel(auth, page) : null;
+    if (!page || !lvl) throw new NotFoundException('문서를 찾을 수 없습니다.');
+    if (lvl !== 'EDIT' && lvl !== 'FULL') throw new ForbiddenException('이 문서를 편집할 권한이 없습니다.');
+    if (page.isTemplate) throw new BadRequestException('템플릿 문서에는 데이터베이스를 넣을 수 없습니다.');
+    return page;
   }
 
   // ───────────── Databases ─────────────
@@ -101,10 +118,15 @@ export class DatabasesService {
   }
 
   async create(auth: AuthContext, dto: CreateDatabaseDto) {
-    const ws = dto.workspaceId
-      ? await this.prisma.workspace.findFirst({ where: { id: dto.workspaceId, organizationId: auth.organizationId } })
+    const parent = dto.parentPageId ? await this.requireParentPage(auth, dto.parentPageId) : null;
+    if (parent && dto.workspaceId && dto.workspaceId !== parent.workspaceId) throw new BadRequestException('소속 문서와 다른 워크스페이스입니다.');
+    const workspaceId = parent?.workspaceId ?? dto.workspaceId;
+    const ws = workspaceId
+      ? await this.prisma.workspace.findFirst({ where: { id: workspaceId, organizationId: auth.organizationId } })
       : await this.prisma.workspace.findFirst({ where: { organizationId: auth.organizationId, isDefault: true } });
     if (!ws) throw new BadRequestException('워크스페이스를 찾을 수 없습니다.');
+    const builtin = dto.template ? builtinTemplate(dto.template) : null;
+    if (dto.template && !builtin) throw new BadRequestException('template: 존재하지 않는 데이터베이스 템플릿입니다.');
     const member = await this.prisma.workspaceMember.findUnique({ where: { workspaceId_userId: { workspaceId: ws.id, userId: auth.userId } } });
     if (!member || member.role === 'VIEWER') throw new ForbiddenException('이 워크스페이스에 데이터베이스를 만들 권한이 없습니다.');
     return this.prisma.$transaction(async (tx) => {
@@ -113,14 +135,30 @@ export class DatabasesService {
           organizationId: auth.organizationId,
           workspaceId: ws.id,
           name: dto.name,
-          description: dto.description,
-          icon: dto.icon,
+          description: dto.description ?? builtin?.description,
+          icon: dto.icon ?? builtin?.icon,
+          parentPageId: parent?.id ?? null,
+          isInline: !!parent && !!dto.isInline,
           createdById: auth.userId,
         },
       });
-      await tx.databaseProperty.create({ data: { databaseId: db.id, name: '이름', type: 'TITLE', isPrimary: true, position: 0 } });
-      await tx.databaseView.create({ data: { databaseId: db.id, name: '표', type: 'TABLE', position: 0, config: {} } });
-      await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.DATABASE, entityId: db.id, action: 'database.created', actorId: auth.userId, changes: { name: dto.name } }, tx);
+      if (builtin) await applyBuiltinTemplate(tx, db.id, builtin, auth.userId, dto.viewType);
+      else {
+        await tx.databaseProperty.create({ data: { databaseId: db.id, name: '이름', type: 'TITLE', isPrimary: true, position: 0 } });
+        const viewType = dto.viewType ?? 'TABLE';
+        // 보드·캘린더 등은 바로 쓸 수 있게 기본 속성을 함께 만든다
+        let config: Record<string, unknown> = {};
+        if (viewType === 'BOARD') {
+          const st = await tx.databaseProperty.create({ data: { databaseId: db.id, name: '상태', type: 'STATUS', position: 1, config: json(normalizeConfig('STATUS', {})) } });
+          config = { groupBy: st.id };
+        } else if (viewType === 'CALENDAR' || viewType === 'TIMELINE') {
+          const dp = await tx.databaseProperty.create({ data: { databaseId: db.id, name: '날짜', type: 'DATE', position: 1, config: {} } });
+          config = { datePropertyId: dp.id };
+        }
+        if (viewType !== 'TABLE') await tx.databaseView.create({ data: { databaseId: db.id, name: VIEW_NAMES[viewType], type: viewType, position: 0, config: json(config) } });
+        await tx.databaseView.create({ data: { databaseId: db.id, name: '표', type: 'TABLE', position: viewType === 'TABLE' ? 0 : 1, config: {} } });
+      }
+      await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.DATABASE, entityId: db.id, action: 'database.created', actorId: auth.userId, changes: { name: dto.name, parentPageId: parent?.id, template: dto.template } }, tx);
       await this.audit.forUser(auth, 'database.created', { entityType: 'database', entityId: db.id }, tx);
       return db;
     });
@@ -128,19 +166,30 @@ export class DatabasesService {
 
   async get(auth: AuthContext, id: string) {
     const db = await this.requireDb(auth, id, 'view');
-    const [properties, views, rowCount, canEdit, workspace] = await Promise.all([
+    const [properties, views, rowCount, canEdit, workspace, parentPage] = await Promise.all([
       this.properties(id),
       this.listViews(auth, id, true),
       this.prisma.databaseRow.count({ where: { databaseId: id, deletedAt: null } }),
       this.entityAccess.can(auth, 'DATABASE', id, 'edit'),
       this.prisma.workspace.findUnique({ where: { id: db.workspaceId }, select: { id: true, name: true } }),
+      // 소속 문서 (열람 권한 확인은 requireDb 에서 이미 함께 됨)
+      db.parentPageId ? this.prisma.page.findUnique({ where: { id: db.parentPageId }, select: { id: true, title: true, icon: true } }) : null,
     ]);
-    return { ...db, workspace, properties, views, rowCount, access: { canEdit } };
+    return { ...db, workspace, parentPage, properties, views, rowCount, access: { canEdit } };
   }
 
   async update(auth: AuthContext, id: string, dto: UpdateDatabaseDto) {
     const before = await this.requireDb(auth, id, 'edit');
-    const data = { name: dto.name, description: dto.description, icon: dto.icon };
+    const data: { name?: string; description?: string | null; icon?: string | null; parentPageId?: string | null; isInline?: boolean } = { name: dto.name, description: dto.description, icon: dto.icon };
+    if (dto.parentPageId !== undefined && dto.parentPageId !== before.parentPageId) {
+      if (dto.parentPageId) {
+        const page = await this.requireParentPage(auth, dto.parentPageId);
+        if (page.workspaceId !== before.workspaceId) throw new BadRequestException('다른 워크스페이스의 문서로는 옮길 수 없습니다.');
+      }
+      data.parentPageId = dto.parentPageId;
+      // 다른 문서로 옮기면 인라인 블록이 아닌 전체 페이지 데이터베이스가 된다
+      data.isInline = false;
+    }
     const changes = ActivityService.diff(before as unknown as Record<string, unknown>, data);
     const updated = await this.prisma.database.update({ where: { id }, data });
     if (Object.keys(changes).length) {
@@ -168,10 +217,12 @@ export class DatabasesService {
       },
       select: { resourceId: true },
     });
+    const hidden = await this.entityAccess.hiddenDatabaseIds(auth, { need: 'edit', deleted: true });
     const items = await this.prisma.database.findMany({
       where: {
         organizationId: auth.organizationId,
         deletedAt: { not: null },
+        ...(hidden.length ? { id: { notIn: hidden } } : {}),
         OR: [
           { workspace: { members: { some: { userId: auth.userId } } } },
           ...(granted.length ? [{ id: { in: granted.map((g) => g.resourceId) } }] : []),
@@ -247,7 +298,10 @@ export class DatabasesService {
     if (dto.config !== undefined) newConfig = normalizeConfig(newType, dto.config);
     else if (typeChanged) {
       // SELECT ↔ MULTI_SELECT 는 옵션 유지, 그 외에는 기본 설정
-      const carry = (['SELECT', 'MULTI_SELECT'] as DbPropertyType[]).includes(newType) && prevConfig.options ? { options: prevConfig.options } : {};
+      const optTypes: DbPropertyType[] = ['SELECT', 'MULTI_SELECT', 'STATUS'];
+      const carry = optTypes.includes(newType) && optTypes.includes(prop.type) && prevConfig.options?.length
+        ? { options: prevConfig.options.map(({ group, ...o }) => (newType === 'STATUS' ? { ...o, group: group ?? 'todo' } : o)) }
+        : {};
       newConfig = normalizeConfig(newType, carry as Record<string, unknown>);
     } else newConfig = prevConfig;
     await this.assertRelationTarget(auth, newConfig);
@@ -275,7 +329,7 @@ export class DatabasesService {
           if (found) return found.id;
           if (options.length >= 200) return undefined;
           const id = Math.random().toString(36).slice(2, 10);
-          options.push({ id, name: n, color: 'gray' });
+          options.push(newType === 'STATUS' ? { id, name: n, color: 'gray', group: 'todo' } : { id, name: n, color: 'gray' });
           return id;
         };
         for (const cell of cells) {
@@ -288,12 +342,12 @@ export class DatabasesService {
             converted += 1;
           }
         }
-        if (newType === 'SELECT' || newType === 'MULTI_SELECT') newConfig = { ...newConfig, options };
+        if (newType === 'SELECT' || newType === 'MULTI_SELECT' || newType === 'STATUS') newConfig = { ...newConfig, options };
       } else if (dto.config !== undefined) {
-        if (newType === 'SELECT' || newType === 'MULTI_SELECT') {
+        if (newType === 'SELECT' || newType === 'MULTI_SELECT' || newType === 'STATUS') {
           const valid = new Set((newConfig.options ?? []).map((o) => o.id));
           for (const cell of cells) {
-            if (newType === 'SELECT' && !valid.has(cell.value as string)) {
+            if (newType !== 'MULTI_SELECT' && !valid.has(cell.value as string)) {
               await tx.databaseCell.delete({ where: { id: cell.id } });
               cleared += 1;
             } else if (newType === 'MULTI_SELECT' && Array.isArray(cell.value)) {
@@ -347,11 +401,12 @@ export class DatabasesService {
   }
 
   // ───────────── Views ─────────────
-  async listViews(auth: AuthContext, databaseId: string, skipCheck = false) {
+  /** 뷰 목록. blockId 가 없으면 데이터베이스 자체 뷰, 있으면 그 연결 보기 블록의 뷰만 */
+  async listViews(auth: AuthContext, databaseId: string, skipCheck = false, blockId?: string) {
     if (!skipCheck) await this.requireDb(auth, databaseId, 'view');
     const [views, props] = await Promise.all([
       this.prisma.databaseView.findMany({
-        where: { databaseId, OR: [{ ownerId: null }, { ownerId: auth.userId }] },
+        where: { databaseId, blockId: blockId ?? null, OR: [{ ownerId: null }, { ownerId: auth.userId }] },
         include: { preferences: { where: { userId: auth.userId }, select: { config: true, updatedAt: true } } },
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
       }),
@@ -368,13 +423,15 @@ export class DatabasesService {
   private async requireView(auth: AuthContext, databaseId: string, viewId: string, need: 'view' | 'edit') {
     const view = await this.prisma.databaseView.findFirst({ where: { id: viewId, databaseId, OR: [{ ownerId: null }, { ownerId: auth.userId }] } });
     if (!view) throw new NotFoundException('뷰를 찾을 수 없습니다.');
-    if (need === 'edit' && view.ownerId === null) await this.requireDb(auth, databaseId, 'edit');
+    // 연결 보기 블록의 뷰는 그 블록 안에서만 쓰이므로 열람 권한으로 수정할 수 있다 (데이터는 바뀌지 않음)
+    if (need === 'edit' && view.ownerId === null && !view.blockId) await this.requireDb(auth, databaseId, 'edit');
     return view;
   }
 
   private defaultViewConfig(type: CreateViewDto['type'], props: DatabaseProperty[]) {
     if (type === 'BOARD') {
-      const sel = props.find((p) => p.type === 'SELECT');
+      // 상태 속성이 있으면 상태 기준(할 일/진행 중/완료), 없으면 첫 선택 속성
+      const sel = props.find((p) => p.type === 'STATUS') ?? props.find((p) => p.type === 'SELECT');
       return sel ? { groupBy: sel.id } : {};
     }
     if (type === 'CALENDAR' || type === 'TIMELINE') {
@@ -385,12 +442,12 @@ export class DatabasesService {
   }
 
   async createView(auth: AuthContext, databaseId: string, dto: CreateViewDto) {
-    await this.requireDb(auth, databaseId, dto.personal ? 'view' : 'edit');
+    await this.requireDb(auth, databaseId, dto.personal || dto.blockId ? 'view' : 'edit');
     const props = await this.properties(databaseId);
     const config = dto.config ? validateViewConfig(dto.config, props, dto.type) : this.defaultViewConfig(dto.type, props);
     const max = await this.prisma.databaseView.aggregate({ where: { databaseId }, _max: { position: true } });
     const view = await this.prisma.databaseView.create({
-      data: { databaseId, name: dto.name, type: dto.type, config: json(config), ownerId: dto.personal ? auth.userId : null, position: (max._max.position ?? 0) + 1 },
+      data: { databaseId, name: dto.name, type: dto.type, config: json(config), ownerId: dto.personal ? auth.userId : null, blockId: dto.blockId ?? null, position: (max._max.position ?? 0) + 1 },
     });
     return { ...view, personal: !!dto.personal, preference: null };
   }
@@ -410,8 +467,8 @@ export class DatabasesService {
   async removeView(auth: AuthContext, databaseId: string, viewId: string) {
     await this.requireDb(auth, databaseId, 'view');
     const view = await this.requireView(auth, databaseId, viewId, 'edit');
-    if (view.ownerId === null) {
-      const shared = await this.prisma.databaseView.count({ where: { databaseId, ownerId: null } });
+    if (view.ownerId === null && !view.blockId) {
+      const shared = await this.prisma.databaseView.count({ where: { databaseId, ownerId: null, blockId: view.blockId } });
       if (shared <= 1) throw new BadRequestException('마지막 공유 뷰는 삭제할 수 없습니다.');
     }
     await this.prisma.databaseView.delete({ where: { id: viewId } });
