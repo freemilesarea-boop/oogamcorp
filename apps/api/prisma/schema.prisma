@@ -625,6 +625,12 @@ model Page {
   updatedAt      DateTime       @updatedAt
   deletedAt      DateTime?
   deletedById    String?        @db.Uuid
+  /// 13단계: 페이지 옵션 — 전체 너비 / 작은 글씨
+  fullWidth      Boolean        @default(false)
+  smallText      Boolean        @default(false)
+  /// 13단계: 페이지 잠금 (편집 권한자 포함 모두 편집 불가, 편집 권한자가 해제)
+  lockedAt       DateTime?
+  lockedById     String?        @db.Uuid
 
   workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   parent    Page?          @relation("PageTree", fields: [parentId], references: [id], onDelete: SetNull)
@@ -701,10 +707,13 @@ model PageVisit {
   userId    String   @db.Uuid
   pageId    String   @db.Uuid
   visitedAt DateTime @default(now())
+  /// 13단계: 이 사용자의 누적 조회 수 (페이지 정보 — 조회 수)
+  viewCount Int      @default(1)
 
   page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
   @@unique([userId, pageId])
+  @@index([pageId, visitedAt])
   @@index([userId, visitedAt])
   @@map("page_visits")
 }
@@ -746,6 +755,10 @@ model Comment {
   body           String
   mentions       String[]      @db.Uuid
   authorId       String        @db.Uuid
+  /// 13단계: 선택 영역 댓글 — 본문 inlineComment 마크의 threadId (null 이면 페이지 댓글)
+  anchorId       String?       @db.Uuid
+  /// 선택 영역 댓글 작성 당시 인용한 원문
+  anchorText     String?
   resolvedAt     DateTime?
   editedAt       DateTime?
   createdAt      DateTime      @default(now())
@@ -757,7 +770,52 @@ model Comment {
 
   @@index([organizationId, targetType, targetId])
   @@index([parentId])
+  @@index([anchorId])
   @@map("comments")
+}
+
+/// 13단계: 공개 웹 공유 링크 (외부인 읽기 전용, 토큰은 추측 불가한 임의값)
+model PageShareLink {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  pageId          String    @db.Uuid
+  token           String    @unique
+  /// 하위 문서도 함께 공개 (워크스페이스 공개 범위인 하위 문서만)
+  includeSubpages Boolean   @default(false)
+  expiresAt       DateTime?
+  /// 선택 비밀번호 (argon2 해시)
+  passwordHash    String?
+  viewCount       Int       @default(0)
+  lastViewedAt    DateTime?
+  createdById     String    @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  revokedAt       DateTime?
+  revokedById     String?   @db.Uuid
+
+  @@index([organizationId, pageId])
+  @@index([pageId])
+  @@map("page_share_links")
+}
+
+/// 13단계: 이모지 반응 (문서·댓글)
+model Reaction {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  targetType     ReactionTarget
+  targetId       String         @db.Uuid
+  userId         String         @db.Uuid
+  emoji          String
+  createdAt      DateTime       @default(now())
+
+  @@unique([targetType, targetId, userId, emoji])
+  @@index([organizationId, targetType, targetId])
+  @@map("reactions")
+}
+
+enum ReactionTarget {
+  PAGE
+  COMMENT
 }
 
 model File {

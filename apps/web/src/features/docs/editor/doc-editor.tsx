@@ -10,6 +10,7 @@ import type { MentionItem } from '../extensions/mention';
 import { slashItems } from '../extensions/slash-command';
 import { uploadFile, type DocJson, type DocListItem } from '../api';
 import { EditorToolbar } from './toolbar';
+import { InlineCommentButton } from '../inline-comments/inline-comment-button';
 
 export type SaveStatus =
   | { kind: 'idle' }
@@ -31,6 +32,8 @@ interface Props {
   onStatus: (s: SaveStatus) => void;
   /** 충돌 해결 시 덮어쓰기 요청 신호 (값이 바뀌면 currentVersion 기준으로 강제 저장) */
   overwrite?: { version: number; nonce: number } | null;
+  /** 선택 영역 댓글 (13단계): 댓글 권한·본문 표시(마크) 가능 여부 */
+  inlineComments?: { canComment: boolean; canAnchor: boolean };
 }
 
 /**
@@ -38,7 +41,7 @@ interface Props {
  * REST 모드: 1.5초 디바운스 자동 저장(PUT /documents/:id/content, baseVersion 낙관적 동시성) → 409 시 충돌 상태.
  * 협업 모드: Collaboration/CollaborationCursor + HocuspocusProvider (Yjs). 저장은 협업 서버가 담당.
  */
-export function DocEditor({ pageId, content, version, editable, collab, onStatus, overwrite }: Props) {
+export function DocEditor({ pageId, content, version, editable, collab, onStatus, overwrite, inlineComments }: Props) {
   const versionRef = useRef(version);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
@@ -198,6 +201,7 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
     <div>
       {editable && <EditorToolbar editor={editor} onUpload={openUpload} collab={!!collab} />}
       <EditorContent editor={editor} />
+      {inlineComments && <InlineCommentButton editor={editor} pageId={pageId} canComment={inlineComments.canComment} canAnchor={inlineComments.canAnchor} />}
       <input ref={imageInput} type="file" accept="image/*" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(f, 'image'); }} />
       <input ref={fileInput} type="file" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(f, 'file'); }} />
     </div>

@@ -14,6 +14,10 @@ export class CreateCommentDto {
   @IsString() @MinLength(1) @MaxLength(5000) body: string;
   @IsOptional() @IsUUID() parentId?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsUUID('all', { each: true }) mentions?: string[];
+  /** 선택 영역 댓글: 본문 inlineComment 마크의 threadId (문서 댓글의 최상위 댓글만) */
+  @IsOptional() @IsUUID() anchorId?: string;
+  /** 선택 영역 댓글: 인용한 원문 */
+  @IsOptional() @IsString() @MaxLength(500) anchorText?: string;
 }
 
 export class UpdateCommentDto {

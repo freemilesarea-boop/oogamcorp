@@ -15,6 +15,7 @@ import type { Awareness } from 'y-protocols/awareness';
 import type * as Y from 'yjs';
 import { Callout } from './callout';
 import { FileAttachment } from './file-attachment';
+import { InlineComment } from './inline-comment';
 import { buildMention, MentionView, type MentionOptionsExtra } from './mention';
 import { SlashCommand, type SlashItem } from './slash-command';
 import { Toggle, ToggleContent, ToggleSummary } from './toggle';
@@ -69,6 +70,7 @@ export function buildExtensions(opts: BuildOptions = {}): Extensions {
     Callout,
     FileAttachment,
     opts.mention ? buildMention(opts.mention) : MentionView,
+    InlineComment,
   ];
   if (opts.getSlashItems) exts.push(SlashCommand.configure({ getItems: opts.getSlashItems }));
   if (opts.collab) {

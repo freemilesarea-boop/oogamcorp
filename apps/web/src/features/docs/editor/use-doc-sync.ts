@@ -22,8 +22,10 @@ export interface DocSyncState {
   status: DocSyncStatus;
   provider: { document: Y.Doc; awareness: Awareness } | null;
   peers: Peer[];
-  /** 서버 기준 편집 불가 (권한) */
+  /** 서버 기준 편집 불가 (권한 또는 페이지 잠금) */
   readOnly: boolean;
+  /** 읽기 전용이어도 선택 영역 댓글 표시(마크)만 바꾸는 변경은 보낼 수 있음 (댓글 권한, 서버가 검증) */
+  canAnchor: boolean;
   /** 아직 서버에 못 보낸 변경이 있음 */
   pending: boolean;
   /** 실시간 신호 연결 여부 (아니면 몇 초마다 확인) */
@@ -36,6 +38,7 @@ interface OpenResponse {
   seq: number;
   version: number;
   readOnly: boolean;
+  canAnchor?: boolean;
   realtime: ChannelConfig | null;
 }
 
@@ -59,7 +62,7 @@ export function fromB64(s: string): Uint8Array {
  */
 export function useDocSync(pageId: string, enabled: boolean, user: { name: string; color: string }): DocSyncState {
   const [state, setState] = useState<DocSyncState>({
-    status: enabled ? 'connecting' : 'disabled', provider: null, peers: [], readOnly: false, pending: false, live: false, lastSavedAt: null,
+    status: enabled ? 'connecting' : 'disabled', provider: null, peers: [], readOnly: false, canAnchor: false, pending: false, live: false, lastSavedAt: null,
   });
   const userRef = useRef(user);
   userRef.current = user;
@@ -75,6 +78,7 @@ export function useDocSync(pageId: string, enabled: boolean, user: { name: strin
     let stopped = false;
     let seq = 0;
     let readOnly = false;
+    let canAnchor = false;
     let live = false;
     let pending: Uint8Array[] = [];
     let inflight = false;
@@ -136,7 +140,7 @@ export function useDocSync(pageId: string, enabled: boolean, user: { name: strin
     const flush = async (keepalive = false) => {
       clearTimeout(flushTimer);
       if (stopped && !keepalive) return;
-      if (inflight || pending.length === 0 || readOnly) return;
+      if (inflight || pending.length === 0 || (readOnly && !canAnchor)) return;
       const update = Y.mergeUpdates(pending);
       pending = [];
       inflight = true;
@@ -149,7 +153,8 @@ export function useDocSync(pageId: string, enabled: boolean, user: { name: strin
         patch({ status: 'connected', lastSavedAt: new Date(), pending: pending.length > 0 });
       } catch (e) {
         if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
-          readOnly = true;
+          // 댓글 표시만 보내는 화면이면 거부된 변경만 버리고 계속 (본문 변경은 서버가 거부)
+          if (!(readOnly && canAnchor && e.status === 403)) readOnly = true;
           pending = [];
           patch({ readOnly: true, pending: false });
         } else {
@@ -165,7 +170,7 @@ export function useDocSync(pageId: string, enabled: boolean, user: { name: strin
     };
 
     const onUpdate = (u: Uint8Array, origin: unknown) => {
-      if (origin === REMOTE || readOnly) return;
+      if (origin === REMOTE || (readOnly && !canAnchor)) return;
       pending.push(u);
       patch({ pending: true });
       if (!flushTimer || failures === 0) {
@@ -204,6 +209,7 @@ export function useDocSync(pageId: string, enabled: boolean, user: { name: strin
         Y.applyUpdate(doc, fromB64(r.state), REMOTE);
         seq = r.seq;
         readOnly = r.readOnly;
+        canAnchor = !!r.canAnchor;
         doc.on('update', onUpdate);
         awareness.on('update', onAwarenessUpdate);
         if (r.realtime) {
@@ -237,7 +243,7 @@ export function useDocSync(pageId: string, enabled: boolean, user: { name: strin
         window.addEventListener('focus', onFocus);
         window.addEventListener('online', onFocus);
         window.addEventListener('beforeunload', onBeforeUnload);
-        patch({ status: 'connected', provider: { document: doc, awareness }, readOnly });
+        patch({ status: 'connected', provider: { document: doc, awareness }, readOnly, canAnchor });
         schedulePoll();
       } catch {
         if (!stopped) patch({ status: 'unavailable', provider: null });

@@ -115,3 +115,7 @@
 .doc-prose a.mention-page:hover {
   background: var(--color-muted, rgba(0, 0, 0, 0.05));
 }
+
+/* 13단계: 페이지 옵션 '작은 글씨' */
+.doc-small-text .doc-prose { font-size: 0.875rem; }
+.doc-small-text .doc-prose h1 { font-size: 1.6em; }

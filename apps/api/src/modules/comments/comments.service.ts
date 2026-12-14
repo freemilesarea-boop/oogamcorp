@@ -7,10 +7,14 @@ import { pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { EntityAccessService, type Need } from '../access/entity-access.service';
+import { collectCommentAnchors } from '../documents/page-render';
+import { ReactionsService } from './reactions.service';
 import { CommentQueryDto, CreateCommentDto, ResolveCommentDto, UpdateCommentDto } from './comments.dto';
 
 const userSummary = { select: { id: true, name: true, email: true, avatarUrl: true } } as const;
 type Meta = { ip?: string; userAgent?: string };
+/** 선택 영역 댓글 표시가 본문에 반영되기를 기다리는 시간 */
+const ANCHOR_GRACE_MS = 2 * 60_000;
 
 /** 대상 엔터티로 이동하는 관리자 화면 링크 */
 export function targetLink(type: CommentTarget, id: string): string {
@@ -34,6 +38,7 @@ export class CommentsService {
     private readonly access: AccessService,
     private readonly notify: NotifyService,
     private readonly audit: AuditService,
+    private readonly reactions: ReactionsService,
   ) {}
 
   private writeNeed(type: CommentTarget): Need {
@@ -108,6 +113,15 @@ export class CommentsService {
     }
     const users = await this.prisma.user.findMany({ where: { id: { in: [...userIds] } }, ...userSummary });
     const u = new Map(users.map((x) => [x.id, x]));
+    // 선택 영역 댓글: 본문에 표시(마크)가 남아 있는지 — 원문이 삭제되면 스레드에 '원문이 삭제됨'
+    let anchors: Set<string> | null = null;
+    if (q.targetType === 'PAGE' && roots.some((r) => r.anchorId)) {
+      const page = await this.prisma.page.findUnique({ where: { id: q.targetId }, select: { content: true } });
+      anchors = collectCommentAnchors(page?.content);
+    }
+    // 방금 단 댓글은 본문 저장(동기화)이 끝나기 전일 수 있어 잠시 '있음'으로 본다
+    const graceBefore = Date.now() - ANCHOR_GRACE_MS;
+    const reactions = await this.reactions.summaries(auth, 'COMMENT', all.filter((c) => !c.deletedAt).map((c) => c.id));
     const view = (c: Comment) => {
       const deleted = !!c.deletedAt;
       return {
@@ -120,6 +134,10 @@ export class CommentsService {
         resolvedAt: c.resolvedAt,
         editedAt: c.editedAt,
         createdAt: c.createdAt,
+        anchor: c.anchorId
+          ? { id: c.anchorId, text: deleted ? '' : c.anchorText ?? '', missing: !!anchors && !anchors.has(c.anchorId) && c.createdAt.getTime() < graceBefore }
+          : null,
+        reactions: deleted ? [] : reactions.get(c.id) ?? [],
         canEdit: !deleted && c.authorId === auth.userId,
         canDelete: !deleted && (c.authorId === auth.userId || auth.permissions.has('docs.manage')),
       };
@@ -139,6 +157,7 @@ export class CommentsService {
       if (parent.parentId) parent = await this.load(auth, parent.parentId);
     }
     const mentions = await this.validateMentions(auth, dto.targetType, dto.targetId, dto.mentions);
+    if (dto.anchorId && (dto.targetType !== 'PAGE' || parent)) throw new BadRequestException('선택 영역 댓글은 문서의 새 댓글에만 달 수 있습니다.');
     const comment = await this.prisma.comment.create({
       data: {
         organizationId: auth.organizationId,
@@ -148,6 +167,8 @@ export class CommentsService {
         body,
         mentions,
         authorId: auth.userId,
+        anchorId: dto.anchorId ?? null,
+        anchorText: dto.anchorId ? dto.anchorText?.trim().slice(0, 500) || null : null,
       },
     });
     await this.sendNotifications(auth, comment, mentions, parent);

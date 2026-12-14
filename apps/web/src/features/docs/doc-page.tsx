@@ -22,6 +22,10 @@ import { userColor } from './extensions';
 import { CommentsPanel } from './panels/comments-panel';
 import { ShareDialog } from './panels/share-dialog';
 import { VersionsPanel } from './panels/versions-panel';
+import { InlineCommentStyles } from './inline-comments/inline-comment-styles';
+import { useFocusedThread } from './inline-comments/store';
+import { LockBanner, PageInfoPanel, PageOptionsMenuItems } from './page-options';
+import { PageReactions } from './reactions';
 
 const ICONS = ['📄', '📘', '📗', '📕', '📒', '📝', '📌', '📎', '📊', '📈', '🗂️', '🗓️', '✅', '💡', '🚀', '🎯', '🧭', '🛠️', '⚙️', '🔒', '🏢', '👥', '💬', '📣', '🎨', '🧪', '📦', '💰', '🌱', '⭐'];
 
@@ -49,11 +53,19 @@ function DocView({ doc, refetch }: { doc: DocumentDetail; refetch: () => Promise
   const collab: CollabView = COLLAB_URL
     ? { status: hp.status, provider: hp.provider ? { document: hp.provider.document, awareness: hp.provider.awareness } : null, peers: hp.peers, pending: false, live: true, readOnly: false }
     : { status: ds.status, provider: ds.provider, peers: ds.peers, pending: ds.pending, live: ds.live, readOnly: ds.readOnly };
-  const editable = atLeast(doc.access, 'EDIT') && can('docs.write') && !collab.readOnly;
+  // 잠긴 페이지는 편집 권한자도 읽기 전용 (서버도 저장·동기화·공동 편집 연결에서 강제)
+  const editable = atLeast(doc.access, 'EDIT') && can('docs.write') && !collab.readOnly && !doc.lockedAt;
+  // 선택 영역 댓글 표시(마크): 편집 가능하면 직접, 아니면 API 동기화 방식에서 댓글 권한으로 (서버가 마크만 바뀐 변경인지 검증)
+  const canAnchor = canComment && (editable || (!COLLAB_URL && ds.canAnchor && !!ds.provider));
   const [status, setStatus] = useState<SaveStatus>({ kind: 'idle' });
   const [editorKey, setEditorKey] = useState(0);
   const [overwrite, setOverwrite] = useState<{ version: number; nonce: number } | null>(null);
-  const [panel, setPanel] = useState<'comments' | 'versions' | null>(null);
+  const [panel, setPanel] = useState<'comments' | 'versions' | 'info' | null>(null);
+  // 본문의 선택 영역 댓글을 누르거나 새로 달면 댓글 패널을 연다
+  const focusedThread = useFocusedThread();
+  useEffect(() => {
+    if (focusedThread) setPanel('comments');
+  }, [focusedThread]);
   const [shareOpen, setShareOpen] = useState(false);
   const [snapshot, setSnapshot] = useState(doc); // 에디터 초기화 기준 (재시작 시 최신 문서로 교체)
 
@@ -69,7 +81,8 @@ function DocView({ doc, refetch }: { doc: DocumentDetail; refetch: () => Promise
 
   return (
     <div className="flex gap-6">
-      <article className="mx-auto min-w-0 max-w-3xl flex-1">
+      <article className={cn('mx-auto min-w-0 flex-1', doc.fullWidth ? 'max-w-none' : 'max-w-3xl', doc.smallText && 'doc-small-text')}>
+        <InlineCommentStyles pageId={doc.id} />
         <DocHeader
           doc={doc}
           editable={editable}
@@ -100,7 +113,8 @@ function DocView({ doc, refetch }: { doc: DocumentDetail; refetch: () => Promise
             </div>
           </div>
         )}
-        {!editable && (
+        <LockBanner doc={doc} />
+        {!editable && !doc.lockedAt && (
           <p className="mb-4 inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 text-xs text-muted-foreground">
             <Lock className="size-3.5" /> 읽기 전용 · 내 권한: {ACCESS_LABEL[doc.access]}
           </p>
@@ -108,6 +122,7 @@ function DocView({ doc, refetch }: { doc: DocumentDetail; refetch: () => Promise
 
         <CoverBlock doc={doc} editable={editable} />
         <TitleBlock doc={doc} editable={editable} />
+        <PageReactions pageId={doc.id} />
 
         <div className="mt-6">
           {mode === 'pending' ? (
@@ -122,6 +137,7 @@ function DocView({ doc, refetch }: { doc: DocumentDetail; refetch: () => Promise
               collab={mode === 'collab' && collab.provider ? { provider: collab.provider, user: cursorUser } : null}
               onStatus={setStatus}
               overwrite={overwrite}
+              inlineComments={{ canComment, canAnchor }}
             />
           )}
         </div>
@@ -130,15 +146,17 @@ function DocView({ doc, refetch }: { doc: DocumentDetail; refetch: () => Promise
 
       {panel && (
         <aside
-          aria-label={panel === 'comments' ? '댓글' : '버전 기록'}
+          aria-label={panel === 'comments' ? '댓글' : panel === 'info' ? '페이지 정보' : '버전 기록'}
           className="fixed inset-y-0 right-0 z-40 w-full max-w-sm overflow-y-auto border-l border-border bg-background p-4 shadow-xl xl:sticky xl:top-20 xl:z-auto xl:h-[calc(100vh-7rem)] xl:w-80 xl:shrink-0 xl:rounded-lg xl:border xl:shadow-none"
         >
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">{panel === 'comments' ? '댓글' : '버전 기록'}</h2>
+            <h2 className="text-sm font-semibold">{panel === 'comments' ? '댓글' : panel === 'info' ? '페이지 정보' : '버전 기록'}</h2>
             <button type="button" onClick={() => setPanel(null)} className="rounded p-1 hover:bg-muted" aria-label="패널 닫기"><X className="size-4" /></button>
           </div>
           {panel === 'comments' ? (
             <CommentsPanel targetType="PAGE" targetId={doc.id} canComment={canComment} />
+          ) : panel === 'info' ? (
+            <PageInfoPanel pageId={doc.id} />
           ) : (
             <VersionsPanel
               pageId={doc.id}
@@ -197,8 +215,8 @@ function DocHeader({
   collab: CollabView;
   mode: 'collab' | 'rest' | 'pending';
   onShare: () => void;
-  panel: 'comments' | 'versions' | null;
-  onPanel: (p: 'comments' | 'versions') => void;
+  panel: 'comments' | 'versions' | 'info' | null;
+  onPanel: (p: 'comments' | 'versions' | 'info') => void;
   onDeleted: () => void;
 }) {
   const router = useRouter();
@@ -272,6 +290,8 @@ function DocHeader({
                 </DropdownMenuItem>
               </>
             )}
+            <DropdownMenuSeparator />
+            <PageOptionsMenuItems doc={doc} onInfo={() => onPanel('info')} />
             <DropdownMenuSeparator />
             <div className="px-2 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
               작성 {doc.createdBy?.name ?? '-'} · {formatDateTime(doc.createdAt)}<br />

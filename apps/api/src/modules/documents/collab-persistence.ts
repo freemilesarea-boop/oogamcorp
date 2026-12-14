@@ -18,6 +18,8 @@ export interface CollabContext {
   organizationId: string;
   pageId: string;
   readOnly: boolean;
+  /** 잠금과 무관한 편집 가능 여부 (잠금 해제 시 연결의 읽기 전용을 되돌리는 기준) */
+  writable: boolean;
 }
 
 interface DocState {
@@ -25,6 +27,8 @@ interface DocState {
   version: number;
   /** 마지막 저장 시점의 상태 벡터 (page_updates 증분 계산용) */
   lastVector: Uint8Array;
+  /** 마지막으로 확인한 페이지 잠금 상태 */
+  locked?: boolean;
 }
 
 export function parsePageId(documentName: string): string | null {
@@ -93,19 +97,21 @@ export class CollabPersistence {
     const level = await this.entityAccess.pageLevel(auth, page);
     if (!level) throw new Error('forbidden');
     // REST 저장(docs.write 필요)과 동일하게 쓰기 권한이 없으면 읽기 전용
-    const readOnly = level === 'VIEW' || level === 'COMMENT' || !auth.permissions.has('docs.write');
-    return { userId: auth.userId, name: auth.name, organizationId: auth.organizationId, pageId, readOnly };
+    const writable = !(level === 'VIEW' || level === 'COMMENT' || !auth.permissions.has('docs.write'));
+    // 잠긴 페이지는 편집 권한자도 읽기 전용 연결
+    const readOnly = !writable || !!page.lockedAt;
+    return { userId: auth.userId, name: auth.name, organizationId: auth.organizationId, pageId, readOnly, writable };
   }
 
   /** DB 의 yState 를 적재. 없으면 JSON 본문으로 시드(서버에서 1회 → 클라이언트 중복 시드 경합 없음) */
   async load(documentName: string, document: Y.Doc): Promise<void> {
     const pageId = parsePageId(documentName);
     if (!pageId) throw new Error('invalid document name');
-    const page = await this.prisma.page.findFirst({ where: { id: pageId, deletedAt: null }, select: { yState: true, content: true, version: true } });
+    const page = await this.prisma.page.findFirst({ where: { id: pageId, deletedAt: null }, select: { yState: true, content: true, version: true, lockedAt: true } });
     if (!page) throw new Error('not found');
     if (page.yState) Y.applyUpdate(document, page.yState);
     else if (page.content) Y.applyUpdate(document, Y.encodeStateAsUpdate(jsonToYdoc(page.content)));
-    this.state.set(documentName, { version: page.version, lastVector: Y.encodeStateVector(document) });
+    this.state.set(documentName, { version: page.version, lastVector: Y.encodeStateVector(document), locked: !!page.lockedAt });
   }
 
   /**
@@ -161,25 +167,41 @@ export class CollabPersistence {
   }
 
   /** 로드된 문서들의 외부 변경/삭제 확인 (주기 실행) */
-  async poll(documents: Map<string, Y.Doc>): Promise<{ changed: string[]; deleted: string[] }> {
+  async poll(documents: Map<string, Y.Doc>): Promise<{ changed: string[]; deleted: string[]; lockChanged: { name: string; locked: boolean }[] }> {
     const names = [...documents.keys()].filter((n) => this.state.has(n));
     const ids = names.map(parsePageId).filter(Boolean) as string[];
-    if (!ids.length) return { changed: [], deleted: [] };
-    const rows = await this.prisma.page.findMany({ where: { id: { in: ids } }, select: { id: true, version: true, deletedAt: true } });
+    if (!ids.length) return { changed: [], deleted: [], lockChanged: [] };
+    const rows = await this.prisma.page.findMany({ where: { id: { in: ids } }, select: { id: true, version: true, deletedAt: true, lockedAt: true } });
     const byId = new Map(rows.map((r) => [r.id, r]));
     const changed: string[] = [];
     const deleted: string[] = [];
+    const lockChanged: { name: string; locked: boolean }[] = [];
     for (const name of names) {
       const row = byId.get(parsePageId(name)!);
       if (!row || row.deletedAt) {
         deleted.push(name);
         continue;
       }
+      const st = this.state.get(name)!;
+      if (!!row.lockedAt !== !!st.locked) {
+        st.locked = !!row.lockedAt;
+        lockChanged.push({ name, locked: st.locked });
+      }
       if (row.version !== this.state.get(name)!.version) {
         if (await this.syncExternal(name, documents.get(name)!)) changed.push(name);
       }
     }
-    return { changed, deleted };
+    return { changed, deleted, lockChanged };
+  }
+
+  /** 잠금 상태에 맞춰 열린 연결의 읽기 전용 여부를 바꾼다 (잠금 → 모두 읽기 전용, 해제 → 원래 권한) */
+  static applyLock(connections: { context?: unknown }[], locked: boolean): void {
+    for (const c of connections) {
+      const ctx = c.context as Partial<CollabContext> | undefined;
+      const readOnly = locked || !ctx?.writable;
+      (c as { readOnly: boolean }).readOnly = readOnly;
+      if (ctx) ctx.readOnly = readOnly;
+    }
   }
 
   forget(documentName: string) {

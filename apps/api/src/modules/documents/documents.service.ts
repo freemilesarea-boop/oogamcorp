@@ -13,6 +13,7 @@ import {
 import { DocumentLibraryService } from './document-library.service';
 import { DocumentSyncService } from './document-sync.service';
 import { PageEffectsService } from './page-effects.service';
+import { assertUnlocked } from './page-lock';
 import { replaceYContent } from './ydoc';
 
 export const userSummary = { select: { id: true, name: true, email: true, avatarUrl: true } } as const;
@@ -28,6 +29,7 @@ const PAGE_PUBLIC_SELECT = {
   id: true, organizationId: true, workspaceId: true, parentId: true, title: true, icon: true, coverUrl: true, content: true,
   position: true, isTemplate: true, visibility: true, version: true, createdById: true, updatedById: true,
   createdAt: true, updatedAt: true, deletedAt: true,
+  fullWidth: true, smallText: true, lockedAt: true, lockedById: true,
 } as const;
 
 export interface TreeNode {
@@ -126,7 +128,7 @@ export class DocumentsService {
   async get(auth: AuthContext, id: string) {
     const { level } = await this.docAccess.require(auth, id, 'view');
     const page = await this.prisma.page.findUniqueOrThrow({ where: { id }, select: { ...PAGE_PUBLIC_SELECT, yState: false } });
-    const userIds = [page.createdById, page.updatedById].filter(Boolean) as string[];
+    const userIds = [page.createdById, page.updatedById, page.lockedById].filter(Boolean) as string[];
     const [users, workspace, breadcrumbs, childCount] = await Promise.all([
       this.prisma.user.findMany({ where: { id: { in: userIds } }, ...userSummary }),
       this.prisma.workspace.findUnique({ where: { id: page.workspaceId }, select: { id: true, name: true, icon: true } }),
@@ -142,6 +144,7 @@ export class DocumentsService {
       access: level,
       createdBy: u.get(page.createdById) ?? null,
       updatedBy: page.updatedById ? u.get(page.updatedById) ?? null : null,
+      lockedBy: page.lockedById ? u.get(page.lockedById) ?? null : null,
       workspace,
       breadcrumbs,
       childCount,
@@ -165,6 +168,7 @@ export class DocumentsService {
 
   async update(auth: AuthContext, id: string, dto: UpdateDocumentDto) {
     const { page } = await this.docAccess.require(auth, id, 'edit');
+    assertUnlocked(page);
     if (dto.coverUrl && !/^(https?:|\/)/i.test(dto.coverUrl)) throw new BadRequestException('허용되지 않는 커버 이미지 주소입니다.');
     const data: Prisma.PageUncheckedUpdateInput = {
       title: dto.title?.slice(0, 300),
@@ -188,6 +192,7 @@ export class DocumentsService {
    */
   async saveContent(auth: AuthContext, id: string, dto: SaveContentDto) {
     const { page } = await this.docAccess.require(auth, id, 'edit');
+    assertUnlocked(page);
     const { content, contentText } = this.normalizeContent(dto.content);
     if (page.version !== dto.baseVersion) {
       throw new ConflictException({ statusCode: 409, message: '다른 사용자가 먼저 문서를 수정했습니다. 최신 내용을 불러온 뒤 다시 편집하세요.', currentVersion: page.version });
@@ -462,6 +467,8 @@ export class DocumentsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.comment.deleteMany({ where: { organizationId: auth.organizationId, targetType: 'PAGE', targetId: { in: ids } } });
       await tx.resourceGrant.deleteMany({ where: { organizationId: auth.organizationId, resourceType: 'PAGE', resourceId: { in: ids } } });
+      await tx.pageShareLink.deleteMany({ where: { organizationId: auth.organizationId, pageId: { in: ids } } });
+      await tx.reaction.deleteMany({ where: { organizationId: auth.organizationId, targetType: 'PAGE', targetId: { in: ids } } });
       await tx.entityLink.deleteMany({ where: { OR: [{ sourceType: 'PAGE', sourceId: { in: ids } }, { targetType: 'PAGE', targetId: { in: ids } }] } });
       await tx.page.deleteMany({ where: { id: { in: ids }, organizationId: auth.organizationId } });
     });
