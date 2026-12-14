@@ -1,10 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { EntityType, Prisma } from '@prisma/client';
 import { ActivityService } from '../../common/activity/activity.service';
 import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { AutomationEventsService } from '../automations/automation-events.service';
+import { projectPayload } from '../automations/automation-payloads';
 import {
   AddMemberDto, CreateProjectDto, CustomStatusDto, LinkDto, MilestoneDto, ProjectQueryDto, UpdateMilestoneDto, UpdateProjectDto,
 } from './dto/project.dto';
@@ -21,6 +23,7 @@ export class ProjectsService {
     private readonly projectAccess: ProjectAccessService,
     private readonly activity: ActivityService,
     private readonly audit: AuditService,
+    @Optional() private readonly automation?: AutomationEventsService,
   ) {}
 
   async list(auth: AuthContext, q: ProjectQueryDto) {
@@ -79,7 +82,9 @@ export class ProjectsService {
     await this.assertOrgUsers(auth, [dto.managerId, ...(dto.memberIds ?? [])]);
     await this.assertOrgRefs(auth, dto);
     if (dto.startDate && dto.endDate && dto.startDate > dto.endDate) throw new BadRequestException('종료일은 시작일 이후여야 합니다.');
-    return this.prisma.$transaction((tx) => this.createWithin(tx, auth, dto));
+    const project = await this.prisma.$transaction((tx) => this.createWithin(tx, auth, dto));
+    this.automation?.emit(auth.organizationId, 'project.created', projectPayload(project), auth.userId);
+    return project;
   }
 
   /** 프로젝트 생성 본체 (템플릿으로 만들 때 같은 트랜잭션에서 재사용). 입력 검증은 호출 측에서 끝낸 상태여야 한다. */

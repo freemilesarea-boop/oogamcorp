@@ -26,6 +26,8 @@ const MODULE_LABELS: Record<string, string> = {
   reservations: '회의실·장비 예약',
   surveys: '설문·투표',
   assets: '비품·자산',
+  reviews: '인사평가·피드백',
+  automations: '업무 자동화',
 };
 
 export function usePermissionCatalog() {

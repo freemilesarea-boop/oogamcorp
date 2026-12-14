@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, type Survey, type SurveyOption, type SurveyQuestion } from '@prisma/client';
 import { ROLE_RANK } from '@oogam/shared';
 import { AuditService } from '../../common/audit/audit.service';
@@ -7,6 +7,7 @@ import { pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AnnouncementsService } from '../announcements/announcements.service';
+import { AutomationEventsService } from '../automations/automation-events.service';
 import {
   ANONYMOUS_THRESHOLD_MESSAGE, AnswerValidationError, aggregate, answerCell, shuffle, canViewResults, effectiveStatus, resultsLocked, validateAnswers,
   type NormalizedAnswer, type RuleQuestion, type StoredAnswer,
@@ -49,7 +50,15 @@ export class SurveysService {
     private readonly notify: NotifyService,
     private readonly audit: AuditService,
     private readonly announcements: AnnouncementsService,
+    @Optional() private readonly automation?: AutomationEventsService,
   ) {}
+
+  /** 자동화: 설문 마감 사건 (응답 수 포함) */
+  private async emitClosed(s: { id: string; organizationId: string; title: string; kind: string; authorId: string }, auto: boolean, actorId: string | null) {
+    if (!this.automation) return;
+    const responseCount = await this.prisma.surveyParticipation.count({ where: { surveyId: s.id } });
+    this.automation.emit(s.organizationId, 'survey.closed', { surveyId: s.id, title: s.title, kind: s.kind, authorId: s.authorId, responseCount, auto }, actorId);
+  }
 
   // ───────────── 권한·대상 ─────────────
 
@@ -103,7 +112,7 @@ export class SurveysService {
   async closeExpired(organizationId?: string, now = new Date()): Promise<string[]> {
     const due = await this.prisma.survey.findMany({
       where: { ...(organizationId ? { organizationId } : {}), status: 'OPEN', deletedAt: null, closesAt: { lte: now } },
-      select: { id: true, organizationId: true },
+      select: { id: true, organizationId: true, title: true, kind: true, authorId: true },
       take: 500,
     });
     const closed: string[] = [];
@@ -112,6 +121,7 @@ export class SurveysService {
       if (res.count) {
         closed.push(s.id);
         await this.audit.log({ action: 'survey.closed', organizationId: s.organizationId, entityType: 'survey', entityId: s.id, metadata: { auto: true } });
+        await this.emitClosed(s, true, null);
       }
     }
     return closed;
@@ -395,7 +405,10 @@ export class SurveysService {
     const s = await this.requireManage(auth, id);
     if (s.status !== 'OPEN') throw new BadRequestException('진행 중인 설문만 마감할 수 있습니다.');
     const res = await this.prisma.survey.updateMany({ where: { id, status: 'OPEN' }, data: { status: 'CLOSED', closedAt: new Date() } });
-    if (res.count) await this.audit.forUser(auth, 'survey.closed', { entityType: 'survey', entityId: id });
+    if (res.count) {
+      await this.audit.forUser(auth, 'survey.closed', { entityType: 'survey', entityId: id });
+      await this.emitClosed(s, false, auth.userId);
+    }
     return this.get(auth, id);
   }
 

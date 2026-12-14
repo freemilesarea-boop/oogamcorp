@@ -5,6 +5,8 @@ import {
   Target,
   ClipboardList,
   Package,
+  MessageSquareHeart,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -58,9 +60,20 @@ export const NAV: NavItem[] = [
   // 11단계: 사내 설문·투표
   { href: '/admin/surveys', label: '설문', icon: ClipboardList, perm: 'surveys.read' },
   { href: '/admin/reports', label: '받은 리포트', icon: Inbox, perm: 'reports.read' },
+  // 12단계: 업무 자동화 규칙
+  { href: '/admin/automations', label: '업무 자동화', icon: Workflow, perm: 'automations.read' },
   // 9단계: 인사 고도화
   { href: '/admin/hr/payroll', label: '급여명세서', icon: Receipt, perm: 'payroll.manage' },
   { href: '/admin/hr/checklists', label: '입사·퇴사', icon: ClipboardCheck, perm: 'employees.manage' },
+  // 12단계: 인사평가·피드백 (주기 관리 하위 메뉴는 reviews.manage)
+  {
+    href: '/admin/reviews', label: '평가·피드백', icon: MessageSquareHeart, perm: 'reviews.read',
+    children: [
+      { href: '/admin/reviews', label: '내 평가·피드백' },
+      { href: '/admin/reviews/cycles', label: '평가 주기 관리', perm: 'reviews.manage' },
+      { href: '/admin/reviews/templates', label: '평가 양식', perm: 'reviews.manage' },
+    ],
+  },
   {
     href: '/admin/me', label: '내 정보', icon: UserRound,
     children: [
@@ -130,6 +143,7 @@ export const WORKSPACE_NAV: NavItem[] = [
     ],
   },
   { ...byHref('/admin/reports'), section: '관리' },
+  { ...byHref('/admin/automations'), section: '관리' },
   { ...byHref('/admin/cms'), section: '관리' },
   { ...byHref('/admin/settings'), section: '관리' },
 ];
@@ -143,6 +157,7 @@ export const BACKOFFICE_NAV: NavItem[] = [
   { ...byHref('/admin/me'), section: '근태' },
   { ...byHref('/admin/hr/payroll'), section: '인사' },
   { ...byHref('/admin/hr/checklists'), section: '인사' },
+  { ...byHref('/admin/reviews'), section: '인사' },
   { ...byHref('/admin/approvals'), section: BIZ },
   { ...byHref('/admin/finance'), section: BIZ },
   { ...byHref('/admin/crm'), section: BIZ },
@@ -180,6 +195,8 @@ const LABELS: Record<string, string> = {
   reservations: '예약',
   surveys: '설문', results: '결과', new: '새로 만들기', edit: '수정',
   assets: '자산', categories: '분류 설정', import: 'CSV 가져오기', labels: '라벨 인쇄',
+  reviews: '평가·피드백', cycles: '평가 주기', templates: '평가 양식', participants: '평가', peer: '동료 평가', calibration: '보정',
+  automations: '업무 자동화',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {

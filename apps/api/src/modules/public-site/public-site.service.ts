@@ -1,9 +1,10 @@
-import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { NotificationType, PostType, Prisma } from '@prisma/client';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { hashIp } from '../../common/utils/request';
 import { loadConfig } from '../../config/configuration';
+import { AutomationEventsService } from '../automations/automation-events.service';
 import { InquiriesService } from '../cms/inquiries.service';
 import { CreateInquiryDto, PublicPortfolioQueryDto, PublicPostsQueryDto } from './public-site.dto';
 import { countLinks, INQUIRY_CONSENT_VERSION, inquiryRateLimit, issueFormToken, MAX_LINKS, MIN_FILL_MS, RATE_WINDOW_MS, verifyFormToken } from './inquiry-guard';
@@ -55,6 +56,7 @@ export class PublicSiteService {
     private readonly prisma: PrismaService,
     private readonly notify: NotifyService,
     private readonly inquiries: InquiriesService,
+    @Optional() private readonly automation?: AutomationEventsService,
   ) {}
 
   /** 공개 사이트 조직: SITE_ORG_SLUG (기본 'oogam') */
@@ -342,9 +344,11 @@ export class PublicSiteService {
         ipHash,
         userAgent: meta.userAgent?.slice(0, 255),
       },
-      select: { id: true, category: true },
+      select: { id: true, category: true, company: true },
     });
     if (spam) return { ok: true };
+    // 자동화에는 개인정보(이름·연락처·내용)를 넘기지 않는다
+    this.automation?.emit(org.id, 'inquiry.received', { inquiryId: inquiry.id, category: inquiry.category, categoryLabel: CATEGORY_LABEL[inquiry.category] ?? inquiry.category, company: inquiry.company }, null);
     try {
       const recipients = await this.inquiries.handlerIds(org.id);
       await this.notify.send({

@@ -48,6 +48,8 @@ import { GoalsModule } from './modules/goals/goals.module';
 import { ReservationsModule } from './modules/reservations/reservations.module';
 import { SurveysModule } from './modules/surveys/surveys.module';
 import { AssetsModule } from './modules/assets/assets.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
+import { AutomationsModule } from './modules/automations/automations.module';
 
 const cfg = loadConfig();
 
@@ -118,6 +120,10 @@ const cfg = loadConfig();
     SurveysModule,
     // 11단계: 비품·자산 관리
     AssetsModule,
+    // 12단계: 인사평가·피드백
+    ReviewsModule,
+    // 12단계: 업무 자동화 규칙
+    AutomationsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

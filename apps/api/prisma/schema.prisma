@@ -3410,3 +3410,329 @@ model AssetAlert {
   @@unique([assetId, kind, dueDate, threshold])
   @@map("asset_alerts")
 }
+
+// ───────────── 12단계: 인사평가·피드백 (백오피스) ─────────────
+
+enum ReviewCycleType {
+  QUARTERLY
+  HALF_YEARLY
+  ANNUAL
+  ADHOC
+}
+
+/// 평가 주기 단계. 동료 평가·보정은 주기 설정으로 건너뛸 수 있다
+enum ReviewCycleStatus {
+  DRAFT
+  SELF
+  PEER
+  MANAGER
+  CALIBRATION
+  RELEASED
+  CLOSED
+}
+
+enum ReviewKind {
+  SELF
+  PEER
+  MANAGER
+}
+
+enum ReviewStatus {
+  DRAFT
+  SUBMITTED
+}
+
+enum PeerNominationStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+}
+
+/// PRAISE = 공개 칭찬, FEEDBACK = 비공개 피드백(받는 사람 + 그 매니저)
+enum FeedbackKind {
+  PRAISE
+  FEEDBACK
+}
+
+enum FeedbackRequestStatus {
+  OPEN
+  ANSWERED
+  DECLINED
+}
+
+/// 평가 양식 — sections(JSON)에 질문 정의. 주기는 시작할 때의 양식을 스냅샷으로 복사해 쓴다
+model ReviewTemplate {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String    @db.VarChar(200)
+  description    String?   @db.VarChar(2000)
+  /// 종합 등급 1~5 라벨
+  ratingLabels   Json
+  sections       Json
+  createdById    String    @db.Uuid
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  cycles ReviewCycle[]
+
+  @@index([organizationId, archivedAt])
+  @@map("review_templates")
+}
+
+model ReviewCycle {
+  id                  String            @id @default(uuid()) @db.Uuid
+  organizationId      String            @db.Uuid
+  name                String            @db.VarChar(200)
+  type                ReviewCycleType   @default(QUARTERLY)
+  /// 평가 대상 기간 (OKR 결과 연동)
+  periodStart         DateTime          @db.Date
+  periodEnd           DateTime          @db.Date
+  status              ReviewCycleStatus @default(DRAFT)
+  peerEnabled         Boolean           @default(true)
+  calibrationEnabled  Boolean           @default(true)
+  /// 동료 응답이 3명 미만일 때도 작성자 표시 없이 서술 의견을 보여줄지
+  showPeerTextWhenFew Boolean           @default(false)
+  templateId          String?           @db.Uuid
+  /// 양식 스냅샷 { name, ratingLabels, sections } — 진행 중 평가는 원본 양식 수정의 영향을 받지 않는다
+  templateSnapshot    Json
+  selfDueDate         DateTime?         @db.Date
+  peerDueDate         DateTime?         @db.Date
+  managerDueDate      DateTime?         @db.Date
+  calibrationDueDate  DateTime?         @db.Date
+  /// 대상자 자동 생성 조건 { departmentIds: string[], employmentStatuses: string[] }
+  participantFilter   Json?
+  stageStartedAt      DateTime?
+  releasedAt          DateTime?
+  closedAt            DateTime?
+  createdById         String            @db.Uuid
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  template     ReviewTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  participants ReviewParticipant[]
+  reminders    ReviewReminder[]
+
+  @@index([organizationId, status])
+  @@index([templateId])
+  @@map("review_cycles")
+}
+
+/// 주기의 평가 대상자 (피평가자 1명 = 1행). reviewerId 는 매니저(부서장 기본, 변경 가능)
+model ReviewParticipant {
+  id                 String    @id @default(uuid()) @db.Uuid
+  organizationId     String    @db.Uuid
+  cycleId            String    @db.Uuid
+  revieweeId         String    @db.Uuid
+  reviewerId         String?   @db.Uuid
+  /// 생성 시점 부서 (보정 화면 부서별 분포)
+  departmentId       String?   @db.Uuid
+  departmentName     String?
+  /// 보정 후 최종 등급 (공개 시 보정이 없으면 매니저 종합 등급)
+  finalRating        Int?
+  calibrationReason  String?   @db.VarChar(1000)
+  calibratedById     String?   @db.Uuid
+  calibratedAt       DateTime?
+  acknowledgedAt     DateTime?
+  acknowledgeComment String?   @db.VarChar(2000)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  cycle       ReviewCycle            @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  reviews     Review[]
+  nominations ReviewPeerNomination[]
+
+  @@unique([cycleId, revieweeId])
+  @@index([organizationId, revieweeId])
+  @@index([reviewerId])
+  @@map("review_participants")
+}
+
+/// 평가서 (자기·동료·매니저). 작성 중 임시 저장(DRAFT) → 제출(SUBMITTED)
+model Review {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  participantId  String       @db.Uuid
+  kind           ReviewKind
+  authorId       String       @db.Uuid
+  status         ReviewStatus @default(DRAFT)
+  /// { [questionId]: number | string | { [competency]: number } }
+  answers        Json         @default("{}")
+  /// 매니저 평가의 종합 등급 (1~5)
+  overallRating  Int?
+  submittedAt    DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  participant ReviewParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@unique([participantId, kind, authorId])
+  @@index([authorId])
+  @@map("reviews")
+}
+
+/// 동료 평가자 지명 (피평가자 또는 매니저가 1~5명 지명, 매니저 승인)
+model ReviewPeerNomination {
+  id            String               @id @default(uuid()) @db.Uuid
+  participantId String               @db.Uuid
+  peerId        String               @db.Uuid
+  nominatedById String               @db.Uuid
+  status        PeerNominationStatus @default(PROPOSED)
+  decidedById   String?              @db.Uuid
+  decidedAt     DateTime?
+  createdAt     DateTime             @default(now())
+
+  participant ReviewParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@unique([participantId, peerId])
+  @@index([peerId])
+  @@map("review_peer_nominations")
+}
+
+/// 단계 시작·마감 임박 알림 발송 기록 — (주기, 단계, 종류)마다 한 번 (크론 재실행에도 중복 없음)
+model ReviewReminder {
+  id        String            @id @default(uuid()) @db.Uuid
+  cycleId   String            @db.Uuid
+  stage     ReviewCycleStatus
+  /// START | DUE
+  kind      String
+  createdAt DateTime          @default(now())
+
+  cycle ReviewCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@unique([cycleId, stage, kind])
+  @@map("review_reminders")
+}
+
+/// 상시 피드백·칭찬
+model Feedback {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  fromId         String       @db.Uuid
+  toId           String       @db.Uuid
+  kind           FeedbackKind
+  body           String       @db.VarChar(2000)
+  requestId      String?      @db.Uuid
+  createdAt      DateTime     @default(now())
+  deletedAt      DateTime?
+
+  @@index([organizationId, toId, createdAt])
+  @@index([organizationId, fromId, createdAt])
+  @@index([organizationId, kind, createdAt])
+  @@map("feedbacks")
+}
+
+/// 피드백 요청: requesterId 가 recipientId 에게 본인에 대한 피드백을 요청
+model FeedbackRequest {
+  id             String                @id @default(uuid()) @db.Uuid
+  organizationId String                @db.Uuid
+  requesterId    String                @db.Uuid
+  recipientId    String                @db.Uuid
+  message        String?               @db.VarChar(1000)
+  status         FeedbackRequestStatus @default(OPEN)
+  answeredAt     DateTime?
+  createdAt      DateTime              @default(now())
+
+  @@index([organizationId, recipientId, status])
+  @@index([organizationId, requesterId])
+  @@map("feedback_requests")
+}
+
+/// 1:1 미팅 노트 — 매니저와 팀원 두 사람만 열람 (인사 담당자·관리자도 볼 수 없음)
+model OneOnOne {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  managerId      String    @db.Uuid
+  reportId       String    @db.Uuid
+  meetingDate    DateTime  @db.Date
+  agenda         String    @default("") @db.VarChar(10000)
+  notes          String    @default("") @db.VarChar(20000)
+  createdById    String    @db.Uuid
+  updatedById    String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  @@index([organizationId, managerId, reportId, meetingDate])
+  @@index([reportId])
+  @@map("one_on_ones")
+}
+
+// ───────────────────────────── 업무 자동화 규칙 (12단계) ─────────────────────────────
+
+enum AutomationRunStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+/// "이런 일이 생기면 → 이렇게 한다". 트리거·조건·작업 정의는 @oogam/shared automations.ts 가 검증한다.
+/// 작업은 규칙 소유자(ownerId — 마지막으로 저장한 사람)의 권한으로 실행되며, 실행할 때마다 권한을 다시 확인한다.
+model AutomationRule {
+  id                  String    @id @default(uuid()) @db.Uuid
+  organizationId      String    @db.Uuid
+  name                String    @db.VarChar(100)
+  description         String?   @db.VarChar(1000)
+  enabled             Boolean   @default(true)
+  ownerId             String    @db.Uuid
+  triggerType         String    @db.VarChar(60)
+  /// 예약: {frequency, weekdays, time} / 마감 임박: {daysBefore}
+  triggerConfig       Json      @default("{}")
+  /// [{field, op, value}] (AND)
+  conditions          Json      @default("[]")
+  /// 순서대로 실행할 작업 [{type, ...}]
+  actions             Json      @default("[]")
+  /// 웹훅 서명용 비밀값 (AES-256-GCM 암호문 — 원문은 만들 때 한 번만 보여 준다)
+  webhookSecretSealed String?
+  /// 자동 일시 중지 사유 (RATE_LIMIT 등). 다시 켜면 비운다
+  pausedReason        String?   @db.VarChar(40)
+  pausedAt            DateTime?
+  /// 예약 트리거의 다음 실행 시각
+  nextScheduledAt     DateTime?
+  lastRunAt           DateTime?
+  runCount            Int       @default(0)
+  createdById         String    @db.Uuid
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  runs AutomationRun[]
+
+  @@index([organizationId, triggerType, enabled, deletedAt])
+  @@index([triggerType, enabled, nextScheduledAt])
+  @@map("automation_rules")
+}
+
+/// 규칙 실행 기록 (일치한 사건 1건 = 1행). 90일 지나면 크론이 지운다.
+model AutomationRun {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  ruleId         String              @db.Uuid
+  status         AutomationRunStatus @default(PENDING)
+  eventType      String              @db.VarChar(60)
+  /// 같은 사건으로 두 번 실행하지 않기 위한 키 (예약 회차·마감 임박 업무). 일반 사건은 null
+  eventKey       String?             @db.VarChar(200)
+  /// 사건 내용 (트리거 필드만, 길이 제한)
+  input          Json                @default("{}")
+  /// 자동화가 만든 사건의 연쇄 깊이 (사람이 일으킨 사건 = 0)
+  depth          Int                 @default(0)
+  actorUserId    String?             @db.Uuid
+  /// 재시도 가능한 실패 횟수 (3번이면 최종 실패)
+  attempts       Int                 @default(0)
+  nextAttemptAt  DateTime?
+  /// [{index, type, status, message, ref}]
+  actionResults  Json                @default("[]")
+  error          String?             @db.VarChar(1000)
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime            @default(now())
+
+  rule AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, eventKey])
+  @@index([ruleId, createdAt(sort: Desc)])
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
+  @@map("automation_runs")
+}

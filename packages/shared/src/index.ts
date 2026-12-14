@@ -7,3 +7,4 @@ export * from './slug';
 export * from './report-period';
 export * from './goal-progress';
 export * from './depreciation';
+export * from './automations';

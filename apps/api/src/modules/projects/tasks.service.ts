@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { EntityType, Prisma, Task, TaskStatus } from '@prisma/client';
 import { TASK_STATUS_LABELS } from '@oogam/shared';
 import { ActivityService } from '../../common/activity/activity.service';
@@ -7,6 +7,8 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { AutomationEventsService } from '../automations/automation-events.service';
+import { taskPayload } from '../automations/automation-payloads';
 import { LinkDto } from './dto/project.dto';
 import { BulkPositionDto, CreateTaskDto, RecurrenceDto, TaskQueryDto, UpdateTaskDto } from './dto/task.dto';
 import { ProjectAccessService } from './project-access.service';
@@ -38,6 +40,7 @@ export class TasksService {
     private readonly projectAccess: ProjectAccessService,
     private readonly activity: ActivityService,
     private readonly notify: NotifyService,
+    @Optional() private readonly automation?: AutomationEventsService,
   ) {}
 
   /** 업무 접근 확인: 프로젝트 업무는 프로젝트 권한, 개인 업무는 작성자/담당자 */
@@ -188,6 +191,7 @@ export class TasksService {
       }
       return t;
     });
+    this.automation?.emit(auth.organizationId, 'task.created', taskPayload(task), auth.userId);
     return flatten(task);
   }
 
@@ -262,7 +266,7 @@ export class TasksService {
     const changes = ActivityService.diff(before as unknown as Record<string, unknown>, { ...data, checklist: undefined, completedAt: undefined, recurrence: undefined } as Record<string, unknown>);
     if (dto.recurrence !== undefined) changes.recurrence = { from: before.recurrence ? '반복' : null, to: dto.recurrence ? '반복' : null };
 
-    return this.prisma.$transaction(async (tx) => {
+    const saved = await this.prisma.$transaction(async (tx) => {
       let newAssignees: string[] = [];
       if (dto.assigneeIds) {
         const current = (await tx.taskAssignee.findMany({ where: { taskId: id }, select: { userId: true } })).map((a) => a.userId);
@@ -287,8 +291,10 @@ export class TasksService {
           title: `업무가 배정되었습니다: ${t.title}`, link: `/admin/my-tasks?task=${t.id}`, entityType: 'TASK', entityId: t.id,
         }, tx);
       }
-      return flatten(t);
+      return t;
     });
+    if (status && status !== before.status) this.automation?.emit(auth.organizationId, 'task.status_changed', taskPayload(saved, { fromStatus: before.status, toStatus: status, actorId: auth.userId }), auth.userId);
+    return flatten(saved);
   }
 
   async reorder(auth: AuthContext, dto: BulkPositionDto) {

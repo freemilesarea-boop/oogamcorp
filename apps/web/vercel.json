@@ -41,6 +41,14 @@
     {
       "path": "/api/v1/surveys/cron",
       "schedule": "15 * * * *"
+    },
+    {
+      "path": "/api/v1/reviews/cron",
+      "schedule": "5 0 * * *"
+    },
+    {
+      "path": "/api/v1/automations/cron",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

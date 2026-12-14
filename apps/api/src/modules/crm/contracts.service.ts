@@ -1,9 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { AutomationEventsService } from '../automations/automation-events.service';
+import { contractPayload } from '../automations/automation-payloads';
 import { daysBetween, kstToday, parseDate, toCsv, ymd } from './crm-utils';
 import { CrmRepository, type Db, type UserRef } from './crm.repository';
 import { ContractQueryDto, CreateContractDto, UpdateContractDto } from './dto/crm.dto';
@@ -66,6 +68,7 @@ export class ContractsService {
     private readonly prisma: PrismaService,
     private readonly repo: CrmRepository,
     private readonly audit: AuditService,
+    @Optional() private readonly automation?: AutomationEventsService,
   ) {}
 
   async present(auth: AuthContext, rows: ContractRow[]) {
@@ -234,7 +237,9 @@ export class ContractsService {
           await this.audit.forUser(auth, 'crm.contract.created', { entityType: 'contract', entityId: c.id, metadata: { clientId: c.clientId, number, title: c.title } }, tx);
           return c.id;
         });
-        return this.get(auth, id);
+        const out = await this.get(auth, id);
+        if (out.status === 'ACTIVE') this.automation?.emit(auth.organizationId, 'crm.contract_signed', contractPayload(out), auth.userId);
+        return out;
       } catch (e) {
         // 자동 번호가 동시에 같은 값으로 발급된 경우만 재시도
         if (!dto.number && attempt < 4 && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') continue;
@@ -278,7 +283,9 @@ export class ContractsService {
         metadata: { fields: changed, ...(dto.status && dto.status !== before.status ? { status: { from: before.status, to: dto.status } } : {}) },
       }, tx);
     });
-    return this.get(auth, id);
+    const out = await this.get(auth, id);
+    if (dto.status === 'ACTIVE' && before.status !== 'ACTIVE') this.automation?.emit(auth.organizationId, 'crm.contract_signed', contractPayload(out), auth.userId);
+    return out;
   }
 
   async remove(auth: AuthContext, id: string) {
