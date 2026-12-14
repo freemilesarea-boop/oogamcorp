@@ -1,4 +1,5 @@
 'use client';
+import { NodeSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MessageSquarePlus, X } from 'lucide-react';
@@ -12,6 +13,8 @@ interface Pending { from: number; to: number; text: string; top: number; left: n
 /** 에디터 안에서 선택된 글자 범위 (편집 화면은 에디터 선택, 읽기 전용 화면은 브라우저 선택으로 계산) */
 function currentSelection(editor: Editor): { from: number; to: number; text: string } | null {
   if (editor.isDestroyed) return null;
+  // 블록 전체 선택(블록 핸들·드래그)은 글자 선택이 아니므로 댓글 버튼을 띄우지 않는다
+  if (editor.isEditable && editor.state.selection instanceof NodeSelection) return null;
   let { from, to } = editor.state.selection;
   if (from === to || !editor.view.hasFocus()) {
     const ds = typeof window !== 'undefined' ? window.getSelection() : null;

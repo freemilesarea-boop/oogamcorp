@@ -232,8 +232,9 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
       {inlineComments && <InlineCommentButton editor={editor} pageId={pageId} canComment={inlineComments.canComment} canAnchor={inlineComments.canAnchor} />}
       {editable && (
         <>
-          <DocBubbleMenu editor={editor} onLink={() => setLinkOpen(true)} />
-          <TableMenu editor={editor} />
+          {/* 버블 메뉴는 Tiptap 이 DOM 을 옮기므로 형제 요소가 마운트/언마운트돼도 React 가 깨지지 않게 고정 래퍼로 감싼다 */}
+          <div><DocBubbleMenu editor={editor} onLink={() => setLinkOpen(true)} /></div>
+          <div><TableMenu editor={editor} /></div>
           {blockMenu && <BlockMenu editor={editor} state={blockMenu} onClose={closeBlockMenu} />}
           <LinkDialog editor={editor} open={linkOpen} onOpenChange={setLinkOpen} />
         </>
