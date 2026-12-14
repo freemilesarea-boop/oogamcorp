@@ -5,7 +5,7 @@ import { createDatabase } from '@/features/databases/api';
 import type { ViewType } from '@/features/databases/types';
 import type { SlashItem } from './slash-command';
 
-const GROUP = '데이터베이스';
+const GROUP = 'database' as const;
 
 const INLINE_KINDS: { key: string; type: ViewType; title: string; description: string; icon: SlashItem['icon']; keywords: string[] }[] = [
   { key: 'db-table', type: 'TABLE', title: '표 데이터베이스(인라인)', description: '이 문서 안에 표 형식 데이터베이스', icon: Table2, keywords: ['database', 'db', 'table', '데이터베이스', '표', '디비'] },

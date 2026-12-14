@@ -88,9 +88,9 @@ describe('CSP for storage uploads/downloads', () => {
     const csp = buildCsp('n', { dev: false, storageUrl: 'https://vhxhjgartetiizfzhqxu.supabase.co', realtimeUrl: 'https://vhxhjgartetiizfzhqxu.supabase.co' });
     expect(csp).toContain("connect-src 'self' wss://vhxhjgartetiizfzhqxu.supabase.co https://vhxhjgartetiizfzhqxu.supabase.co;");
     expect(csp).toContain("media-src 'self' blob: https://vhxhjgartetiizfzhqxu.supabase.co;");
-    expect(csp).toContain("frame-src 'self' https://vhxhjgartetiizfzhqxu.supabase.co;");
+    expect(csp).toContain("frame-src 'self' https://vhxhjgartetiizfzhqxu.supabase.co https://www.youtube-nocookie.com");
     expect(csp).toContain("object-src 'none'");
-    expect(buildCsp('n', { dev: false })).toContain("frame-src 'self';");
+    expect(buildCsp('n', { dev: false })).toContain("frame-src 'self' https://www.youtube-nocookie.com");
     expect(storageOrigin('http://insecure.example')).toBeNull();
     expect(storageOrigin('https://x.supabase.co/storage/v1')).toBe('https://x.supabase.co');
     expect(storageOrigin('nope')).toBeNull();

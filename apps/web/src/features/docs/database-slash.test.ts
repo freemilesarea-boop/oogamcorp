@@ -33,9 +33,9 @@ describe('database slash items', () => {
 
   it('lists inline kinds and the linked view under the 데이터베이스 group', () => {
     const items = databaseSlashItems('page-1');
-    expect(items.every((i) => i.group === '데이터베이스')).toBe(true);
+    expect(items.every((i) => i.group === 'database')).toBe(true);
     expect(items.map((i) => i.title)).toEqual(expect.arrayContaining(['표 데이터베이스(인라인)', '보드', '캘린더', '기존 데이터베이스 연결']));
-    expect(filterSlashItems(items, '데이터베이스').length).toBe(items.length);
+    expect(filterSlashItems(items, 'database').length).toBe(items.length);
     expect(filterSlashItems(items, 'kanban').map((i) => i.key)).toEqual(['db-board']);
   });
 

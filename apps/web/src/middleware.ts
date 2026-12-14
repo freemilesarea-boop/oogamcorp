@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { EMBED_FRAME_HOSTS } from './features/docs/extensions/embed-providers';
 
 /**
  * 1) 모든 페이지에 요청별 nonce 기반 Content-Security-Policy 적용 (공개 사이트 + 관리자)
@@ -41,8 +42,8 @@ export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string
     'base-uri': ["'self'"],
     'form-action': ["'self'"],
     'frame-ancestors': ["'none'"],
-    // PDF 블록: 같은 출처 API(로컬) 또는 스토리지 서명 URL 을 브라우저 내장 PDF 뷰어로 표시
-    'frame-src': ["'self'", ...(storage ? [storage] : [])],
+    // PDF 블록(같은 출처·스토리지 서명 URL) + 문서 임베드 블록(YouTube·Vimeo·Google 지도·Figma·Loom)의 정확한 호스트만 허용
+    'frame-src': ["'self'", ...(storage ? [storage] : []), ...EMBED_FRAME_HOSTS],
     'worker-src': ["'self'", 'blob:'],
     'manifest-src': ["'self'"],
   };
@@ -146,6 +147,8 @@ const WORKSPACE_API_PATHS = [
   /^\/api\/v1\/automations(\/|$)/,
   // 13단계: 문서 공개 웹 공유(인증 없음 — 토큰·만료·비밀번호·요청 제한은 API 가 강제)
   /^\/api\/v1\/share(\/|$)/,
+  // 13단계: 문서 웹 북마크 링크 미리보기
+  /^\/api\/v1\/link-preview(\/|$)/,
 ];
 /** 13단계: 문서 공개 웹 공유 화면 (/s/<토큰>) — 문서 기능이 있는 배포에서만 */
 const SHARE_PAGE = /^\/s(\/|$)/;

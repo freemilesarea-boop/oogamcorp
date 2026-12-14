@@ -3,10 +3,10 @@ import type { SlashItem } from '../extensions/slash-command';
 
 export type MediaPickKind = 'image' | 'gallery' | 'video' | 'audio' | 'pdf' | 'file' | 'camera';
 
-/** 슬래시 메뉴 "미디어" 그룹 항목 (group 은 슬래시 메뉴 그룹화가 들어오면 사용된다) */
-export function mediaSlashItems(onPick: (kind: MediaPickKind) => void): (SlashItem & { group: string })[] {
-  const g = '미디어';
-  const items: (SlashItem & { group: string })[] = [
+/** 슬래시 메뉴 "미디어" 그룹 항목  */
+export function mediaSlashItems(onPick: (kind: MediaPickKind) => void): SlashItem[] {
+  const g = 'media' as const;
+  const items: SlashItem[] = [
     { group: g, key: 'image', title: '이미지', description: '사진 업로드 (크기 조절·캡션·확대)', keywords: ['image', 'picture', 'photo', 'img', '이미지', '사진', '그림'], icon: ImageIcon, run: () => onPick('image') },
     { group: g, key: 'gallery', title: '갤러리', description: '여러 장의 사진을 격자로', keywords: ['gallery', 'images', 'album', '갤러리', '앨범', '사진'], icon: Images, run: () => onPick('gallery') },
     { group: g, key: 'video', title: '동영상', description: '동영상 파일 업로드 (최대 용량은 관리자 설정)', keywords: ['video', 'movie', 'mp4', 'mov', '동영상', '영상', '비디오'], icon: Video, run: () => onPick('video') },

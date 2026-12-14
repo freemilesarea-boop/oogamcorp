@@ -1,4 +1,5 @@
 import { mergeAttributes, Node } from '@tiptap/react';
+import { applyBlockDomAttrs } from './block-attrs';
 
 declare module '@tiptap/react' {
   interface Commands<ReturnType> {
@@ -45,6 +46,7 @@ export const Callout = Node.create({
       let current = node;
       const dom = document.createElement('div');
       dom.setAttribute('data-type', 'callout');
+      applyBlockDomAttrs(dom, node.attrs);
       const emoji = document.createElement('button');
       emoji.type = 'button';
       emoji.contentEditable = 'false';
@@ -70,6 +72,7 @@ export const Callout = Node.create({
           if (updated.type !== current.type) return false;
           current = updated;
           emoji.textContent = updated.attrs.emoji;
+          applyBlockDomAttrs(dom, updated.attrs);
           return true;
         },
       };

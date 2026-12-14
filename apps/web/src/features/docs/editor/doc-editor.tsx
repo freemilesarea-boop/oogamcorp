@@ -1,17 +1,21 @@
 'use client';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, apiGet, type Paginated } from '@/lib/api';
 import { useDirectory, type DirectoryUser } from '@/lib/directory';
 import { buildExtensions, type CollabProvider } from '../extensions';
 import type { MentionItem } from '../extensions/mention';
-import { slashItems } from '../extensions/slash-command';
+import { slashItems, sortSlashItems } from '../extensions/slash-command';
 import { databaseSlashItems } from '../extensions/database-slash';
 import { mediaSlashItems, useMediaUpload } from '../media';
 import { type DocJson, type DocListItem } from '../api';
-import { EditorToolbar } from './toolbar';
+import { BLOCK_ANCHOR_PREFIX } from '../extensions/block-attrs';
 import { InlineCommentButton } from '../inline-comments/inline-comment-button';
+import { BlockMenu, type BlockMenuState } from './block-menu';
+import { DocBubbleMenu } from './bubble-menu';
+import { TableMenu } from './table-menu';
+import { EditorToolbar, LinkDialog } from './toolbar';
 
 export type SaveStatus =
   | { kind: 'idle' }
@@ -114,9 +118,20 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
 
   const { pick } = media;
   const openUpload = useCallback((kind: 'image' | 'file') => pick(kind), [pick]);
+  const [blockMenu, setBlockMenu] = useState<BlockMenuState | null>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const openBlockMenu = useCallback((pos: number, r: DOMRect) => setBlockMenu({ pos, anchor: { left: r.left, top: r.top, bottom: r.bottom } }), []);
+  const closeBlockMenu = useCallback(() => setBlockMenu(null), []);
 
   const extensions = useMemo(
-    () => buildExtensions({ collab: collab ?? undefined, getSlashItems: editable ? () => [...slashItems(openUpload).filter((i) => i.key !== 'image' && i.key !== 'file'), ...mediaSlashItems(pick), ...databaseSlashItems(pageId)] : undefined, mention: editable ? mention : { search: () => [], onOpenPage: mention.onOpenPage } }),
+    () => buildExtensions({
+      collab: collab ?? undefined,
+      getSlashItems: editable
+        ? () => sortSlashItems([...slashItems(openUpload).filter((i) => i.key !== 'image' && i.key !== 'file'), ...mediaSlashItems(pick), ...databaseSlashItems(pageId)])
+        : undefined,
+      mention: editable ? mention : { search: () => [], onOpenPage: mention.onOpenPage },
+      blocks: { blockMenu: editable ? openBlockMenu : undefined, onOpenPage: mention.onOpenPage },
+    }),
     // 확장 구성은 모드가 바뀔 때만 다시 만든다
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [collab?.provider, editable],
@@ -139,6 +154,15 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
           media.handleFiles(files, { pos: at?.pos });
           return true;
         },
+        handleKeyDown: (_view, event) => {
+          // Ctrl/⌘+K: 링크
+          if (editable && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+            event.preventDefault();
+            setLinkOpen(true);
+            return true;
+          }
+          return false;
+        },
         handlePaste: (_view, event) => {
           const files = Array.from(event.clipboardData?.files ?? []);
           if (!files.length || !editable) return false;
@@ -158,6 +182,24 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
   useEffect(() => {
     editor?.setEditable(editable);
   }, [editor, editable]);
+
+  // 블록 링크(#blk-xxxx)로 들어오면 해당 블록으로 스크롤 (협업 모드는 내용이 늦게 오므로 잠시 재시도)
+  useEffect(() => {
+    if (!editor || typeof window === 'undefined') return;
+    const hash = decodeURIComponent(window.location.hash.slice(1));
+    if (!hash.startsWith(BLOCK_ANCHOR_PREFIX)) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      const el = document.getElementById(hash);
+      if (el || ++tries > 20) clearInterval(timer);
+      if (el) {
+        el.scrollIntoView({ block: 'center' });
+        el.classList.add('doc-block-flash');
+        setTimeout(() => el.classList.remove('doc-block-flash'), 2000);
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [editor]);
 
   // 충돌 해결: 현재 서버 버전을 기준으로 내 내용 덮어쓰기
   useEffect(() => {
@@ -188,6 +230,14 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
       {editable && <EditorToolbar editor={editor} onUpload={openUpload} collab={!!collab} />}
       <EditorContent editor={editor} />
       {inlineComments && <InlineCommentButton editor={editor} pageId={pageId} canComment={inlineComments.canComment} canAnchor={inlineComments.canAnchor} />}
+      {editable && (
+        <>
+          <DocBubbleMenu editor={editor} onLink={() => setLinkOpen(true)} />
+          <TableMenu editor={editor} />
+          {blockMenu && <BlockMenu editor={editor} state={blockMenu} onClose={closeBlockMenu} />}
+          <LinkDialog editor={editor} open={linkOpen} onOpenChange={setLinkOpen} />
+        </>
+      )}
       {editable && media.input}
     </div>
   );

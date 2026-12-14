@@ -1,5 +1,6 @@
 import { mergeAttributes, Node } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
+import { applyBlockDomAttrs } from './block-attrs';
 
 declare module '@tiptap/react' {
   interface Commands<ReturnType> {
@@ -99,6 +100,7 @@ export const Toggle = Node.create({
       const dom = document.createElement('div');
       dom.setAttribute('data-type', 'toggle');
       dom.setAttribute('data-open', node.attrs.open ? 'true' : 'false');
+      applyBlockDomAttrs(dom, node.attrs);
       const button = document.createElement('button');
       button.type = 'button';
       button.contentEditable = 'false';
@@ -132,6 +134,7 @@ export const Toggle = Node.create({
           if (updated.type !== current.type) return false;
           current = updated;
           dom.setAttribute('data-open', updated.attrs.open ? 'true' : 'false');
+          applyBlockDomAttrs(dom, updated.attrs);
           syncLabel();
           return true;
         },
