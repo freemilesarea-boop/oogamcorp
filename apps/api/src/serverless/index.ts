@@ -69,6 +69,7 @@ import { ReservationsModule } from '../modules/reservations/reservations.module'
 import { SurveysModule } from '../modules/surveys/surveys.module';
 import { AssetsModule } from '../modules/assets/assets.module';
 import { ReviewsModule } from '../modules/reviews/reviews.module';
+import { AutomationsModule } from '../modules/automations/automations.module';
 
 /** 큐 없음: 이메일 작업은 기록만 생략 (인앱 알림은 DB 에 정상 저장) */
 @Injectable()
@@ -140,6 +141,8 @@ class NoQueueModule {}
     ...(backofficeEnabled() ? [AssetsModule] : []),
     // 12단계: 인사평가·피드백 (인사 정보) — NEXT_PUBLIC_BACKOFFICE_ENABLED=1 일 때만
     ...(backofficeEnabled() ? [ReviewsModule] : []),
+    // 12단계: 업무 자동화 규칙 (워크스페이스 기능 — 백오피스 트리거는 해당 기능이 켜진 배포에서만 동작)
+    AutomationsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

@@ -14,6 +14,6 @@ import { GoogleCalendarService } from './google/google-calendar.service';
   imports: [ProjectsModule],
   controllers: [GoogleCalendarController, CalendarController, CalendarSyncController, CalendarFeedPublicController],
   providers: [CalendarService, CalendarSyncService, CalendarResourcesService, GoogleApi, GoogleCalendarService],
-  exports: [GoogleCalendarService],
+  exports: [GoogleCalendarService, CalendarService],
 })
 export class CalendarModule {}

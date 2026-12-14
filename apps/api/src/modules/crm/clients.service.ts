@@ -1,10 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { fromMinor, toMinor } from '@oogam/shared';
 import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { AutomationEventsService } from '../automations/automation-events.service';
 import { contractInclude, ContractsService } from './contracts.service';
 import { formatBusinessNumber, normalizeBusinessNumber, normalizeTags, toCsv } from './crm-utils';
 import { CrmRepository, type Db } from './crm.repository';
@@ -36,6 +37,7 @@ export class ClientsService {
     private readonly repo: CrmRepository,
     private readonly contracts: ContractsService,
     private readonly audit: AuditService,
+    @Optional() private readonly automation?: AutomationEventsService,
   ) {}
 
   private async present(rows: ClientRow[]) {
@@ -238,7 +240,7 @@ export class ClientsService {
     await this.repo.assertOwner(auth, dto.ownerId);
     await this.repo.assertBusinessUnit(auth, dto.businessUnitId);
     await this.assertParent(auth, dto.parentId);
-    const id = await this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const c = await tx.client.create({
         data: {
           organizationId: auth.organizationId,
@@ -260,9 +262,10 @@ export class ClientsService {
         },
       });
       await this.audit.forUser(auth, 'crm.client.created', { entityType: 'client', entityId: c.id, metadata: { name: c.name, kind: c.kind } }, tx);
-      return c.id;
+      return c;
     });
-    return this.get(auth, id);
+    this.automation?.emit(auth.organizationId, 'crm.client_created', { clientId: created.id, name: created.name, kind: created.kind, ownerId: created.ownerId, creatorId: auth.userId }, auth.userId);
+    return this.get(auth, created.id);
   }
 
   async update(auth: AuthContext, id: string, dto: UpdateClientDto) {

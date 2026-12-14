@@ -1,6 +1,6 @@
--- 12단계: 인사평가·피드백 (백오피스 — NEXT_PUBLIC_BACKOFFICE_ENABLED=1 배포에서만 모듈이 올라가지만 grant 는 무관)
+-- 12단계: 인사평가·피드백, 업무 자동화 규칙 (마이그레이션 20261216100000_reviews, 20261216101000_automations 적용 후 실행)
 -- oogam_app_phase11.sql 다음에 실행한다.
--- 순서: ① 마이그레이션 20261216100000_reviews 적용 → ② 이 파일 실행.
+-- 순서: ① 마이그레이션 20261216100000_reviews, 20261216101000_automations 적용 → ② 이 파일 실행.
 
 -- ───── reviews/* 의 Prisma 사용 내역
 -- 평가 양식: 생성·수정·보관/복원(UPDATE archivedAt), 삭제 없음
@@ -23,6 +23,12 @@ grant select, insert, update on oogam.feedback_requests to oogam_app;
 grant select, insert, update on oogam.one_on_ones to oogam_app;
 
 -- 알림·감사 로그·목표(OKR 결과 블록 읽기)는 기존 grant 를 그대로 쓴다.
+
+-- ───── 업무 자동화 규칙 — automations/* 의 Prisma 사용 내역
+-- 규칙: 생성·수정·활성 전환·소프트 삭제(UPDATE). 직접 삭제 없음
+grant select, insert, update on oogam.automation_rules to oogam_app;
+-- 실행 기록: 기록·상태 갱신·재시도, 90일 지난 기록은 크론이 삭제
+grant select, insert, update, delete on oogam.automation_runs to oogam_app;
 
 -- RLS 정책 재계산 (oogam_app_workspace.sql 과 동일 규칙)
 do $$

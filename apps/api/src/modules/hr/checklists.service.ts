@@ -1,9 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, type ChecklistKind } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { AutomationEventsService } from '../automations/automation-events.service';
 import { addDaysYmd, memberInfos, ymd } from './hr-common';
 import type { ChecklistQueryDto, CreateTemplateDto, StartChecklistDto, TemplateItemDto, UpdateTemplateDto } from './hr.dto';
 
@@ -58,6 +59,7 @@ export class ChecklistsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
+    @Optional() private readonly automation?: AutomationEventsService,
   ) {}
 
   // ───────────── 양식 ─────────────
@@ -158,6 +160,7 @@ export class ChecklistsService {
       include: { items: true },
     });
     await this.audit.forUser(auth, 'hr.checklist.started', { entityType: 'employee_checklist', entityId: checklist.id, metadata: { kind: dto.kind, userId: dto.userId, templateId: template.id, items: items.length } });
+    if (dto.kind === 'ONBOARDING') this.automation?.emit(auth.organizationId, 'hr.employee_joined', { userId: dto.userId, name: subject.name, departmentName: subject.department ?? null, startDate: dto.startDate }, auth.userId);
 
     const counts = new Map<string, number>();
     for (const it of checklist.items) if (it.assigneeId) counts.set(it.assigneeId, (counts.get(it.assigneeId) ?? 0) + 1);

@@ -110,6 +110,8 @@ const WORKSPACE_ADMIN_PATHS = [
   /^\/admin\/reservations(\/|$)/,
   // 11단계: 사내 설문·투표
   /^\/admin\/surveys(\/|$)/,
+  // 12단계: 업무 자동화 규칙
+  /^\/admin\/automations(\/|$)/,
 ];
 const WORKSPACE_API_PATHS = [
   /^\/api\/v1\/(announcements|audit-logs|calendar|comments|dashboard|databases|departments|directory|documents|employees|files|integrations|messenger|projects|reports|search|settings|tasks|workspaces)(\/|$)/,
@@ -118,6 +120,8 @@ const WORKSPACE_API_PATHS = [
   /^\/api\/v1\/reservations(\/|$)/,
   // 11단계: 사내 설문·투표 (크론 /api/v1/surveys/cron 포함)
   /^\/api\/v1\/surveys(\/|$)/,
+  // 12단계: 업무 자동화 규칙 (크론 /api/v1/automations/cron 포함)
+  /^\/api\/v1\/automations(\/|$)/,
 ];
 /** 전자결재·재무·근태 (NEXT_PUBLIC_BACKOFFICE_ENABLED=1, 워크스페이스가 켜진 배포에서만) */
 const BACKOFFICE_ADMIN_PATHS = [/^\/admin\/(approvals|finance|attendance|leave)(\/|$)/, /^\/admin\/crm(\/|$)/, /^\/admin\/(hr|me)(\/|$)/, /^\/admin\/assets(\/|$)/, /^\/admin\/reviews(\/|$)/];
