@@ -28,6 +28,14 @@ enum FileScanStatus {
   ERROR
 }
 
+/// 대용량 직접 업로드 상태 (13단계)
+enum FileUploadStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
 enum EmploymentStatus {
   ACTIVE
   ON_LEAVE
@@ -761,30 +769,60 @@ model Comment {
 }
 
 model File {
-  id             String         @id @default(uuid()) @db.Uuid
-  organizationId String         @db.Uuid
-  storageKey     String         @unique
-  originalName   String
-  mimeType       String
-  size           Int
-  checksum       String?
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @db.Uuid
+  storageKey       String         @unique
+  originalName     String
+  mimeType         String
+  size             Int
+  checksum         String?
   /// 업로드 시 매직 바이트로 판별한 실제 형식
-  detectedMime   String?
-  scanStatus     FileScanStatus @default(SKIPPED)
-  scanEngine     String?
-  scannedAt      DateTime?
-  targetType     EntityType?
-  targetId       String?        @db.Uuid
-  uploadedById   String         @db.Uuid
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  deletedAt      DateTime?
+  detectedMime     String?
+  scanStatus       FileScanStatus @default(SKIPPED)
+  scanEngine       String?
+  scannedAt        DateTime?
+  targetType       EntityType?
+  targetId         String?        @db.Uuid
+  uploadedById     String         @db.Uuid
+  /// 다운로드(첨부 저장) 횟수 — 보기(inline)는 세지 않는다
+  downloadCount    Int            @default(0)
+  lastDownloadedAt DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
 
   @@index([organizationId, targetType, targetId])
   @@index([uploadedById])
   // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
   @@index([originalName(ops: raw("gin_trgm_ops"))], type: Gin, map: "files_originalName_trgm_idx")
   @@map("files")
+}
+
+/// 대용량 파일 직접 업로드 세션: 서버가 서명된 업로드 대상을 발급 → 브라우저가 스토리지로 직접 업로드 → 완료 검증 후 File 생성.
+/// 완료되지 않은 업로드는 files.cleanup 크론이 오브젝트와 함께 정리한다.
+model FileUpload {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  storageKey     String           @unique
+  originalName   String
+  mimeType       String
+  declaredSize   Int
+  targetType     EntityType?
+  targetId       String?          @db.Uuid
+  uploadedById   String           @db.Uuid
+  /// 업로드 방식: supabase-tus / supabase-put / s3-put / local
+  method         String
+  status         FileUploadStatus @default(PENDING)
+  fileId         String?          @db.Uuid
+  error          String?
+  expiresAt      DateTime
+  completedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([status, expiresAt])
+  @@index([uploadedById])
+  @@map("file_uploads")
 }
 
 /// 엔터티 간 범용 연결 (프로젝트-문서, 업무-문서 등)

@@ -49,6 +49,10 @@
     {
       "path": "/api/v1/automations/cron",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/v1/files/cron",
+      "schedule": "40 19 * * *"
     }
   ]
 }

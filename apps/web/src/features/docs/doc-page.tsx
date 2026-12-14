@@ -1,7 +1,7 @@
 'use client';
 import * as Popover from '@radix-ui/react-popover';
 import {
-  AlertTriangle, Check, CloudOff, Copy, FilePlus2, History, ImagePlus, LayoutTemplate, Link2, Loader2, Lock, MessageSquare, MoreHorizontal, Share2, SmilePlus, Star, Trash2, Users, Wifi, X,
+  AlertTriangle, Check, CloudOff, Copy, FilePlus2, History, ImagePlus, LayoutTemplate, Link2, Loader2, Lock, MessageSquare, MoreHorizontal, Paperclip, Share2, SmilePlus, Star, Trash2, Users, Wifi, X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
@@ -254,6 +254,9 @@ function DocHeader({
                 <FilePlus2 /> 하위 문서 추가
               </DropdownMenuItem>
             )}
+            <DropdownMenuItem onSelect={() => router.push(`/admin/docs?view=files&pageId=${doc.id}`)}>
+              <Paperclip /> 파일 모아보기
+            </DropdownMenuItem>
             {can('docs.write') && (
               <DropdownMenuItem onSelect={() => duplicate.mutate({ id: doc.id, includeChildren: false }, { onSuccess: (r) => router.push(`/admin/docs/${r.id}`), onError })}>
                 <Copy /> 복제

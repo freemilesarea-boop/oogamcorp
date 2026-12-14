@@ -1,6 +1,5 @@
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
-import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
 import Table from '@tiptap/extension-table';
@@ -13,6 +12,7 @@ import type { Extensions } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import type { Awareness } from 'y-protocols/awareness';
 import type * as Y from 'yjs';
+import { mediaExtensions } from '../media';
 import { Callout } from './callout';
 import { FileAttachment } from './file-attachment';
 import { buildMention, MentionView, type MentionOptionsExtra } from './mention';
@@ -55,7 +55,8 @@ export function buildExtensions(opts: BuildOptions = {}): Extensions {
     TableRow,
     TableHeader,
     TableCell,
-    Image.configure({ inline: false, allowBase64: false }),
+    // 이미지(크기 조절·정렬·캡션)·갤러리·동영상·오디오·PDF 블록 + 업로드 자리 표시 (13단계 media/)
+    ...mediaExtensions(),
     Link.configure({
       openOnClick: false,
       autolink: true,

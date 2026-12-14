@@ -22,6 +22,12 @@ export interface AppConfig {
     s3SecretKey?: string;
     s3ForcePathStyle: boolean;
     maxUploadMb: number;
+    /** 13단계: 브라우저 직접 업로드(서명 URL) 최대 크기 */
+    maxLargeUploadMb: number;
+    /** 직접 업로드 완료 시 전체 내용을 읽어 검사하는 크기 상한. 넘으면 앞부분 서명 + 형식별 구조 검사 + 스트리밍 악성코드 검사 */
+    largeInspectMb: number;
+    /** 서명 다운로드 URL 수명(초) */
+    signedUrlTtlSec: number;
     supabaseUrl?: string;
     supabaseKey?: string;
     supabaseBucket: string;
@@ -99,6 +105,9 @@ export function loadConfig(): AppConfig {
       s3SecretKey: process.env.S3_SECRET_KEY || undefined,
       s3ForcePathStyle: bool(process.env.S3_FORCE_PATH_STYLE, true),
       maxUploadMb: Number(process.env.MAX_UPLOAD_MB ?? 25),
+      maxLargeUploadMb: Number(process.env.MAX_LARGE_UPLOAD_MB ?? 500),
+      largeInspectMb: Number(process.env.LARGE_UPLOAD_INSPECT_MB ?? 50),
+      signedUrlTtlSec: Number(process.env.FILE_SIGNED_URL_TTL_SEC ?? 300),
       supabaseUrl: process.env.SUPABASE_URL || undefined,
       supabaseKey: process.env.SUPABASE_SERVICE_ROLE_KEY || undefined,
       supabaseBucket: process.env.SUPABASE_FILES_BUCKET ?? 'oogam-files',

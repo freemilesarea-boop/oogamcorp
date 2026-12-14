@@ -4,8 +4,10 @@ import { NextResponse, type NextRequest } from 'next/server';
  * 1) 모든 페이지에 요청별 nonce 기반 Content-Security-Policy 적용 (공개 사이트 + 관리자)
  * 2) 관리자 영역: 세션 쿠키가 없으면 로그인으로 리다이렉트 (UX 용, 실제 인증·권한은 API 가 강제)
  */
-export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string; realtimeUrl?: string; https?: boolean }) {
+export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string; realtimeUrl?: string; https?: boolean; storageUrl?: string }) {
   const connect = ["'self'"];
+  // 파일 직접 업로드·서명 다운로드(동영상·PDF 미리보기)용 스토리지 출처 (https 만)
+  const storage = storageOrigin(opts.storageUrl);
   // 메신저 실시간 신호(Supabase Realtime 웹소켓) — 내용 없는 '새 소식' 신호만 오간다
   if (opts.realtimeUrl) {
     try {
@@ -23,6 +25,7 @@ export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string
       /* 잘못된 설정은 무시 */
     }
   }
+  if (storage) connect.push(storage);
   if (opts.dev) connect.push('ws:', 'wss:');
   const directives: Record<string, string[]> = {
     'default-src': ["'self'"],
@@ -33,12 +36,13 @@ export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string
     'img-src': ["'self'", 'data:', 'blob:', 'https:'],
     'font-src': ["'self'", 'data:', 'https://cdn.jsdelivr.net'],
     'connect-src': connect,
-    'media-src': ["'self'", 'blob:'],
+    'media-src': ["'self'", 'blob:', ...(storage ? [storage] : [])],
     'object-src': ["'none'"],
     'base-uri': ["'self'"],
     'form-action': ["'self'"],
     'frame-ancestors': ["'none'"],
-    'frame-src': ["'none'"],
+    // PDF 블록: 같은 출처 API(로컬) 또는 스토리지 서명 URL 을 브라우저 내장 PDF 뷰어로 표시
+    'frame-src': ["'self'", ...(storage ? [storage] : [])],
     'worker-src': ["'self'", 'blob:'],
     'manifest-src': ["'self'"],
   };
@@ -46,6 +50,24 @@ export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string
   // HTTPS 로 서비스될 때만 (HTTP 스테이징에서 하위 리소스가 https 로 강제 전환되어 깨지는 것 방지)
   if (opts.https) parts.push('upgrade-insecure-requests');
   return parts.join('; ');
+}
+
+/** 스토리지 출처: https 이고 경로 없는 origin 만 허용 */
+export function storageOrigin(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 파일 스토리지 공개 출처 — STORAGE_PUBLIC_ORIGIN 우선, supabase 드라이버는 SUPABASE_URL */
+function storageUrlFromEnv(): string | undefined {
+  if (process.env.STORAGE_PUBLIC_ORIGIN) return process.env.STORAGE_PUBLIC_ORIGIN;
+  if (process.env.STORAGE_DRIVER === 'supabase') return process.env.SUPABASE_URL;
+  return undefined;
 }
 
 /** 상수 시간 문자열 비교 (Edge 런타임) */
@@ -184,7 +206,7 @@ export function middleware(req: NextRequest) {
 
   const nonce = btoa(crypto.randomUUID());
   const https = req.headers.get('x-forwarded-proto') === 'https' || req.nextUrl.protocol === 'https:';
-  const csp = buildCsp(nonce, { dev: process.env.NODE_ENV !== 'production', collabUrl: process.env.NEXT_PUBLIC_COLLAB_URL, realtimeUrl: workspaceEnabled() ? process.env.SUPABASE_URL : undefined, https });
+  const csp = buildCsp(nonce, { dev: process.env.NODE_ENV !== 'production', collabUrl: process.env.NEXT_PUBLIC_COLLAB_URL, realtimeUrl: workspaceEnabled() ? process.env.SUPABASE_URL : undefined, https, storageUrl: storageUrlFromEnv() });
   const headers = new Headers(req.headers);
   headers.set('x-nonce', nonce);
   headers.set('Content-Security-Policy', csp);
