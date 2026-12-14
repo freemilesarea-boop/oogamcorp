@@ -5,8 +5,21 @@ import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@
 import {
   ChevronRight, Code2, File, Heading1, Heading2, Heading3, Image as ImageIcon, List, ListChecks, ListOrdered, Megaphone, Minus, Quote, Table, Type,
 } from 'lucide-react';
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { SLASH_PROVIDERS, type SlashContext } from './slash-registry';
+import { pushRecent, readRecent, searchSlashItems } from './slash-search';
+
+/** 슬래시 메뉴 묶음 (표시 순서) */
+export const SLASH_GROUPS = [
+  { key: 'basic', label: '기본 블록' },
+  { key: 'media', label: '미디어' },
+  { key: 'database', label: '데이터베이스' },
+  { key: 'advanced', label: '고급' },
+] as const;
+export type SlashGroup = (typeof SLASH_GROUPS)[number]['key'];
+/** 기존 항목의 묶음 (지정이 없으면 기본 블록) */
+const DEFAULT_GROUP: Record<string, SlashGroup> = { image: 'media', file: 'media', table: 'advanced', code: 'advanced' };
 
 export interface SlashItem {
   key: string;
@@ -15,11 +28,13 @@ export interface SlashItem {
   keywords: string[];
   icon: typeof Type;
   run: (editor: Editor) => void;
+  /** 메뉴 묶음 (기본값: 기본 블록) */
+  group?: SlashGroup;
 }
 
 /** 블록 선택 항목. 이미지/파일은 업로드 콜백을 사용 */
 export function slashItems(onUpload: (kind: 'image' | 'file') => void): SlashItem[] {
-  return [
+  const base: SlashItem[] = [
     { key: 'text', title: '텍스트', description: '일반 문단', keywords: ['text', 'paragraph', '본문', '문단'], icon: Type, run: (e) => e.chain().focus().setParagraph().run() },
     { key: 'h1', title: '제목 1', description: '큰 제목', keywords: ['h1', 'heading', '제목'], icon: Heading1, run: (e) => e.chain().focus().setHeading({ level: 1 }).run() },
     { key: 'h2', title: '제목 2', description: '중간 제목', keywords: ['h2', 'heading', '제목'], icon: Heading2, run: (e) => e.chain().focus().setHeading({ level: 2 }).run() },
@@ -36,21 +51,29 @@ export function slashItems(onUpload: (kind: 'image' | 'file') => void): SlashIte
     { key: 'image', title: '이미지', description: '이미지 업로드', keywords: ['image', 'picture', 'photo', '이미지', '사진'], icon: ImageIcon, run: () => onUpload('image') },
     { key: 'file', title: '파일', description: '파일 첨부', keywords: ['file', 'attachment', '파일', '첨부'], icon: File, run: () => onUpload('file') },
   ];
+  return assembleSlashItems(base, { onUpload });
 }
 
-export function filterSlashItems(items: SlashItem[], query: string): SlashItem[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return items;
-  return items.filter((i) => i.title.toLowerCase().includes(q) || i.keywords.some((k) => k.includes(q)));
+/** 기본 항목 + 다른 모듈이 등록한 항목(slash-registry.ts) → 묶음 순서로 정렬 */
+export function assembleSlashItems(base: SlashItem[], ctx: SlashContext): SlashItem[] {
+  const all = [...base, ...SLASH_PROVIDERS.flatMap((p) => p(ctx))].map((i) => ({ ...i, group: i.group ?? DEFAULT_GROUP[i.key] ?? 'basic' }));
+  const order = (g: SlashGroup) => SLASH_GROUPS.findIndex((x) => x.key === g);
+  return all.map((item, idx) => ({ item, idx })).sort((a, b) => order(a.item.group) - order(b.item.group) || a.idx - b.idx).map((x) => x.item);
+}
+
+/** 검색어로 거르기 (한글 초성·퍼지, 최근 사용 우선) */
+export function filterSlashItems(items: SlashItem[], query: string, recent: string[] = readRecent()): SlashItem[] {
+  return searchSlashItems(items, query, recent);
 }
 
 interface MenuHandle {
   onKeyDown: (e: KeyboardEvent) => boolean;
 }
 
-const SlashMenu = forwardRef<MenuHandle, { items: SlashItem[]; command: (item: SlashItem) => void }>(function SlashMenu({ items, command }, ref) {
+const SlashMenu = forwardRef<MenuHandle, { items: SlashItem[]; query: string; command: (item: SlashItem) => void }>(function SlashMenu({ items, query, command }, ref) {
   const [index, setIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const headers = useMemo(() => sectionHeaders(items, query), [items, query]);
   useEffect(() => setIndex(0), [items]);
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -70,28 +93,48 @@ const SlashMenu = forwardRef<MenuHandle, { items: SlashItem[]; command: (item: S
         <p className="px-2 py-3 text-center text-xs text-muted-foreground">일치하는 블록이 없습니다</p>
       ) : (
         items.map((item, i) => (
-          <button
-            key={item.key}
-            type="button"
-            role="option"
-            aria-selected={i === index}
-            data-index={i}
-            onMouseEnter={() => setIndex(i)}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => command(item)}
-            className={cn('flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm', i === index && 'bg-muted')}
-          >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background"><item.icon className="size-4" /></span>
-            <span className="min-w-0">
-              <span className="block font-medium">{item.title}</span>
-              <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
-            </span>
-          </button>
+          <SlashRow key={item.key} header={headers[i]}>
+            <button
+              type="button"
+              role="option"
+              aria-selected={i === index}
+              data-index={i}
+              onMouseEnter={() => setIndex(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => command(item)}
+              className={cn('flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm', i === index && 'bg-muted')}
+            >
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background"><item.icon className="size-4" /></span>
+              <span className="min-w-0">
+                <span className="block font-medium">{item.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
+              </span>
+            </button>
+          </SlashRow>
         ))
       )}
     </div>
   );
 });
+
+/** 묶음 제목 목록: 검색어가 없으면 최근 사용 → 묶음별, 있으면 '검색 결과' 하나 */
+function sectionHeaders(items: SlashItem[], query: string): (string | null)[] {
+  if (query.trim()) return items.map((_, i) => (i === 0 ? '검색 결과' : null));
+  const recent = new Set(readRecent());
+  let n = 0;
+  while (n < items.length && recent.has(items[n].key)) n++;
+  const labels = items.map((it, idx) => (idx < n ? '최근 사용' : (SLASH_GROUPS.find((g) => g.key === it.group)?.label ?? '기본 블록')));
+  return labels.map((l, i) => (i === 0 || labels[i - 1] !== l ? l : null));
+}
+
+function SlashRow({ header, children }: { header: string | null; children: React.ReactNode }) {
+  return (
+    <>
+      {header && <p className="px-2 pb-1 pt-2 text-[11px] font-medium text-muted-foreground first:pt-1" role="presentation">{header}</p>}
+      {children}
+    </>
+  );
+}
 
 /** "/" 입력 시 블록 선택 메뉴 (@tiptap/suggestion 기반, 별도 팝업 라이브러리 없이 고정 위치 렌더링) */
 export const SlashCommand = Extension.create<{ getItems: () => SlashItem[] }>({
@@ -113,6 +156,7 @@ export const SlashCommand = Extension.create<{ getItems: () => SlashItem[] }>({
         },
         items: ({ query }) => filterSlashItems(getItems(), query),
         command: ({ editor, range, props }: { editor: Editor; range: Range; props: SlashItem }) => {
+          pushRecent(props.key);
           editor.chain().focus().deleteRange(range).run();
           props.run(editor);
         },
@@ -132,12 +176,12 @@ export const SlashCommand = Extension.create<{ getItems: () => SlashItem[] }>({
               container.style.position = 'fixed';
               container.style.zIndex = '70';
               document.body.appendChild(container);
-              renderer = new ReactRenderer(SlashMenu, { props: { items: props.items, command: props.command }, editor: props.editor });
+              renderer = new ReactRenderer(SlashMenu, { props: { items: props.items, query: props.query, command: props.command }, editor: props.editor });
               container.appendChild(renderer.element);
               place(props);
             },
             onUpdate: (props) => {
-              renderer?.updateProps({ items: props.items, command: props.command });
+              renderer?.updateProps({ items: props.items, query: props.query, command: props.command });
               place(props);
             },
             onKeyDown: (props: SuggestionKeyDownProps) => {

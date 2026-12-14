@@ -49,6 +49,7 @@ import { DashboardModule } from '../modules/dashboard/dashboard.module';
 import { DatabasesModule } from '../modules/databases/databases.module';
 import { DirectoryModule } from '../modules/directory/directory.module';
 import { DocumentsModule } from '../modules/documents/documents.module';
+import { LinkPreviewModule } from '../modules/link-preview/link-preview.module';
 import { EmployeesModule } from '../modules/employees/employees.module';
 import { FilesModule } from '../modules/files/files.module';
 import { HrModule } from '../modules/hr/hr.module';
@@ -108,6 +109,7 @@ class NoQueueModule {}
     TeamsModule,
     WorkspacesModule,
     DocumentsModule,
+    LinkPreviewModule,
     CommentsModule,
     FilesModule,
     AnnouncementsModule,

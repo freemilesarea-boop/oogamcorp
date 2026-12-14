@@ -96,7 +96,7 @@ function TableAction({ onClick, children }: { onClick: () => void; children: Rea
   );
 }
 
-function LinkDialog({ editor, open, onOpenChange }: { editor: Editor; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function LinkDialog({ editor, open, onOpenChange }: { editor: Editor; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {

@@ -4,8 +4,6 @@ import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
 import Table from '@tiptap/extension-table';
-import TableCell from '@tiptap/extension-table-cell';
-import TableHeader from '@tiptap/extension-table-header';
 import TableRow from '@tiptap/extension-table-row';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
@@ -14,9 +12,11 @@ import StarterKit from '@tiptap/starter-kit';
 import type { Awareness } from 'y-protocols/awareness';
 import type * as Y from 'yjs';
 import { Callout } from './callout';
+import { editorBlockExtensions, type EditorBlockOptions } from './editor-extensions';
 import { FileAttachment } from './file-attachment';
 import { buildMention, MentionView, type MentionOptionsExtra } from './mention';
 import { SlashCommand, type SlashItem } from './slash-command';
+import { DocTableCell, DocTableHeader } from './table';
 import { Toggle, ToggleContent, ToggleSummary } from './toggle';
 
 export const SAFE_URL = /^(https?:|mailto:|tel:|\/|#)/i;
@@ -35,12 +35,14 @@ export interface BuildOptions {
   /** 슬래시 메뉴 항목 (편집 모드에서만) */
   getSlashItems?: () => SlashItem[];
   placeholder?: string;
+  /** 편집기 고도화: 블록 메뉴·링크 페이지 이동 */
+  blocks?: EditorBlockOptions;
 }
 
 /** 에디터/미리보기에서 공통으로 사용하는 Tiptap 확장 구성 (서버 저장 JSON 스키마와 동일해야 함) */
 export function buildExtensions(opts: BuildOptions = {}): Extensions {
   const exts: Extensions = [
-    StarterKit.configure({ heading: { levels: [1, 2, 3] }, ...(opts.collab ? { history: false } : {}) }),
+    StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false, ...(opts.collab ? { history: false } : {}) }),
     Placeholder.configure({
       includeChildren: true,
       placeholder: ({ node }) => {
@@ -51,10 +53,10 @@ export function buildExtensions(opts: BuildOptions = {}): Extensions {
     }),
     TaskList,
     TaskItem.configure({ nested: true }),
-    Table.configure({ resizable: false, HTMLAttributes: { class: 'doc-table' } }),
+    Table.configure({ resizable: true, cellMinWidth: 60, HTMLAttributes: { class: 'doc-table' } }),
     TableRow,
-    TableHeader,
-    TableCell,
+    DocTableHeader,
+    DocTableCell,
     Image.configure({ inline: false, allowBase64: false }),
     Link.configure({
       openOnClick: false,
@@ -69,6 +71,7 @@ export function buildExtensions(opts: BuildOptions = {}): Extensions {
     Callout,
     FileAttachment,
     opts.mention ? buildMention(opts.mention) : MentionView,
+    ...editorBlockExtensions(opts.blocks),
   ];
   if (opts.getSlashItems) exts.push(SlashCommand.configure({ getItems: opts.getSlashItems }));
   if (opts.collab) {

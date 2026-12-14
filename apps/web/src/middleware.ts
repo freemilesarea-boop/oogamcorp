@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { EMBED_FRAME_HOSTS } from './features/docs/extensions/embed-providers';
 
 /**
  * 1) 모든 페이지에 요청별 nonce 기반 Content-Security-Policy 적용 (공개 사이트 + 관리자)
@@ -38,7 +39,8 @@ export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string
     'base-uri': ["'self'"],
     'form-action': ["'self'"],
     'frame-ancestors': ["'none'"],
-    'frame-src': ["'none'"],
+    // 문서 임베드 블록(YouTube·Vimeo·Google 지도·Figma·Loom)의 정확한 호스트만 허용
+    'frame-src': [...EMBED_FRAME_HOSTS],
     'worker-src': ["'self'", 'blob:'],
     'manifest-src': ["'self'"],
   };
@@ -122,6 +124,8 @@ const WORKSPACE_API_PATHS = [
   /^\/api\/v1\/surveys(\/|$)/,
   // 12단계: 업무 자동화 규칙 (크론 /api/v1/automations/cron 포함)
   /^\/api\/v1\/automations(\/|$)/,
+  // 13단계: 문서 웹 북마크 링크 미리보기
+  /^\/api\/v1\/link-preview(\/|$)/,
 ];
 /** 전자결재·재무·근태 (NEXT_PUBLIC_BACKOFFICE_ENABLED=1, 워크스페이스가 켜진 배포에서만) */
 const BACKOFFICE_ADMIN_PATHS = [/^\/admin\/(approvals|finance|attendance|leave)(\/|$)/, /^\/admin\/crm(\/|$)/, /^\/admin\/(hr|me)(\/|$)/, /^\/admin\/assets(\/|$)/, /^\/admin\/reviews(\/|$)/];

@@ -17,7 +17,7 @@ export interface PageRefs {
 
 /**
  * 본문 JSON 에서 @사람 / @문서 참조를 모은다.
- * mention 노드: attrs { id, label, kind: 'user' | 'page' } (kind 가 없으면 사람)
+ * mention 노드: attrs { id, label, kind: 'user' | 'page' } (kind 가 없으면 사람), pageLink 블록: attrs { pageId }
  */
 export function collectRefs(doc: unknown): PageRefs {
   const users = new Set<string>();
@@ -29,6 +29,8 @@ export function collectRefs(doc: unknown): PageRefs {
       const id = obj.attrs.id;
       if (typeof id === 'string' && UUID_RE.test(id)) (obj.attrs.kind === 'page' ? pages : users).add(id.toLowerCase());
     }
+    // 링크 페이지 블록도 백링크로 센다
+    if (obj.type === 'pageLink' && typeof obj.attrs?.pageId === 'string' && UUID_RE.test(obj.attrs.pageId)) pages.add(obj.attrs.pageId.toLowerCase());
     if (Array.isArray(obj.content)) for (const c of obj.content) walk(c);
   };
   walk(doc);
