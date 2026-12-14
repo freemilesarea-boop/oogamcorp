@@ -5,6 +5,7 @@ import {
   Target,
   ClipboardList,
   Package,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -58,6 +59,8 @@ export const NAV: NavItem[] = [
   // 11단계: 사내 설문·투표
   { href: '/admin/surveys', label: '설문', icon: ClipboardList, perm: 'surveys.read' },
   { href: '/admin/reports', label: '받은 리포트', icon: Inbox, perm: 'reports.read' },
+  // 12단계: 업무 자동화 규칙
+  { href: '/admin/automations', label: '업무 자동화', icon: Workflow, perm: 'automations.read' },
   // 9단계: 인사 고도화
   { href: '/admin/hr/payroll', label: '급여명세서', icon: Receipt, perm: 'payroll.manage' },
   { href: '/admin/hr/checklists', label: '입사·퇴사', icon: ClipboardCheck, perm: 'employees.manage' },
@@ -130,6 +133,7 @@ export const WORKSPACE_NAV: NavItem[] = [
     ],
   },
   { ...byHref('/admin/reports'), section: '관리' },
+  { ...byHref('/admin/automations'), section: '관리' },
   { ...byHref('/admin/cms'), section: '관리' },
   { ...byHref('/admin/settings'), section: '관리' },
 ];
@@ -180,6 +184,7 @@ const LABELS: Record<string, string> = {
   reservations: '예약',
   surveys: '설문', results: '결과', new: '새로 만들기', edit: '수정',
   assets: '자산', categories: '분류 설정', import: 'CSV 가져오기', labels: '라벨 인쇄',
+  automations: '업무 자동화',
 };
 
 export function breadcrumbFor(pathname: string): { href: string; label: string }[] {

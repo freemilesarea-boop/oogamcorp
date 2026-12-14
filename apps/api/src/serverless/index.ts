@@ -68,6 +68,7 @@ import { GoalsModule } from '../modules/goals/goals.module';
 import { ReservationsModule } from '../modules/reservations/reservations.module';
 import { SurveysModule } from '../modules/surveys/surveys.module';
 import { AssetsModule } from '../modules/assets/assets.module';
+import { AutomationsModule } from '../modules/automations/automations.module';
 
 /** 큐 없음: 이메일 작업은 기록만 생략 (인앱 알림은 DB 에 정상 저장) */
 @Injectable()
@@ -137,6 +138,8 @@ class NoQueueModule {}
     SurveysModule,
     // 11단계: 비품·자산 관리 (구입가·감가상각 = 재무 정보) — NEXT_PUBLIC_BACKOFFICE_ENABLED=1 일 때만
     ...(backofficeEnabled() ? [AssetsModule] : []),
+    // 12단계: 업무 자동화 규칙 (워크스페이스 기능 — 백오피스 트리거는 해당 기능이 켜진 배포에서만 동작)
+    AutomationsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

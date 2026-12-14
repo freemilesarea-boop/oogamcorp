@@ -1,10 +1,12 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { BookingStatus, Prisma, type ReservationResource } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { AutomationEventsService } from '../automations/automation-events.service';
+import { bookingPayload } from '../automations/automation-payloads';
 import {
   expandSeries, fmtKstRange, horizonEnd, isOverlapViolation, recurrenceError, ruleViolation, type Occurrence, type RecurrenceRule,
 } from './reservation-rules';
@@ -38,6 +40,7 @@ export class BookingsService {
     private readonly resources: ReservationResourcesService,
     private readonly notify: NotifyService,
     private readonly audit: AuditService,
+    @Optional() private readonly automation?: AutomationEventsService,
   ) {}
 
   present(auth: AuthContext, b: BookingFull, now = new Date()) {
@@ -189,6 +192,7 @@ export class BookingsService {
     );
 
     const created = { id: ids[0], title, startAt: start, endAt: end };
+    if (status === 'CONFIRMED') this.automation?.emit(auth.organizationId, 'booking.confirmed', bookingPayload({ ...created, organizerId: auth.userId }, { resourceName: resource.name }), auth.userId);
     if (status === 'PENDING') await this.notifyApprovers(auth, resource, created, occ.length);
     else if (attendeeIds.length) {
       await this.notify.send({
@@ -354,6 +358,7 @@ export class BookingsService {
       where: { id: { in: ids }, status: 'PENDING' },
       data: { status: approve ? 'CONFIRMED' : 'REJECTED', decidedById: auth.userId, decidedAt: now, decisionNote: dto.note ?? null },
     });
+    if (approve) this.automation?.emit(auth.organizationId, 'booking.confirmed', bookingPayload(b, { resourceName: b.resource.name }), auth.userId);
     await this.notify.send({
       organizationId: auth.organizationId, userIds: await this.recipients(ids), type: 'SYSTEM', actorId: auth.userId,
       title: `${approve ? '예약이 확정되었습니다' : '예약이 거절되었습니다'}: ${b.title}`,

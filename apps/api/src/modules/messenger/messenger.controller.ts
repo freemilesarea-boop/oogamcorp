@@ -155,5 +155,5 @@ export class MessengerController {
   }
 }
 
-@Module({ imports: [ProjectsModule], controllers: [MessengerController], providers: [MessengerService] })
+@Module({ imports: [ProjectsModule], controllers: [MessengerController], providers: [MessengerService], exports: [MessengerService] })
 export class MessengerModule {}

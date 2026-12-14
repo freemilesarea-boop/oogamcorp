@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional,
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { ApprovalActionType, ApprovalStatus, ApprovalStepStatus, ApprovalType, Prisma } from '@prisma/client';
@@ -10,6 +10,8 @@ import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { EntityAccessService } from '../access/entity-access.service';
+import { AutomationEventsService } from '../automations/automation-events.service';
+import { approvalPayload } from '../automations/automation-payloads';
 import { BudgetsService } from '../finance/budgets.service';
 import { TransactionsService } from '../finance/transactions.service';
 import { ApprovalSettingsService } from './approval-settings.service';
@@ -41,6 +43,7 @@ export class ApprovalsService {
     private readonly transactions: TransactionsService,
     private readonly settings: ApprovalSettingsService,
     private readonly moduleRef: ModuleRef,
+    @Optional() private readonly automation?: AutomationEventsService,
   ) {}
 
   // ───────────────────────── 조회 ─────────────────────────
@@ -480,7 +483,7 @@ export class ApprovalsService {
    */
   private async act(auth: AuthContext, id: string, kind: ActKind, version: number | undefined, comment: string | undefined) {
     await this.loadVisible(auth, id);
-    await this.prisma.$transaction(async (tx) => {
+    const finished = await this.prisma.$transaction(async (tx) => {
       const req = await this.repo.find(auth.organizationId, id, tx);
       if (!req) throw new NotFoundException('결재 문서를 찾을 수 없습니다.');
       const mine = req.steps.find((s) => s.approverId === auth.userId);
@@ -566,7 +569,9 @@ export class ApprovalsService {
       await this.audit.forUser(auth, `approval.${kind === 'approve' ? (final ? 'approved' : 'step_approved') : kind === 'reject' ? 'rejected' : 'changes_requested'}`, {
         entityType: 'approval', entityId: id, metadata: { number: req.number, step: step.order },
       }, tx);
+      return final || kind === 'reject' ? req : null;
     });
+    if (finished) this.automation?.emit(auth.organizationId, kind === 'reject' ? 'approval.rejected' : 'approval.approved', approvalPayload(finished, { approverId: auth.userId, approverName: auth.name }), auth.userId);
     return this.get(auth, id);
   }
 

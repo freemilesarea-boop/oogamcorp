@@ -12,6 +12,6 @@ import { TemplatesService } from './templates.service';
   // TemplatesController 는 /projects/:id 보다 먼저 등록되어야 한다
   controllers: [TemplatesController, ProjectsController, TasksController],
   providers: [ProjectsRepository, ProjectsService, TasksService, ProjectAccessService, TemplatesService],
-  exports: [ProjectAccessService, TasksService],
+  exports: [ProjectAccessService, TasksService, ProjectsService],
 })
 export class ProjectsModule {}
