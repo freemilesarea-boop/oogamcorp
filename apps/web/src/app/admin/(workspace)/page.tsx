@@ -14,6 +14,7 @@ import { MoneyCard, Panel, PanelEmpty, StatCard } from '@/features/dashboard/wid
 import { ClockWidget } from '@/features/attendance/clock-widget';
 import { TodayCard } from '@/features/dashboard/today-card';
 import { MyGoalsCard } from '@/features/goals/my-goals-card';
+import { PraiseCard } from '@/features/reviews/praise-card';
 
 function greeting(): string {
   const h = Number(new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', hour12: false, timeZone: 'Asia/Seoul' }).format(new Date()).replace(/\D/g, ''));
@@ -186,6 +187,9 @@ export default function DashboardPage() {
                 )}
               </Panel>
             )}
+
+            {/* 12단계: 공개 칭찬 (인사평가·피드백이 켜진 배포에서만 reviews.read 가 있음) */}
+            {can('reviews.read') && <PraiseCard className="lg:col-span-3" />}
           </div>
         </>
       )}

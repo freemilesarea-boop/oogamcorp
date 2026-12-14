@@ -61,6 +61,10 @@ export const PERMISSIONS = {
   'assets.read': { module: 'assets', label: '비품·자산 열람', sensitive: false },
   'assets.manage': { module: 'assets', label: '비품·자산 등록/지급·반납/폐기', sensitive: false },
   'assets.cost': { module: 'assets', label: '자산 구입가·감가상각 열람', sensitive: true },
+  // 12단계: 인사평가·피드백 (매니저는 권한이 아니라 관계(평가자 지정)로 팀원 평가를 본다)
+  'reviews.read': { module: 'reviews', label: '인사평가(내 평가·작성할 평가)·피드백·1:1', sensitive: false },
+  'reviews.manage': { module: 'reviews', label: '평가 주기·양식 관리, 전체 평가 열람·보정', sensitive: false },
+  'reviews.results': { module: 'reviews', label: '전 직원 최종 평가 등급 열람·내보내기', sensitive: true },
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -88,8 +92,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     'reservations.manage',
     'surveys.read', 'surveys.create',
     'assets.read', 'assets.manage', 'assets.cost',
+    'reviews.read', 'reviews.manage', 'reviews.results',
   ],
-  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read', 'reservations.manage', 'surveys.read', 'surveys.create', 'assets.read'],
-  EMPLOYEE: [...COLLAB, 'goals.read', 'surveys.read'],
+  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read', 'reservations.manage', 'surveys.read', 'surveys.create', 'assets.read', 'reviews.read'],
+  EMPLOYEE: [...COLLAB, 'goals.read', 'surveys.read', 'reviews.read'],
   GUEST: ['workspace.access', 'docs.read', 'projects.read', 'announcements.read', 'files.read', 'goals.read', 'reservations.read', 'surveys.read'],
 };

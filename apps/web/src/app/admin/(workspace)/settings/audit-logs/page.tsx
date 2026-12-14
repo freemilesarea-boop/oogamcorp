@@ -43,6 +43,7 @@ const PREFIXES: { value: string; label: string }[] = [
   { value: 'reservation.', label: '회의실·장비 예약' },
   { value: 'survey.', label: '설문·투표' },
   { value: 'asset.', label: '비품·자산' },
+  { value: 'review.', label: '인사평가' },
 ];
 
 const ENTITY_TYPES = ['user', 'invitation', 'role', 'department', 'file', 'session', 'system_setting', 'announcement', 'project', 'integration_token', 'inbound_report',
@@ -50,7 +51,8 @@ const ENTITY_TYPES = ['user', 'invitation', 'role', 'department', 'file', 'sessi
   'goal_cycle', 'objective', 'key_result',
   'reservation_resource', 'booking',
   'survey',
-  'asset', 'asset_category'];
+  'asset', 'asset_category',
+  'review_template', 'review_cycle', 'review_participant', 'review'];
 
 function tone(action: string): 'danger' | 'warning' | 'info' | 'muted' {
   if (/failed|locked|deactivated|deleted|revoked/.test(action)) return 'danger';
