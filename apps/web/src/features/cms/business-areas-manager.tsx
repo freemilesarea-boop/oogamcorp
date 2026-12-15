@@ -81,7 +81,7 @@ function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; o
             </Field>
           </div>
           <div className="sm:col-span-2">
-            <ImageField id="a-img" label="대표 이미지" value={form.imageUrl} onChange={(v) => setForm((f) => ({ ...f, imageUrl: v }))} disabled={locked} />
+            <ImageField id="a-img" label="대표 이미지 (사업 영역 카드 위에 표시)" value={form.imageUrl} onChange={(v) => setForm((f) => ({ ...f, imageUrl: v }))} disabled={locked} />
           </div>
           <div className="sm:col-span-2">
             <GalleryField
