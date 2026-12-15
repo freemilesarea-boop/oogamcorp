@@ -28,6 +28,14 @@ enum FileScanStatus {
   ERROR
 }
 
+/// 대용량 직접 업로드 상태 (13단계)
+enum FileUploadStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
 enum EmploymentStatus {
   ACTIVE
   ON_LEAVE
@@ -110,6 +118,14 @@ enum DbPropertyType {
   RELATION
   FORMULA
   ROLLUP
+  STATUS
+  CREATED_TIME
+  LAST_EDITED_TIME
+  CREATED_BY
+  LAST_EDITED_BY
+  EMAIL
+  PHONE
+  UNIQUE_ID
 }
 
 enum DbViewType {
@@ -625,16 +641,27 @@ model Page {
   updatedAt      DateTime       @updatedAt
   deletedAt      DateTime?
   deletedById    String?        @db.Uuid
+  /// 13단계: 페이지 옵션 — 전체 너비 / 작은 글씨
+  fullWidth      Boolean        @default(false)
+  smallText      Boolean        @default(false)
+  /// 13단계: 페이지 잠금 (편집 권한자 포함 모두 편집 불가, 편집 권한자가 해제)
+  lockedAt       DateTime?
+  lockedById     String?        @db.Uuid
+  /// 데이터베이스 행 본문 페이지면 그 행 ID (접근 권한은 데이터베이스 기준, 문서 트리에는 나오지 않음)
+  databaseRowId  String?        @unique @db.Uuid
 
-  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  parent    Page?          @relation("PageTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children  Page[]         @relation("PageTree")
-  snapshots PageSnapshot[]
-  updates   PageUpdate[]
-  favorites PageFavorite[]
-  visits    PageVisit[]
-  mentions  PageMention[]
-  links     PageLink[]     @relation("PageLinkSource")
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parent      Page?          @relation("PageTree", fields: [parentId], references: [id], onDelete: SetNull)
+  databaseRow DatabaseRow?   @relation(fields: [databaseRowId], references: [id], onDelete: Cascade)
+  /// 이 문서 아래에 속한 데이터베이스 (인라인·전체 페이지)
+  databases   Database[]     @relation("DatabaseParentPage")
+  children    Page[]         @relation("PageTree")
+  snapshots   PageSnapshot[]
+  updates     PageUpdate[]
+  favorites   PageFavorite[]
+  visits      PageVisit[]
+  mentions    PageMention[]
+  links       PageLink[]     @relation("PageLinkSource")
 
   @@index([organizationId, workspaceId, parentId, position])
   @@index([organizationId, deletedAt])
@@ -701,10 +728,13 @@ model PageVisit {
   userId    String   @db.Uuid
   pageId    String   @db.Uuid
   visitedAt DateTime @default(now())
+  /// 13단계: 이 사용자의 누적 조회 수 (페이지 정보 — 조회 수)
+  viewCount Int      @default(1)
 
   page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
   @@unique([userId, pageId])
+  @@index([pageId, visitedAt])
   @@index([userId, visitedAt])
   @@map("page_visits")
 }
@@ -746,6 +776,10 @@ model Comment {
   body           String
   mentions       String[]      @db.Uuid
   authorId       String        @db.Uuid
+  /// 13단계: 선택 영역 댓글 — 본문 inlineComment 마크의 threadId (null 이면 페이지 댓글)
+  anchorId       String?       @db.Uuid
+  /// 선택 영역 댓글 작성 당시 인용한 원문
+  anchorText     String?
   resolvedAt     DateTime?
   editedAt       DateTime?
   createdAt      DateTime      @default(now())
@@ -757,34 +791,109 @@ model Comment {
 
   @@index([organizationId, targetType, targetId])
   @@index([parentId])
+  @@index([anchorId])
   @@map("comments")
 }
 
-model File {
+/// 13단계: 공개 웹 공유 링크 (외부인 읽기 전용, 토큰은 추측 불가한 임의값)
+model PageShareLink {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  pageId          String    @db.Uuid
+  token           String    @unique
+  /// 하위 문서도 함께 공개 (워크스페이스 공개 범위인 하위 문서만)
+  includeSubpages Boolean   @default(false)
+  expiresAt       DateTime?
+  /// 선택 비밀번호 (argon2 해시)
+  passwordHash    String?
+  viewCount       Int       @default(0)
+  lastViewedAt    DateTime?
+  createdById     String    @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  revokedAt       DateTime?
+  revokedById     String?   @db.Uuid
+
+  @@index([organizationId, pageId])
+  @@index([pageId])
+  @@map("page_share_links")
+}
+
+/// 13단계: 이모지 반응 (문서·댓글)
+model Reaction {
   id             String         @id @default(uuid()) @db.Uuid
   organizationId String         @db.Uuid
-  storageKey     String         @unique
-  originalName   String
-  mimeType       String
-  size           Int
-  checksum       String?
-  /// 업로드 시 매직 바이트로 판별한 실제 형식
-  detectedMime   String?
-  scanStatus     FileScanStatus @default(SKIPPED)
-  scanEngine     String?
-  scannedAt      DateTime?
-  targetType     EntityType?
-  targetId       String?        @db.Uuid
-  uploadedById   String         @db.Uuid
+  targetType     ReactionTarget
+  targetId       String         @db.Uuid
+  userId         String         @db.Uuid
+  emoji          String
   createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  deletedAt      DateTime?
+
+  @@unique([targetType, targetId, userId, emoji])
+  @@index([organizationId, targetType, targetId])
+  @@map("reactions")
+}
+
+enum ReactionTarget {
+  PAGE
+  COMMENT
+}
+
+model File {
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @db.Uuid
+  storageKey       String         @unique
+  originalName     String
+  mimeType         String
+  size             Int
+  checksum         String?
+  /// 업로드 시 매직 바이트로 판별한 실제 형식
+  detectedMime     String?
+  scanStatus       FileScanStatus @default(SKIPPED)
+  scanEngine       String?
+  scannedAt        DateTime?
+  targetType       EntityType?
+  targetId         String?        @db.Uuid
+  uploadedById     String         @db.Uuid
+  /// 다운로드(첨부 저장) 횟수 — 보기(inline)는 세지 않는다
+  downloadCount    Int            @default(0)
+  lastDownloadedAt DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
 
   @@index([organizationId, targetType, targetId])
   @@index([uploadedById])
   // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
   @@index([originalName(ops: raw("gin_trgm_ops"))], type: Gin, map: "files_originalName_trgm_idx")
   @@map("files")
+}
+
+/// 대용량 파일 직접 업로드 세션: 서버가 서명된 업로드 대상을 발급 → 브라우저가 스토리지로 직접 업로드 → 완료 검증 후 File 생성.
+/// 완료되지 않은 업로드는 files.cleanup 크론이 오브젝트와 함께 정리한다.
+model FileUpload {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  storageKey     String           @unique
+  originalName   String
+  mimeType       String
+  declaredSize   Int
+  targetType     EntityType?
+  targetId       String?          @db.Uuid
+  uploadedById   String           @db.Uuid
+  /// 업로드 방식: supabase-tus / supabase-put / s3-put / local
+  method         String
+  status         FileUploadStatus @default(PENDING)
+  fileId         String?          @db.Uuid
+  error          String?
+  expiresAt      DateTime
+  completedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([status, expiresAt])
+  @@index([uploadedById])
+  @@map("file_uploads")
 }
 
 /// 엔터티 간 범용 연결 (프로젝트-문서, 업무-문서 등)
@@ -811,17 +920,26 @@ model Database {
   name           String
   description    String?
   icon           String?
+  /// 소속 문서 (문서 트리에서 이 문서 아래에 표시, 문서와 함께 휴지통 이동). null 이면 독립 데이터베이스
+  parentPageId   String?   @db.Uuid
+  /// 문서 본문 안 인라인 블록으로 만든 데이터베이스
+  isInline       Boolean   @default(false)
+  /// 다음 행 번호 (고유 ID 속성)
+  nextRowNumber  Int       @default(1)
   createdById    String    @db.Uuid
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
   workspace  Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parentPage Page?              @relation("DatabaseParentPage", fields: [parentPageId], references: [id], onDelete: SetNull)
   properties DatabaseProperty[]
   rows       DatabaseRow[]
   views      DatabaseView[]
+  templates  DatabaseTemplate[]
 
   @@index([organizationId, workspaceId])
+  @@index([parentPageId])
   @@map("databases")
 }
 
@@ -848,6 +966,8 @@ model DatabaseProperty {
 model DatabaseRow {
   id          String    @id @default(uuid()) @db.Uuid
   databaseId  String    @db.Uuid
+  /// 데이터베이스 안 행 번호 (고유 ID 속성 표시용, 1부터)
+  number      Int       @default(0)
   position    Float     @default(0)
   createdById String    @db.Uuid
   updatedById String?   @db.Uuid
@@ -857,8 +977,11 @@ model DatabaseRow {
 
   database Database       @relation(fields: [databaseId], references: [id], onDelete: Cascade)
   cells    DatabaseCell[]
+  /// 행 본문 페이지 (처음 열 때 생성)
+  page     Page?
 
   @@index([databaseId, deletedAt, position])
+  @@index([databaseId, number])
   @@map("database_rows")
 }
 
@@ -888,6 +1011,8 @@ model DatabaseView {
   position   Int        @default(0)
   /// null 이면 공유 뷰, 값이 있으면 개인 뷰
   ownerId    String?    @db.Uuid
+  /// 문서 안 연결 보기(linked view) 블록 ID. 값이 있으면 그 블록에서만 보이는 뷰
+  blockId    String?    @db.Uuid
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
 
@@ -895,7 +1020,30 @@ model DatabaseView {
   preferences DatabaseViewPreference[]
 
   @@index([databaseId, position])
+  @@index([databaseId, blockId])
   @@map("database_views")
+}
+
+/// 행 템플릿 (새 항목 추가 시 기본 속성 값 + 본문)
+model DatabaseTemplate {
+  id          String   @id @default(uuid()) @db.Uuid
+  databaseId  String   @db.Uuid
+  name        String
+  icon        String?
+  /// { [propertyId]: value } — 행 생성과 같은 규칙으로 검증
+  cells       Json     @default("{}")
+  /// 본문 (Tiptap JSON)
+  content     Json?
+  isDefault   Boolean  @default(false)
+  position    Int      @default(0)
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  database Database @relation(fields: [databaseId], references: [id], onDelete: Cascade)
+
+  @@index([databaseId, position])
+  @@map("database_templates")
 }
 
 /// 사용자별 보기 설정 (공유 뷰 위에 덮어쓰는 개인 필터/정렬/열 너비 등)

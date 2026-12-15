@@ -13,6 +13,7 @@ import { CollabPersistence, type CollabContext } from './modules/documents/colla
  *   토큰 파라미터 인증은 허용하지 않는다(클라이언트는 Hocuspocus 인증 핸드셰이크를 위해 임의 문자열을 보낼 뿐 서버는 무시).
  *   Origin 헤더를 WEB_ORIGINS 와 대조해 교차 사이트 웹소켓 탈취(CSWSH)를 막는다.
  * - 권한: 문서 접근 수준 EDIT 이상 → 편집, VIEW/COMMENT → 읽기 전용 연결, 그 외 거부.
+ *   잠긴 페이지는 모두 읽기 전용 연결이며, 연결 중 잠금/해제는 5초 주기 확인으로 즉시 반영한다.
  * - 저장: onStoreDocument (debounce 2초, 최대 10초) → yState/JSON/평문/version 갱신 + page_updates 증분 기록
  *   + 10분 간격 COLLAB 스냅샷 + 스냅샷 이전 증분 정리.
  * - 재연결/충돌: Yjs CRDT 가 병합한다. 클라이언트(HocuspocusProvider)는 자동 재연결 후 상태 벡터를 교환해
@@ -89,8 +90,14 @@ const server = Server.configure({
 const pollTimer = setInterval(() => {
   persistence
     .poll(server.documents)
-    .then(({ changed, deleted }) => {
+    .then(({ changed, deleted, lockChanged }) => {
       for (const name of changed) log('external change merged', { documentName: name });
+      // 페이지 잠금/해제: 열린 연결을 즉시 읽기 전용으로(또는 원래 권한으로) 바꾼다
+      for (const { name, locked } of lockChanged) {
+        const doc = server.documents.get(name);
+        if (doc) CollabPersistence.applyLock(doc.getConnections(), locked);
+        log(locked ? 'page locked, connections read-only' : 'page unlocked', { documentName: name });
+      }
       for (const name of deleted) {
         log('document deleted, closing connections', { documentName: name });
         server.closeConnections(name);

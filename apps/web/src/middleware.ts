@@ -1,11 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { EMBED_FRAME_HOSTS } from './features/docs/extensions/embed-providers';
 
 /**
  * 1) 모든 페이지에 요청별 nonce 기반 Content-Security-Policy 적용 (공개 사이트 + 관리자)
  * 2) 관리자 영역: 세션 쿠키가 없으면 로그인으로 리다이렉트 (UX 용, 실제 인증·권한은 API 가 강제)
  */
-export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string; realtimeUrl?: string; https?: boolean }) {
+export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string; realtimeUrl?: string; https?: boolean; storageUrl?: string }) {
   const connect = ["'self'"];
+  // 파일 직접 업로드·서명 다운로드(동영상·PDF 미리보기)용 스토리지 출처 (https 만)
+  const storage = storageOrigin(opts.storageUrl);
   // 메신저 실시간 신호(Supabase Realtime 웹소켓) — 내용 없는 '새 소식' 신호만 오간다
   if (opts.realtimeUrl) {
     try {
@@ -23,6 +26,7 @@ export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string
       /* 잘못된 설정은 무시 */
     }
   }
+  if (storage) connect.push(storage);
   if (opts.dev) connect.push('ws:', 'wss:');
   const directives: Record<string, string[]> = {
     'default-src': ["'self'"],
@@ -33,12 +37,13 @@ export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string
     'img-src': ["'self'", 'data:', 'blob:', 'https:'],
     'font-src': ["'self'", 'data:', 'https://cdn.jsdelivr.net'],
     'connect-src': connect,
-    'media-src': ["'self'", 'blob:'],
+    'media-src': ["'self'", 'blob:', ...(storage ? [storage] : [])],
     'object-src': ["'none'"],
     'base-uri': ["'self'"],
     'form-action': ["'self'"],
     'frame-ancestors': ["'none'"],
-    'frame-src': ["'none'"],
+    // PDF 블록(같은 출처·스토리지 서명 URL) + 문서 임베드 블록(YouTube·Vimeo·Google 지도·Figma·Loom)의 정확한 호스트만 허용
+    'frame-src': ["'self'", ...(storage ? [storage] : []), ...EMBED_FRAME_HOSTS],
     'worker-src': ["'self'", 'blob:'],
     'manifest-src': ["'self'"],
   };
@@ -46,6 +51,24 @@ export function buildCsp(nonce: string, opts: { dev: boolean; collabUrl?: string
   // HTTPS 로 서비스될 때만 (HTTP 스테이징에서 하위 리소스가 https 로 강제 전환되어 깨지는 것 방지)
   if (opts.https) parts.push('upgrade-insecure-requests');
   return parts.join('; ');
+}
+
+/** 스토리지 출처: https 이고 경로 없는 origin 만 허용 */
+export function storageOrigin(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 파일 스토리지 공개 출처 — STORAGE_PUBLIC_ORIGIN 우선, supabase 드라이버는 SUPABASE_URL */
+function storageUrlFromEnv(): string | undefined {
+  if (process.env.STORAGE_PUBLIC_ORIGIN) return process.env.STORAGE_PUBLIC_ORIGIN;
+  if (process.env.STORAGE_DRIVER === 'supabase') return process.env.SUPABASE_URL;
+  return undefined;
 }
 
 /** 상수 시간 문자열 비교 (Edge 런타임) */
@@ -122,7 +145,14 @@ const WORKSPACE_API_PATHS = [
   /^\/api\/v1\/surveys(\/|$)/,
   // 12단계: 업무 자동화 규칙 (크론 /api/v1/automations/cron 포함)
   /^\/api\/v1\/automations(\/|$)/,
+  // 13단계: 문서 공개 웹 공유(인증 없음 — 토큰·만료·비밀번호·요청 제한은 API 가 강제)
+  /^\/api\/v1\/share(\/|$)/,
+  // 13단계: 문서 웹 북마크 링크 미리보기
+  /^\/api\/v1\/link-preview(\/|$)/,
 ];
+/** 13단계: 문서 공개 웹 공유 화면 (/s/<토큰>) — 문서 기능이 있는 배포에서만 */
+const SHARE_PAGE = /^\/s(\/|$)/;
+const isSharePath = (p: string) => SHARE_PAGE.test(p) || /^\/api\/v1\/share(\/|$)/.test(p);
 /** 전자결재·재무·근태 (NEXT_PUBLIC_BACKOFFICE_ENABLED=1, 워크스페이스가 켜진 배포에서만) */
 const BACKOFFICE_ADMIN_PATHS = [/^\/admin\/(approvals|finance|attendance|leave)(\/|$)/, /^\/admin\/crm(\/|$)/, /^\/admin\/(hr|me)(\/|$)/, /^\/admin\/assets(\/|$)/, /^\/admin\/reviews(\/|$)/];
 const BACKOFFICE_API_PATHS = [/^\/api\/v1\/(approvals|finance|attendance)(\/|$)/, /^\/api\/v1\/crm(\/|$)/, /^\/api\/v1\/hr(\/|$)/, /^\/api\/v1\/assets(\/|$)/, /^\/api\/v1\/reviews(\/|$)/];
@@ -135,12 +165,13 @@ export function middleware(req: NextRequest) {
 
   // 외부 연동 리포트 수신은 자체 연동 토큰으로 인증한다 (사이트 접근 비밀번호의 Basic 인증과 겹치지 않게 제외)
   // 공개 사이트 캐시 갱신(/api/revalidate)도 자체 Bearer 비밀값(REVALIDATE_SECRET)으로 인증한다
-  const denied = pathname === '/api/v1/integrations/reports' || pathname === '/api/revalidate' ? null : accessDenied(req);
+  // 공개 웹 공유(/s/…)는 문서 편집자가 외부 공개를 명시적으로 켠 페이지라 사이트 접근 비밀번호를 묻지 않는다
+  const denied = pathname === '/api/v1/integrations/reports' || pathname === '/api/revalidate' || isSharePath(pathname) ? null : accessDenied(req);
   if (denied) return denied;
 
   // 백엔드 미연결 배포: 관리자·내부 API 는 서버에서 차단 (메뉴 숨김이 아닌 요청 자체 거부)
   if (process.env.NEXT_PUBLIC_DATA_SOURCE === 'static') {
-    if (isAdmin) {
+    if (isAdmin || SHARE_PAGE.test(pathname)) {
       return new NextResponse('Not Found', { status: 404, headers: NOT_FOUND_HEADERS });
     }
     if (pathname.startsWith('/api/')) {
@@ -157,6 +188,10 @@ export function middleware(req: NextRequest) {
       if (workspaceEnabled() && WORKSPACE_API_PATHS.some((r) => r.test(pathname))) return NextResponse.next();
       if (backofficeEnabled() && BACKOFFICE_API_PATHS.some((r) => r.test(pathname))) return NextResponse.next();
       return NextResponse.json({ statusCode: 404, message: 'Not Found' }, { status: 404, headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' } });
+    }
+    // 문서 기능(워크스페이스)이 없는 CMS 배포에는 공개 공유 화면도 없다
+    if (SHARE_PAGE.test(pathname) && !workspaceEnabled()) {
+      return new NextResponse('Not Found', { status: 404, headers: NOT_FOUND_HEADERS });
     }
     if ((pathname === '/admin' || pathname === '/admin/') && !workspaceEnabled()) {
       const url = req.nextUrl.clone();
@@ -184,7 +219,7 @@ export function middleware(req: NextRequest) {
 
   const nonce = btoa(crypto.randomUUID());
   const https = req.headers.get('x-forwarded-proto') === 'https' || req.nextUrl.protocol === 'https:';
-  const csp = buildCsp(nonce, { dev: process.env.NODE_ENV !== 'production', collabUrl: process.env.NEXT_PUBLIC_COLLAB_URL, realtimeUrl: workspaceEnabled() ? process.env.SUPABASE_URL : undefined, https });
+  const csp = buildCsp(nonce, { dev: process.env.NODE_ENV !== 'production', collabUrl: process.env.NEXT_PUBLIC_COLLAB_URL, realtimeUrl: workspaceEnabled() ? process.env.SUPABASE_URL : undefined, https, storageUrl: storageUrlFromEnv() });
   const headers = new Headers(req.headers);
   headers.set('x-nonce', nonce);
   headers.set('Content-Security-Policy', csp);
@@ -193,6 +228,12 @@ export function middleware(req: NextRequest) {
   // Preview 빌드는 모든 페이지 색인 금지 (robots.txt·meta 와 함께 3중 적용)
   if (isAdmin || process.env.NEXT_PUBLIC_SITE_MODE === 'preview') res.headers.set('X-Robots-Tag', 'noindex, nofollow');
   if (isAdmin) {
+    res.headers.set('Cache-Control', 'no-store');
+  }
+  // 공개 공유 페이지: 항상 색인 금지, 토큰이 든 주소가 외부 링크의 Referer 로 새지 않게, 캐시 금지(공개 중지 즉시 반영)
+  if (SHARE_PAGE.test(pathname)) {
+    res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    res.headers.set('Referrer-Policy', 'no-referrer');
     res.headers.set('Cache-Control', 'no-store');
   }
   return res;

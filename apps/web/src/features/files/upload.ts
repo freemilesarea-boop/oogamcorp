@@ -52,4 +52,4 @@ export function formatBytes(n: number): string {
 }
 
 /** 업로드 허용 확장자 (서버 정책과 동일 — 최종 검증은 서버) */
-export const ACCEPT_ATTR = '.jpg,.jpeg,.png,.gif,.webp,.avif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.hwp,.hwpx,.txt,.md,.csv,.zip';
+export const ACCEPT_ATTR = '.jpg,.jpeg,.png,.gif,.webp,.avif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.hwp,.hwpx,.txt,.md,.csv,.zip,.mp4,.m4v,.mov,.webm,.mp3,.m4a,.wav,.ogg,.flac';

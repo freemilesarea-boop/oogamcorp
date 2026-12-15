@@ -1,7 +1,7 @@
 'use client';
 import * as Popover from '@radix-ui/react-popover';
 import { useQueries } from '@tanstack/react-query';
-import { AlertTriangle, Check, ExternalLink, FileText, Upload, X } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, FileText, Mail, Phone, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { UserPicker } from '@/components/admin/user-picker';
@@ -10,7 +10,7 @@ import { useDirectory } from '@/lib/directory';
 import { cn } from '@/lib/utils';
 import { apiGet } from '@/lib/api';
 import { uploadFile, useRelationRows } from './api';
-import { OPTION_COLORS, isComputed, type DbProperty, type SelectOption } from './types';
+import { OPTION_COLORS, STATUS_GROUPS, STATUS_GROUP_LABELS, isComputed, isSystem, type DbProperty, type SelectOption } from './types';
 
 export function OptionChip({ option, className }: { option?: SelectOption; className?: string }) {
   if (!option) return null;
@@ -35,9 +35,36 @@ export function formatDateValue(v: unknown): string {
   return d.end ? `${f(d.start)} → ${f(d.end)}` : f(d.start);
 }
 
+/** 날짜·시간 (한국 시간) — 생성/최종 편집 일시 */
+export function formatDateTimeKst(iso: string | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+/** 고유 ID 표시 (접두어-번호) */
+export const formatUniqueId = (v: unknown, prefix?: string) => (typeof v === 'number' ? (prefix ? `${prefix}-${v}` : String(v)) : '');
+
+function PersonList({ ids }: { ids: string[] }) {
+  const { data: users = [] } = useDirectory();
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {ids.map((id) => {
+        const u = users.find((x) => x.id === id);
+        return (
+          <span key={id} className="inline-flex items-center gap-1 text-xs">
+            <Avatar name={u?.name ?? '?'} src={u?.avatarUrl} className="size-5" />
+            {u?.name ?? '알 수 없음'}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 /** 읽기 전용 셀 표시 (보드 카드·리스트·갤러리·캘린더 공용) */
 export function CellDisplay({ prop, value }: { prop: DbProperty; value: unknown }) {
-  const { data: users = [] } = useDirectory();
   const rel = useRelationRows(prop.type === 'RELATION' ? prop.config.targetDatabaseId : undefined);
   if (isComputed(prop)) return <ComputedDisplay prop={prop} value={value} />;
   if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) return null;
@@ -48,7 +75,20 @@ export function CellDisplay({ prop, value }: { prop: DbProperty; value: unknown 
     case 'NUMBER':
       return <span className="tabular-nums">{formatNumber(value, prop.config.format)}</span>;
     case 'SELECT':
+    case 'STATUS':
       return <OptionChip option={prop.config.options?.find((o) => o.id === value)} />;
+    case 'EMAIL':
+      return <a href={`mailto:${String(value)}`} className="truncate underline underline-offset-2" onClick={(e) => e.stopPropagation()}>{String(value)}</a>;
+    case 'PHONE':
+      return <a href={`tel:${String(value).replace(/[^0-9+]/g, '')}`} className="truncate tabular-nums underline underline-offset-2" onClick={(e) => e.stopPropagation()}>{String(value)}</a>;
+    case 'UNIQUE_ID':
+      return <span className="tabular-nums text-muted-foreground">{formatUniqueId(value, prop.config.prefix)}</span>;
+    case 'CREATED_TIME':
+    case 'LAST_EDITED_TIME':
+      return <span className="tabular-nums text-muted-foreground">{formatDateTimeKst((value as { start?: string }).start)}</span>;
+    case 'CREATED_BY':
+    case 'LAST_EDITED_BY':
+      return <PersonList ids={value as string[]} />;
     case 'MULTI_SELECT':
       return (
         <span className="flex flex-wrap gap-1">
@@ -60,19 +100,7 @@ export function CellDisplay({ prop, value }: { prop: DbProperty; value: unknown 
     case 'CHECKBOX':
       return value ? <Check className="size-4" aria-label="체크됨" /> : null;
     case 'PERSON':
-      return (
-        <span className="flex flex-wrap items-center gap-1">
-          {(value as string[]).map((id) => {
-            const u = users.find((x) => x.id === id);
-            return (
-              <span key={id} className="inline-flex items-center gap-1 text-xs">
-                <Avatar name={u?.name ?? '?'} src={u?.avatarUrl} className="size-5" />
-                {u?.name ?? '알 수 없음'}
-              </span>
-            );
-          })}
-        </span>
-      );
+      return <PersonList ids={value as string[]} />;
     case 'URL':
       return (
         <a href={String(value)} target="_blank" rel="noopener noreferrer" className="truncate underline underline-offset-2" onClick={(e) => e.stopPropagation()}>
@@ -151,7 +179,7 @@ export function FileChips({ ids, onRemove, large }: { ids: string[]; onRemove?: 
 
 /** 인라인 텍스트/숫자/URL 편집 */
 function InlineInput({ value, type, onCommit, placeholder, editable, display }: {
-  value: string; type: 'text' | 'number' | 'url'; onCommit: (v: string) => void; placeholder?: string; editable: boolean; display: React.ReactNode;
+  value: string; type: 'text' | 'number' | 'url' | 'email' | 'tel'; onCommit: (v: string) => void; placeholder?: string; editable: boolean; display: React.ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -179,8 +207,8 @@ function InlineInput({ value, type, onCommit, placeholder, editable, display }: 
   return (
     <input
       ref={ref}
-      type={type === 'number' ? 'number' : 'text'}
-      inputMode={type === 'number' ? 'decimal' : undefined}
+      type={type === 'number' ? 'number' : type === 'email' || type === 'tel' ? type : 'text'}
+      inputMode={type === 'number' ? 'decimal' : type === 'email' ? 'email' : type === 'tel' ? 'tel' : undefined}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
@@ -243,7 +271,45 @@ export function CellEditor({ prop, value, rowId, editable, onChange }: {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   if (isComputed(prop)) return <div className="flex min-h-7 items-center px-1 text-sm" title="계산 속성 (자동)"><ComputedDisplay prop={prop} value={value} /></div>;
+  if (isSystem(prop)) return <div className="flex min-h-7 items-center px-1 text-sm" title="자동으로 채워지는 속성"><CellDisplay prop={prop} value={value} /></div>;
   switch (prop.type) {
+    case 'EMAIL':
+    case 'PHONE':
+      return (
+        <InlineInput
+          type={prop.type === 'EMAIL' ? 'email' : 'tel'}
+          value={(value as string) ?? ''}
+          editable={editable}
+          onCommit={(v) => onChange(v.trim() === '' ? null : v.trim())}
+          display={<span className="inline-flex min-w-0 items-center gap-1 truncate">{prop.type === 'EMAIL' ? <Mail className="size-3 shrink-0 text-muted-foreground" aria-hidden /> : <Phone className="size-3 shrink-0 text-muted-foreground" aria-hidden />}{String(value ?? '')}</span>}
+          placeholder={prop.type === 'EMAIL' ? 'name@example.com' : '010-0000-0000'}
+        />
+      );
+    case 'STATUS': {
+      const opts = prop.config.options ?? [];
+      return (
+        <PopoverCell editable={editable} trigger={<CellDisplay prop={prop} value={value} />}>
+          <div role="listbox" aria-label={prop.name}>
+            {STATUS_GROUPS.map((g) => {
+              const inGroup = opts.filter((o) => (o.group ?? 'todo') === g);
+              if (!inGroup.length) return null;
+              return (
+                <div key={g} role="group" aria-label={STATUS_GROUP_LABELS[g]}>
+                  <p className="px-2 pb-0.5 pt-1.5 text-[11px] font-medium text-muted-foreground">{STATUS_GROUP_LABELS[g]}</p>
+                  {inGroup.map((o) => (
+                    <button key={o.id} type="button" role="option" aria-selected={value === o.id} onClick={() => onChange(o.id)} className="flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-muted">
+                      <OptionChip option={o} />
+                      {value === o.id && <Check className="size-4" />}
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+          {value != null && <button type="button" onClick={() => onChange(null)} className="mt-1 w-full rounded px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted">상태 지우기</button>}
+        </PopoverCell>
+      );
+    }
     case 'TITLE':
     case 'TEXT':
       return <InlineInput type="text" value={(value as string) ?? ''} editable={editable} onCommit={(v) => onChange(v === '' ? null : v)} display={<span className={cn('truncate', prop.type === 'TITLE' && 'font-medium')}>{String(value ?? '')}</span>} placeholder={prop.type === 'TITLE' ? '제목 없음' : undefined} />;

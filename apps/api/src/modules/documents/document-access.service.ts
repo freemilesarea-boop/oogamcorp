@@ -23,11 +23,14 @@ export interface PageLite {
   deletedById: string | null;
   updatedAt: Date;
   createdAt: Date;
+  /** 데이터베이스 행 본문 페이지 (문서 트리·문서 검색·휴지통 대상 아님) */
+  databaseRowId: string | null;
 }
 
 export const PAGE_LITE_SELECT = {
   id: true, organizationId: true, workspaceId: true, parentId: true, createdById: true, visibility: true,
   title: true, icon: true, position: true, isTemplate: true, deletedAt: true, deletedById: true, updatedAt: true, createdAt: true,
+  databaseRowId: true,
 } as const;
 
 export interface AccessMap {
@@ -114,6 +117,8 @@ export class DocumentAccessService {
     // pageLevel 과 동일한 규칙 (상위 문서 제한 상속은 최대 깊이 10)
     const compute = (p: PageLite, depth: number): AccessLevel | null => {
       if (!canRead) return null;
+      // 행 본문 페이지는 데이터베이스 권한을 따르므로 문서 목록류(트리·검색·휴지통)에서 제외한다 (단건은 pageLevel)
+      if (p.databaseRowId) return null;
       if (isManager || p.createdById === auth.userId) return 'FULL';
       let level: AccessLevel | null = grantBy.get(p.id) ?? null;
       if (p.visibility === 'WORKSPACE') {

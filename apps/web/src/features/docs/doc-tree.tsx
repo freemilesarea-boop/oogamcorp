@@ -3,7 +3,7 @@ import {
   DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent,
 } from '@dnd-kit/core';
 import {
-  ArrowDown, ArrowUp, ChevronRight, Clock, Copy, CopyPlus, CornerLeftUp, FileText, LayoutTemplate, Lock, MoreHorizontal, Plus, Search, Star, Trash2, Users,
+  ArrowDown, ArrowUp, ChevronRight, Clock, Copy, CopyPlus, CornerLeftUp, Database as DatabaseIcon, FileText, LayoutTemplate, Lock, MoreHorizontal, Plus, Search, Star, Trash2, Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -29,8 +29,10 @@ function loadExpanded(): Set<string> {
 /** 트리 평탄화 (형제/상위 조회용) */
 function index(nodes: TreeNode[]) {
   const byId = new Map<string, { node: TreeNode; parent: TreeNode | null; siblings: TreeNode[] }>();
-  const walk = (list: TreeNode[], parent: TreeNode | null) => {
-    for (const n of list) {
+  const walk = (all: TreeNode[], parent: TreeNode | null) => {
+    // 문서 소속 데이터베이스는 이동·정렬 대상(형제)에서 제외
+    const list = all.filter((n) => n.kind !== 'database');
+    for (const n of all) {
       byId.set(n.id, { node: n, parent, siblings: list });
       walk(n.children, n);
     }
@@ -61,7 +63,7 @@ export function DocTree({ onNavigate }: { onNavigate?: () => void }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const items = useMemo(() => tree.data?.items ?? [], [tree.data]);
   const byId = useMemo(() => index(items), [items]);
-  const activeId = pathname.startsWith('/admin/docs/') ? pathname.split('/')[3] : null;
+  const activeId = pathname.startsWith('/admin/docs/db/') ? pathname.split('/')[4] : pathname.startsWith('/admin/docs/') ? pathname.split('/')[3] : null;
 
   useEffect(() => setExpanded(loadExpanded()), []);
   const persist = (s: Set<string>) => {
@@ -330,9 +332,27 @@ function TreeItem(props: ItemProps) {
       </div>
       {open && hasChildren && (
         <ul role="group">
-          {node.children.map((c) => <TreeItem key={c.id} {...props} node={c} depth={depth + 1} />)}
+          {node.children.map((c) => (c.kind === 'database'
+            ? <DatabaseTreeItem key={c.id} node={c} depth={depth + 1} active={activeId === c.id} onNavigate={onNavigate} />
+            : <TreeItem key={c.id} {...props} node={c} depth={depth + 1} />))}
         </ul>
       )}
+    </li>
+  );
+}
+
+/** 문서에 속한 데이터베이스 (끌어서 이동·하위 추가 없음) */
+function DatabaseTreeItem({ node, depth, active, onNavigate }: { node: TreeNode; depth: number; active: boolean; onNavigate?: () => void }) {
+  return (
+    <li role="treeitem" aria-selected={active}>
+      <div className={cn('flex h-8 items-center gap-0.5 rounded-md pr-1 text-sm hover:bg-muted', active && 'bg-muted font-medium')} style={{ paddingLeft: depth * 14 + 4 }}>
+        <span className="size-5 shrink-0" aria-hidden />
+        <Link href={`/admin/docs/db/${node.id}`} onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-1.5 truncate py-1 outline-none focus-visible:underline">
+          <span className="w-4 shrink-0 text-center text-[13px]">{node.icon ?? <DatabaseIcon className="inline size-3.5 text-muted-foreground" />}</span>
+          <span className="truncate">{node.title || '제목 없는 데이터베이스'}</span>
+          <span className="sr-only">(데이터베이스)</span>
+        </Link>
+      </div>
     </li>
   );
 }

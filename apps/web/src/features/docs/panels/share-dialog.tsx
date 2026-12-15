@@ -12,6 +12,7 @@ import { Avatar } from '@/components/ui/misc';
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
 import { useDepartments } from '@/lib/directory';
 import { ACCESS_LABEL, docKeys, useInvalidateDocs, VISIBILITY_LABEL, type AccessInfo, type AccessLevel, type Visibility } from '../api';
+import { PublicLinkSection } from './public-link-section';
 
 const LEVELS: AccessLevel[] = ['VIEW', 'COMMENT', 'EDIT', 'FULL'];
 
@@ -46,6 +47,8 @@ export function ShareDialog({ pageId, open, onOpenChange, canManage }: { pageId:
           <DialogTitle>공유 및 권한</DialogTitle>
           <DialogDescription>문서를 볼 수 있는 범위와 사용자별 권한을 설정합니다. 변경 내역은 감사 로그에 기록됩니다.</DialogDescription>
         </DialogHeader>
+        {/* 13단계: 웹 공개(외부 공유 링크) */}
+        <PublicLinkSection pageId={pageId} />
         {!canManage ? (
           <p className="rounded-md bg-muted px-3 py-3 text-sm text-muted-foreground">이 문서의 권한은 작성자 또는 전체 권한을 가진 사용자만 관리할 수 있습니다.</p>
         ) : info.isLoading ? <LoadingRows rows={3} /> : info.isError ? <ErrorState error={info.error} /> : info.data && (

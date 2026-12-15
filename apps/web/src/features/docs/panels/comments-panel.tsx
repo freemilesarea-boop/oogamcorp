@@ -1,7 +1,7 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CornerDownRight, MessageSquare, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState, ErrorState, LoadingRows } from '@/components/admin/states';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,9 @@ import { apiDelete, apiGet, apiPatch, apiPost, type Paginated } from '@/lib/api'
 import { useDirectory, type DirectoryUser } from '@/lib/directory';
 import { cn, formatDateTime, timeAgo } from '@/lib/utils';
 import type { CommentItem } from '../api';
+import { useFocusedThread } from '../inline-comments/store';
+import { ReactionBar } from '../reactions';
+import { toggleCommentReaction } from '../share-api';
 
 export type CommentTarget = 'PAGE' | 'TASK' | 'PROJECT' | 'APPROVAL' | 'DATABASE_ROW';
 
@@ -32,6 +35,13 @@ export function CommentsPanel({ targetType, targetId, canComment }: { targetType
   const threads = list.data?.items ?? [];
   const open = threads.filter((t) => !t.resolvedAt);
   const resolved = threads.filter((t) => t.resolvedAt);
+  // 본문의 선택 영역 댓글 강조를 누르면 해당 스레드로 이동 (해결된 스레드면 해결 목록을 펼친다)
+  const focused = useFocusedThread();
+  const focusedId = focused?.id ?? null;
+  useEffect(() => {
+    if (focusedId && resolved.some((t) => t.anchor?.id === focusedId)) setShowResolved(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focused, list.data]);
 
   return (
     <div className="space-y-4">
@@ -45,7 +55,7 @@ export function CommentsPanel({ targetType, targetId, canComment }: { targetType
       ) : (
         <>
           <ul className="space-y-3">
-            {open.map((t) => <Thread key={t.id} thread={t} canComment={canComment} onChanged={invalidate} onReply={(b, m) => create.mutateAsync({ body: b, mentions: m, parentId: t.id })} />)}
+            {open.map((t) => <Thread key={t.id} thread={t} focus={focused && t.anchor?.id === focused.id ? focused.nonce : undefined} canComment={canComment} onChanged={invalidate} onReply={(b, m) => create.mutateAsync({ body: b, mentions: m, parentId: t.id })} />)}
           </ul>
           {open.length === 0 && <p className="text-center text-xs text-muted-foreground">열린 댓글이 없습니다.</p>}
           {resolved.length > 0 && (
@@ -55,7 +65,7 @@ export function CommentsPanel({ targetType, targetId, canComment }: { targetType
               </button>
               {showResolved && (
                 <ul className="mt-3 space-y-3 opacity-80">
-                  {resolved.map((t) => <Thread key={t.id} thread={t} canComment={canComment} onChanged={invalidate} onReply={(b, m) => create.mutateAsync({ body: b, mentions: m, parentId: t.id })} />)}
+                  {resolved.map((t) => <Thread key={t.id} thread={t} focus={focused && t.anchor?.id === focused.id ? focused.nonce : undefined} canComment={canComment} onChanged={invalidate} onReply={(b, m) => create.mutateAsync({ body: b, mentions: m, parentId: t.id })} />)}
                 </ul>
               )}
             </div>
@@ -66,15 +76,28 @@ export function CommentsPanel({ targetType, targetId, canComment }: { targetType
   );
 }
 
-function Thread({ thread, canComment, onChanged, onReply }: { thread: CommentItem; canComment: boolean; onChanged: () => void; onReply: (body: string, mentions: string[]) => Promise<unknown> }) {
+function Thread({ thread, canComment, onChanged, onReply, focus }: { thread: CommentItem; canComment: boolean; onChanged: () => void; onReply: (body: string, mentions: string[]) => Promise<unknown>; focus?: number }) {
   const [replying, setReplying] = useState(false);
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (focus) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [focus]);
   const resolve = useMutation({
     mutationFn: (resolved: boolean) => apiPost(`/comments/${thread.id}/resolve`, { resolved }),
     onSuccess: onChanged,
     onError: (e) => toast.error((e as Error).message),
   });
   return (
-    <li className={cn('rounded-lg border border-border p-3', thread.resolvedAt && 'bg-muted/40')}>
+    <li ref={ref} data-thread-id={thread.id} className={cn('rounded-lg border border-border p-3', thread.resolvedAt && 'bg-muted/40', focus && 'ring-2 ring-amber-400')}>
+      {thread.anchor && (
+        <div className="mb-2 text-xs">
+          {thread.anchor.missing ? (
+            <p className="rounded bg-muted px-2 py-1 italic text-muted-foreground">원문이 삭제됨{thread.anchor.text ? ` · “${thread.anchor.text}”` : ''}</p>
+          ) : (
+            <blockquote className="line-clamp-3 border-l-2 border-amber-400 pl-2 text-muted-foreground" title="선택 영역 댓글">{thread.anchor.text}</blockquote>
+          )}
+        </div>
+      )}
       <CommentBody c={thread} onChanged={onChanged} />
       {thread.replies && thread.replies.length > 0 && (
         <ul className="mt-3 space-y-3 border-l border-border pl-3">
@@ -113,7 +136,7 @@ function RichText({ text, mentions }: { text: string; mentions: { name: string }
   );
 }
 
-function CommentBody({ c, onChanged }: { c: CommentItem; onChanged: () => void }) {
+function CommentBody({ c, onChanged, canReact = true }: { c: CommentItem; onChanged: () => void; canReact?: boolean }) {
   const [editing, setEditing] = useState(false);
   const update = useMutation({ mutationFn: (b: { body: string; mentions: string[] }) => apiPatch(`/comments/${c.id}`, b), onSuccess: () => { setEditing(false); onChanged(); } });
   const remove = useMutation({ mutationFn: () => apiDelete(`/comments/${c.id}`), onSuccess: onChanged, onError: (e) => toast.error((e as Error).message) });
@@ -151,13 +174,18 @@ function CommentBody({ c, onChanged }: { c: CommentItem; onChanged: () => void }
         ) : (
           <RichText text={c.body} mentions={c.mentions} />
         )}
+        {!editing && c.reactions && (c.reactions.length > 0 || canReact) && (
+          <div className="mt-1">
+            <ReactionBar size="sm" reactions={c.reactions} disabled={!canReact} label="댓글에 반응" onToggle={(e) => { toggleCommentReaction(c.id, e).then(onChanged, (err: unknown) => toast.error((err as Error).message)); }} />
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-/** 댓글 입력: '@' 입력 시 사용자 자동완성 → 본문에 @이름 삽입 + 멘션 ID 수집 */
-function Composer({
+/** 댓글 입력: '@' 입력 시 사용자 자동완성 → 본문에 @이름 삽입 + 멘션 ID 수집 (선택 영역 댓글에서도 사용) */
+export function Composer({
   onSubmit, onCancel, placeholder, submitLabel, pending, autoFocus, initial = '', initialMentions = [],
 }: {
   onSubmit: (body: string, mentions: string[]) => Promise<unknown>;

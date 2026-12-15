@@ -20,6 +20,14 @@ const MIME = {
   gif: 'image/gif',
   webp: 'image/webp',
   avif: 'image/avif',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  m4a: 'audio/mp4',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  flac: 'audio/flac',
   pdf: 'application/pdf',
   zip: 'application/zip',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -144,6 +152,28 @@ function detectText(buf: Buffer): DetectedType | null {
   return detectMarkup(text) ?? safe(MIME.text, '텍스트');
 }
 
+/** ISO BMFF(mp4/mov/m4a)·WebM·MP3·WAV·Ogg·FLAC 판별 (이미지 판별 뒤에 호출 — AVIF 도 ftyp 를 쓴다) */
+function detectMedia(buf: Buffer): DetectedType | null {
+  if (ascii(buf, 4, 8) === 'ftyp') {
+    const brand = ascii(buf, 8, 12);
+    if (brand === 'qt  ') return safe(MIME.mov, 'QuickTime 동영상(mov)');
+    if (brand === 'M4A ' || brand === 'M4B ' || brand === 'M4P ') return safe(MIME.m4a, 'MPEG-4 오디오(m4a)');
+    if (/^(isom|iso[2-9]|mp41|mp42|mp71|avc1|M4V |M4VH|M4VP|dash|MSNV|3gp[4-6]|3g2[abc]|f4v |NDAS|mmp4)$/.test(brand)) return safe(MIME.mp4, 'MPEG-4 동영상(mp4)');
+    return null;
+  }
+  // EBML 헤더 + DocType "webm"
+  if (startsWith(buf, [0x1a, 0x45, 0xdf, 0xa3])) {
+    return buf.subarray(0, 64).includes(Buffer.from('webm', 'latin1')) ? safe(MIME.webm, 'WebM 동영상') : null;
+  }
+  if (ascii(buf, 0, 4) === 'RIFF' && ascii(buf, 8, 12) === 'WAVE') return safe(MIME.wav, 'WAV 오디오');
+  if (ascii(buf, 0, 4) === 'OggS') return safe(MIME.ogg, 'Ogg 오디오');
+  if (ascii(buf, 0, 4) === 'fLaC') return safe(MIME.flac, 'FLAC 오디오');
+  if (ascii(buf, 0, 3) === 'ID3') return safe(MIME.mp3, 'MP3 오디오');
+  // MPEG 오디오 프레임 동기 (11비트 1) + Layer III
+  if (buf.length >= 4 && buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0 && (buf[1] & 0x06) === 0x02) return safe(MIME.mp3, 'MP3 오디오');
+  return null;
+}
+
 /** 버퍼 내용으로 실제 형식을 판별한다 */
 export function detectFileType(buf: Buffer): DetectedType {
   if (!buf || buf.length === 0) return safe(OCTET, '빈 파일');
@@ -164,6 +194,10 @@ export function detectFileType(buf: Buffer): DetectedType {
   if (startsWith(buf, [0x47, 0x49, 0x46, 0x38]) && (buf[4] === 0x37 || buf[4] === 0x39) && buf[5] === 0x61) return safe(MIME.gif, 'GIF 이미지');
   if (ascii(buf, 0, 4) === 'RIFF' && ascii(buf, 8, 12) === 'WEBP') return safe(MIME.webp, 'WebP 이미지');
   if (ascii(buf, 4, 8) === 'ftyp' && ['avif', 'avis'].includes(ascii(buf, 8, 12))) return safe(MIME.avif, 'AVIF 이미지');
+
+  // 동영상·오디오 (13단계)
+  const media = detectMedia(buf);
+  if (media) return media;
 
   // 문서
   if (ascii(buf, 0, 5) === '%PDF-') return safe(MIME.pdf, 'PDF 문서');

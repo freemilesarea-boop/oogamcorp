@@ -17,6 +17,8 @@ export interface TreeNode {
   access: AccessLevel;
   updatedAt: string;
   children: TreeNode[];
+  /** 문서에 속한 데이터베이스는 'database' (링크: /admin/docs/db/:id) */
+  kind?: 'page' | 'database';
 }
 
 /** Tiptap(ProseMirror) JSON 문서 */
@@ -43,6 +45,11 @@ export interface DocumentDetail {
   childCount: number;
   hasYState: boolean;
   favorite?: boolean;
+  /** 13단계 페이지 옵션 */
+  fullWidth?: boolean;
+  smallText?: boolean;
+  lockedAt?: string | null;
+  lockedBy?: UserLite | null;
 }
 
 /** 즐겨찾기·최근·백링크 항목 */
@@ -103,7 +110,12 @@ export interface CommentItem {
   canEdit: boolean;
   canDelete: boolean;
   replies?: CommentItem[];
+  /** 선택 영역 댓글 (13단계) */
+  anchor?: { id: string; text: string; missing: boolean } | null;
+  reactions?: ReactionSummary[];
 }
+
+export interface ReactionSummary { emoji: string; count: number; mine: boolean; users: { id: string; name: string }[] }
 
 export interface AccessInfo {
   visibility: Visibility;

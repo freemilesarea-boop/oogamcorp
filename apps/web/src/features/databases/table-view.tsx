@@ -24,14 +24,14 @@ export interface ViewProps {
 export function groupKey(prop: DbProperty, row: DbRow): string {
   const v = row.cells[prop.id];
   if (prop.type === 'CHECKBOX') return v === true ? 'true' : 'false';
-  if (prop.type === 'PERSON') return Array.isArray(v) && v.length ? String(v[0]) : '';
+  if (prop.type === 'PERSON' || prop.type === 'CREATED_BY' || prop.type === 'LAST_EDITED_BY') return Array.isArray(v) && v.length ? String(v[0]) : '';
   return typeof v === 'string' ? v : '';
 }
 
 function GroupLabel({ prop, k }: { prop: DbProperty; k: string }) {
   const { data: users = [] } = useDirectory();
   if (!k) return <span className="text-muted-foreground">{prop.name} 없음</span>;
-  if (prop.type === 'SELECT') return <OptionChip option={prop.config.options?.find((o) => o.id === k)} />;
+  if (prop.type === 'SELECT' || prop.type === 'STATUS') return <OptionChip option={prop.config.options?.find((o) => o.id === k)} />;
   if (prop.type === 'CHECKBOX') return <span>{k === 'true' ? '체크됨' : '체크 안 됨'}</span>;
   return <span>{users.find((u) => u.id === k)?.name ?? '알 수 없음'}</span>;
 }
@@ -64,7 +64,7 @@ export function TableView({ properties, rows, canEdit, mutations, onOpenRow, onE
   const groups = useMemo(() => {
     if (!groupBy) return [{ key: '__all', rows }];
     const map = new Map<string, DbRow[]>();
-    if (groupBy.type === 'SELECT') (groupBy.config.options ?? []).forEach((o) => map.set(o.id, []));
+    if (groupBy.type === 'SELECT' || groupBy.type === 'STATUS') (groupBy.config.options ?? []).forEach((o) => map.set(o.id, []));
     for (const r of rows) {
       const k = groupKey(groupBy, r);
       map.set(k, [...(map.get(k) ?? []), r]);

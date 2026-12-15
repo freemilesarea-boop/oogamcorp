@@ -75,7 +75,7 @@ export class DocumentLibraryService {
     const now = new Date();
     await this.prisma.pageVisit.upsert({
       where: { userId_pageId: { userId: auth.userId, pageId } },
-      update: { visitedAt: now },
+      update: { visitedAt: now, viewCount: { increment: 1 } },
       create: { userId: auth.userId, pageId, visitedAt: now },
     });
   }

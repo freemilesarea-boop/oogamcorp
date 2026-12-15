@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { DbPropertyType, DbViewType } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
@@ -16,12 +16,22 @@ export class CreateDatabaseDto {
   @IsOptional() @IsString() @MaxLength(16) icon?: string;
   /** 미지정 시 조직 기본 워크스페이스 */
   @IsOptional() @IsUUID() workspaceId?: string;
+  /** 소속 문서 (문서 트리에서 그 문서 아래에 표시). 지정 시 워크스페이스는 문서를 따른다 */
+  @IsOptional() @IsUUID() parentPageId?: string;
+  /** 문서 본문 인라인 블록으로 만드는 데이터베이스 */
+  @IsOptional() @IsBoolean() isInline?: boolean;
+  /** 기본 제공 데이터베이스 템플릿 키 (GET /databases/builtin-templates) */
+  @IsOptional() @IsString() @MaxLength(50) template?: string;
+  /** 첫 보기 종류 (기본: 표) */
+  @IsOptional() @IsEnum(DbViewType) viewType?: DbViewType;
 }
 
 export class UpdateDatabaseDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(200) name?: string;
   @IsOptional() @IsString() @MaxLength(2000) description?: string | null;
   @IsOptional() @IsString() @MaxLength(16) icon?: string | null;
+  /** 소속 문서 이동 (null 이면 독립 데이터베이스로) */
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsUUID() parentPageId?: string | null;
 }
 
 // ───────────── Properties ─────────────
@@ -54,6 +64,8 @@ export class CreateRowDto {
   /** { [propertyId]: value } — 값은 속성 타입별 스키마로 서버 검증 */
   @IsOptional() @IsObject() cells?: Record<string, unknown>;
   @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) position?: number;
+  /** 행 템플릿 (기본 속성 값 + 본문) */
+  @IsOptional() @IsUUID() templateId?: string;
 }
 
 export class UpdateRowDto {
@@ -84,6 +96,33 @@ export class CreateViewDto {
   @IsOptional() @IsObject() config?: Record<string, unknown>;
   /** true 면 본인만 보는 개인 뷰 */
   @IsOptional() @IsBoolean() personal?: boolean;
+  /** 문서 안 연결 보기 블록 ID — 지정 시 그 블록에서만 보이는 뷰 */
+  @IsOptional() @IsUUID() blockId?: string;
+}
+
+export class ViewListQueryDto {
+  /** 연결 보기 블록 ID (지정 시 그 블록의 뷰만) */
+  @IsOptional() @IsUUID() blockId?: string;
+}
+
+// ───────────── Row templates ─────────────
+export class CreateTemplateDto {
+  @IsString() @MinLength(1) @MaxLength(100) name: string;
+  @IsOptional() @IsString() @MaxLength(16) icon?: string | null;
+  /** { [propertyId]: value } — 행 생성과 같은 규칙으로 검증 */
+  @IsOptional() @IsObject() cells?: Record<string, unknown>;
+  /** 본문 (Tiptap JSON) */
+  @IsOptional() @IsObject() content?: Record<string, unknown> | null;
+  @IsOptional() @IsBoolean() isDefault?: boolean;
+}
+
+export class UpdateTemplateDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(100) name?: string;
+  @IsOptional() @IsString() @MaxLength(16) icon?: string | null;
+  @IsOptional() @IsObject() cells?: Record<string, unknown>;
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsObject() content?: Record<string, unknown> | null;
+  @IsOptional() @IsBoolean() isDefault?: boolean;
+  @IsOptional() @IsInt() @Min(0) position?: number;
 }
 
 export class UpdateViewDto {

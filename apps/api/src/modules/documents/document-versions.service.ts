@@ -9,6 +9,7 @@ import { extractText, sanitizeDoc } from '../../common/utils/tiptap';
 import { DocumentAccessService } from './document-access.service';
 import { userSummary } from './documents.service';
 import { DocumentSyncService } from './document-sync.service';
+import { assertUnlocked } from './page-lock';
 import { PageEffectsService } from './page-effects.service';
 import { replaceYContent } from './ydoc';
 
@@ -74,7 +75,8 @@ export class DocumentVersionsService {
    * 실시간 편집 상태(yState)가 있으면 CRDT 호환 방식으로 교체 → 협업 서버가 변경을 감지해 접속자에게 전파한다.
    */
   async restore(auth: AuthContext, pageId: string, snapshotId: string, meta: { ip?: string; userAgent?: string }) {
-    await this.docAccess.require(auth, pageId, 'edit');
+    const { page: locked } = await this.docAccess.require(auth, pageId, 'edit');
+    assertUnlocked(locked);
     let seq: number | null = null;
     const result = await this.prisma.$transaction(async (tx) => {
       // 동시 저장과 경합하지 않도록 행 잠금

@@ -1,15 +1,21 @@
 'use client';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { toast } from 'sonner';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, apiGet, type Paginated } from '@/lib/api';
 import { useDirectory, type DirectoryUser } from '@/lib/directory';
 import { buildExtensions, type CollabProvider } from '../extensions';
 import type { MentionItem } from '../extensions/mention';
-import { slashItems } from '../extensions/slash-command';
-import { uploadFile, type DocJson, type DocListItem } from '../api';
-import { EditorToolbar } from './toolbar';
+import { slashItems, sortSlashItems } from '../extensions/slash-command';
+import { databaseSlashItems } from '../extensions/database-slash';
+import { mediaSlashItems, useMediaUpload } from '../media';
+import { type DocJson, type DocListItem } from '../api';
+import { BLOCK_ANCHOR_PREFIX } from '../extensions/block-attrs';
+import { InlineCommentButton } from '../inline-comments/inline-comment-button';
+import { BlockMenu, type BlockMenuState } from './block-menu';
+import { DocBubbleMenu } from './bubble-menu';
+import { TableMenu } from './table-menu';
+import { EditorToolbar, LinkDialog } from './toolbar';
 
 export type SaveStatus =
   | { kind: 'idle' }
@@ -31,6 +37,8 @@ interface Props {
   onStatus: (s: SaveStatus) => void;
   /** 충돌 해결 시 덮어쓰기 요청 신호 (값이 바뀌면 currentVersion 기준으로 강제 저장) */
   overwrite?: { version: number; nonce: number } | null;
+  /** 선택 영역 댓글 (13단계): 댓글 권한·본문 표시(마크) 가능 여부 */
+  inlineComments?: { canComment: boolean; canAnchor: boolean };
 }
 
 /**
@@ -38,7 +46,7 @@ interface Props {
  * REST 모드: 1.5초 디바운스 자동 저장(PUT /documents/:id/content, baseVersion 낙관적 동시성) → 409 시 충돌 상태.
  * 협업 모드: Collaboration/CollaborationCursor + HocuspocusProvider (Yjs). 저장은 협업 서버가 담당.
  */
-export function DocEditor({ pageId, content, version, editable, collab, onStatus, overwrite }: Props) {
+export function DocEditor({ pageId, content, version, editable, collab, onStatus, overwrite, inlineComments }: Props) {
   const versionRef = useRef(version);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
@@ -46,8 +54,8 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
   const blockedRef = useRef(false); // 충돌 상태에서는 자동 저장 중지
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorRef = useRef<Editor | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const imageInput = useRef<HTMLInputElement>(null);
+  // 파일·미디어 업로드 (스토리지 직접 업로드, 진행률·취소, 업로드 중 자리 표시)
+  const media = useMediaUpload(editorRef, pageId);
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   const isCollab = !!collab;
@@ -108,10 +116,22 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
     timerRef.current = setTimeout(() => void save(), AUTOSAVE_MS);
   }, [isCollab, save]);
 
-  const openUpload = useCallback((kind: 'image' | 'file') => (kind === 'image' ? imageInput : fileInput).current?.click(), []);
+  const { pick } = media;
+  const openUpload = useCallback((kind: 'image' | 'file') => pick(kind), [pick]);
+  const [blockMenu, setBlockMenu] = useState<BlockMenuState | null>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const openBlockMenu = useCallback((pos: number, r: DOMRect) => setBlockMenu({ pos, anchor: { left: r.left, top: r.top, bottom: r.bottom } }), []);
+  const closeBlockMenu = useCallback(() => setBlockMenu(null), []);
 
   const extensions = useMemo(
-    () => buildExtensions({ collab: collab ?? undefined, getSlashItems: editable ? () => slashItems(openUpload) : undefined, mention: editable ? mention : { search: () => [], onOpenPage: mention.onOpenPage } }),
+    () => buildExtensions({
+      collab: collab ?? undefined,
+      getSlashItems: editable
+        ? () => sortSlashItems([...slashItems(openUpload).filter((i) => i.key !== 'image' && i.key !== 'file'), ...mediaSlashItems(pick), ...databaseSlashItems(pageId)])
+        : undefined,
+      mention: editable ? mention : { search: () => [], onOpenPage: mention.onOpenPage },
+      blocks: { blockMenu: editable ? openBlockMenu : undefined, onOpenPage: mention.onOpenPage },
+    }),
     // 확장 구성은 모드가 바뀔 때만 다시 만든다
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [collab?.provider, editable],
@@ -126,17 +146,27 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
       content: collab ? undefined : (content ?? { type: 'doc', content: [] }),
       editorProps: {
         attributes: { class: 'doc-prose', 'aria-label': '문서 본문', role: 'textbox', 'aria-multiline': 'true' },
-        handleDrop: (_view, event) => {
+        handleDrop: (view, event) => {
           const files = Array.from((event as DragEvent).dataTransfer?.files ?? []);
           if (!files.length || !editable) return false;
           event.preventDefault();
-          void handleFiles(files);
+          const at = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY });
+          media.handleFiles(files, { pos: at?.pos });
           return true;
+        },
+        handleKeyDown: (_view, event) => {
+          // Ctrl/⌘+K: 링크
+          if (editable && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+            event.preventDefault();
+            setLinkOpen(true);
+            return true;
+          }
+          return false;
         },
         handlePaste: (_view, event) => {
           const files = Array.from(event.clipboardData?.files ?? []);
           if (!files.length || !editable) return false;
-          void handleFiles(files);
+          media.handleFiles(files);
           return true;
         },
       },
@@ -149,26 +179,27 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
   );
   editorRef.current = editor;
 
-  async function handleFiles(files: File[], kind?: 'image' | 'file') {
-    const ed = editorRef.current;
-    if (!ed) return;
-    for (const file of files) {
-      const id = toast.loading(`${file.name} 업로드 중…`);
-      try {
-        const up = await uploadFile(file, pageId);
-        const asImage = kind === 'image' || (kind === undefined && file.type.startsWith('image/'));
-        if (asImage) ed.chain().focus().setImage({ src: up.url, alt: up.originalName, title: up.originalName }).run();
-        else ed.chain().focus().setFileAttachment({ href: up.url, name: up.originalName, size: up.size, mime: up.mimeType }).run();
-        toast.success('업로드했습니다.', { id });
-      } catch (e) {
-        toast.error((e as Error).message, { id });
-      }
-    }
-  }
-
   useEffect(() => {
     editor?.setEditable(editable);
   }, [editor, editable]);
+
+  // 블록 링크(#blk-xxxx)로 들어오면 해당 블록으로 스크롤 (협업 모드는 내용이 늦게 오므로 잠시 재시도)
+  useEffect(() => {
+    if (!editor || typeof window === 'undefined') return;
+    const hash = decodeURIComponent(window.location.hash.slice(1));
+    if (!hash.startsWith(BLOCK_ANCHOR_PREFIX)) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      const el = document.getElementById(hash);
+      if (el || ++tries > 20) clearInterval(timer);
+      if (el) {
+        el.scrollIntoView({ block: 'center' });
+        el.classList.add('doc-block-flash');
+        setTimeout(() => el.classList.remove('doc-block-flash'), 2000);
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [editor]);
 
   // 충돌 해결: 현재 서버 버전을 기준으로 내 내용 덮어쓰기
   useEffect(() => {
@@ -198,8 +229,17 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
     <div>
       {editable && <EditorToolbar editor={editor} onUpload={openUpload} collab={!!collab} />}
       <EditorContent editor={editor} />
-      <input ref={imageInput} type="file" accept="image/*" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(f, 'image'); }} />
-      <input ref={fileInput} type="file" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(f, 'file'); }} />
+      {inlineComments && <InlineCommentButton editor={editor} pageId={pageId} canComment={inlineComments.canComment} canAnchor={inlineComments.canAnchor} />}
+      {editable && (
+        <>
+          {/* 버블 메뉴는 Tiptap 이 DOM 을 옮기므로 형제 요소가 마운트/언마운트돼도 React 가 깨지지 않게 고정 래퍼로 감싼다 */}
+          <div><DocBubbleMenu editor={editor} onLink={() => setLinkOpen(true)} /></div>
+          <div><TableMenu editor={editor} /></div>
+          {blockMenu && <BlockMenu editor={editor} state={blockMenu} onClose={closeBlockMenu} />}
+          <LinkDialog editor={editor} open={linkOpen} onOpenChange={setLinkOpen} />
+        </>
+      )}
+      {editable && media.input}
     </div>
   );
 }

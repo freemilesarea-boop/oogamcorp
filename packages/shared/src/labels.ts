@@ -38,11 +38,14 @@ export const APPROVAL_TYPE_LABELS: Record<ApprovalType, string> = {
 
 export const DB_PROPERTY_TYPES = [
   'TITLE', 'TEXT', 'NUMBER', 'SELECT', 'MULTI_SELECT', 'DATE', 'CHECKBOX', 'PERSON', 'URL', 'FILE', 'RELATION',
+  'STATUS', 'CREATED_TIME', 'LAST_EDITED_TIME', 'CREATED_BY', 'LAST_EDITED_BY', 'EMAIL', 'PHONE', 'UNIQUE_ID',
 ] as const;
 export type DbPropertyType = (typeof DB_PROPERTY_TYPES)[number];
 export const DB_PROPERTY_TYPE_LABELS: Record<DbPropertyType, string> = {
   TITLE: '제목', TEXT: '텍스트', NUMBER: '숫자', SELECT: '선택', MULTI_SELECT: '다중 선택',
   DATE: '날짜', CHECKBOX: '체크박스', PERSON: '사람', URL: 'URL', FILE: '파일', RELATION: '관계',
+  STATUS: '상태', CREATED_TIME: '생성 일시', LAST_EDITED_TIME: '최종 편집 일시', CREATED_BY: '생성자', LAST_EDITED_BY: '최종 편집자',
+  EMAIL: '이메일', PHONE: '전화번호', UNIQUE_ID: '고유 ID',
 };
 
 export const DB_VIEW_TYPES = ['TABLE', 'BOARD', 'CALENDAR', 'LIST', 'GALLERY', 'TIMELINE'] as const;

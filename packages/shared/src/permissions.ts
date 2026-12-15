@@ -9,6 +9,7 @@ export const PERMISSIONS = {
   'docs.read': { module: 'docs', label: '문서 열람', sensitive: false },
   'docs.write': { module: 'docs', label: '문서 작성/편집', sensitive: false },
   'docs.manage': { module: 'docs', label: '모든 문서 관리(권한 우회)', sensitive: false },
+  'docs.share_public': { module: 'docs', label: '문서 외부 공개(웹 공유 링크)', sensitive: false },
   'databases.read': { module: 'databases', label: '데이터베이스 열람', sensitive: false },
   'databases.write': { module: 'databases', label: '데이터베이스 편집', sensitive: false },
   'projects.read': { module: 'projects', label: '프로젝트 열람', sensitive: false },
@@ -84,7 +85,7 @@ const COLLAB: PermissionKey[] = [
 export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
   OWNER: [...PERMISSION_KEYS],
   EXECUTIVE: [
-    ...COLLAB, 'docs.manage', 'projects.write', 'projects.manage', 'approvals.read_all', 'approvals.manage',
+    ...COLLAB, 'docs.manage', 'docs.share_public', 'projects.write', 'projects.manage', 'approvals.read_all', 'approvals.manage',
     'finance.read', 'finance.write', 'finance.approve', 'employees.manage', 'teams.manage',
     'announcements.write', 'cms.read', 'cms.write', 'cms.publish', 'cms.inquiries', 'audit.read',
     'attendance.manage', 'reports.read',
@@ -98,7 +99,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     'reviews.read', 'reviews.manage', 'reviews.results',
     'automations.read', 'automations.manage',
   ],
-  MANAGER: [...COLLAB, 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read', 'reservations.manage', 'surveys.read', 'surveys.create', 'assets.read', 'reviews.read', 'automations.read'],
+  MANAGER: [...COLLAB, 'docs.share_public', 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read', 'reservations.manage', 'surveys.read', 'surveys.create', 'assets.read', 'reviews.read', 'automations.read'],
   EMPLOYEE: [...COLLAB, 'goals.read', 'surveys.read', 'reviews.read'],
   GUEST: ['workspace.access', 'docs.read', 'projects.read', 'announcements.read', 'files.read', 'goals.read', 'reservations.read', 'surveys.read'],
 };

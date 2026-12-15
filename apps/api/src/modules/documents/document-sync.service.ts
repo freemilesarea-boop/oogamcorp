@@ -6,7 +6,9 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { RealtimeService } from '../../common/realtime/realtime.service';
 import { extractText, sanitizeDoc } from '../../common/utils/tiptap';
-import { DocumentAccessService } from './document-access.service';
+import { DocumentAccessService, LEVEL_RANK } from './document-access.service';
+import { stripInlineComments } from './page-render';
+import { assertUnlocked } from './page-lock';
 import { PageEffectsService } from './page-effects.service';
 import { jsonToYdoc, toBytes, ydocToJson } from './ydoc';
 
@@ -63,7 +65,7 @@ export class DocumentSyncService {
    */
   private async lockedState(tx: Prisma.TransactionClient, pageId: string) {
     await tx.$queryRaw`SELECT id FROM pages WHERE id = ${pageId}::uuid FOR UPDATE`;
-    const page = await tx.page.findUniqueOrThrow({ where: { id: pageId }, select: { id: true, title: true, yState: true, content: true, version: true, deletedAt: true } });
+    const page = await tx.page.findUniqueOrThrow({ where: { id: pageId }, select: { id: true, title: true, yState: true, content: true, version: true, deletedAt: true, lockedAt: true } });
     if (page.yState) return { page, state: new Uint8Array(page.yState) };
     const doc = jsonToYdoc(page.content ?? { type: 'doc', content: [] });
     const state = toBytes(Y.encodeStateAsUpdate(doc));
@@ -73,7 +75,7 @@ export class DocumentSyncService {
 
   /** 처음 열 때: 전체 상태 + 순번 + 실시간 채널 */
   async open(auth: AuthContext, pageId: string) {
-    const { level } = await this.docAccess.require(auth, pageId, 'view');
+    const { level, page: meta } = await this.docAccess.require(auth, pageId, 'view');
     const { state, seq, version } = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.page.findUniqueOrThrow({ where: { id: pageId }, select: { yState: true, version: true } });
       if (existing.yState) return { state: new Uint8Array(existing.yState), seq: await this.latestSeq(tx, pageId), version: existing.version };
@@ -84,7 +86,11 @@ export class DocumentSyncService {
       state: b64(state),
       seq,
       version,
-      readOnly: !this.canWrite(auth, level),
+      // 잠긴 페이지는 편집 권한자도 읽기 전용
+      readOnly: !this.canWrite(auth, level) || !!meta.lockedAt,
+      locked: !!meta.lockedAt,
+      // 선택 영역 댓글 표시(inlineComment 마크)만 바꾸는 변경은 댓글 권한으로도 보낼 수 있다
+      canAnchor: LEVEL_RANK[level] >= LEVEL_RANK.COMMENT,
       realtime: this.realtime.docClientConfig(pageId),
     };
   }
@@ -113,13 +119,17 @@ export class DocumentSyncService {
   /** 편집 변경분 반영 */
   async push(auth: AuthContext, pageId: string, encoded: string) {
     const { level } = await this.docAccess.require(auth, pageId, 'view');
-    if (!this.canWrite(auth, level)) throw new ForbiddenException('이 문서를 편집할 권한이 없습니다.');
+    const writer = this.canWrite(auth, level);
+    // 편집 권한이 없어도 댓글 권한이 있으면 '댓글 표시 마크만 바뀐 변경'은 받는다 (아래에서 검증)
+    if (!writer && LEVEL_RANK[level] < LEVEL_RANK.COMMENT) throw new ForbiddenException('이 문서를 편집할 권한이 없습니다.');
     const update = decode(encoded, MAX_UPDATE_BYTES);
     const result = await this.prisma.$transaction(async (tx) => {
       const { page, state } = await this.lockedState(tx, pageId);
       if (page.deletedAt) throw new ForbiddenException('휴지통에 있는 문서는 편집할 수 없습니다.');
+      const contentOnly = !writer || !!page.lockedAt;
       const doc = new Y.Doc();
       Y.applyUpdate(doc, state);
+      const before = contentOnly ? JSON.stringify(stripInlineComments(sanitizeDoc(ydocToJson(doc)))) : '';
       try {
         Y.applyUpdate(doc, update);
       } catch {
@@ -132,13 +142,18 @@ export class DocumentSyncService {
       }
       if (full.byteLength > MAX_STATE_BYTES) throw new PayloadTooLargeException('문서가 너무 큽니다. 내용을 나누어 저장하세요.');
       const content = sanitizeDoc(ydocToJson(doc)) as Prisma.InputJsonObject;
+      if (contentOnly && JSON.stringify(stripInlineComments(content)) !== before) {
+        // 잠긴 페이지 또는 댓글 권한: 본문이 바뀌는 변경은 거부
+        if (page.lockedAt) assertUnlocked(page);
+        throw new ForbiddenException('이 문서를 편집할 권한이 없습니다.');
+      }
       const version = page.version + 1;
       await tx.page.update({
         where: { id: pageId },
-        data: { yState: toBytes(full), content, contentText: extractText(content), version, updatedById: auth.userId },
+        data: { yState: toBytes(full), content, contentText: extractText(content), version, ...(contentOnly ? {} : { updatedById: auth.userId }) },
       });
       const row = await tx.pageUpdate.create({ data: { pageId, update: toBytes(update), userId: auth.userId }, select: { seq: true } });
-      await this.effects.apply(tx, { organizationId: auth.organizationId, userId: auth.userId, name: auth.name }, page, content);
+      if (!contentOnly) await this.effects.apply(tx, { organizationId: auth.organizationId, userId: auth.userId, name: auth.name }, page, content);
       const last = await tx.pageSnapshot.findFirst({ where: { pageId }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
       if (!last || Date.now() - last.createdAt.getTime() >= AUTO_SNAPSHOT_INTERVAL_MS) {
         await tx.pageSnapshot.create({ data: { pageId, version, title: page.title, content, yState: toBytes(full), reason: 'AUTO', createdById: auth.userId } });

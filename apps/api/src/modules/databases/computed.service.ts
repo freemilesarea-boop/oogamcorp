@@ -4,7 +4,7 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { EntityAccessService } from '../access/entity-access.service';
 import { annotate, COMPUTED_TYPES, computeRows, makePlan, type Plan, type RelatedLoader, type Row } from './formula/computed';
-import { cfg, type PropLike } from './schema';
+import { cfg, fillSystem, SYSTEM_TYPES, systemValue, type PropLike } from './schema';
 
 const escapeName = (n: string) => n.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
@@ -55,12 +55,21 @@ export class ComputedService {
           const tprops = (await this.rawProps(dbId)).filter((p) => p.type !== 'ROLLUP');
           const rows = await this.prisma.databaseRow.findMany({
             where: { databaseId: dbId, id: { in: rowIds }, deletedAt: null },
-            select: { id: true, cells: { select: { propertyId: true, value: true } } },
+            select: { id: true, number: true, createdAt: true, updatedAt: true, createdById: true, updatedById: true, cells: { select: { propertyId: true, value: true } } },
           });
-          const rs = rows.map((r) => ({ id: r.id, cells: Object.fromEntries(r.cells.map((c) => [c.propertyId, c.value])) as Record<string, unknown> }));
+          const rs = rows.map(({ cells, ...r }) => ({ ...r, cells: Object.fromEntries(cells.map((c) => [c.propertyId, c.value])) as Record<string, unknown> }));
+          fillSystem(tprops, rs);
           const tplan = await this.plan(tprops);
           await computeRows(tplan, annotate(tprops, tplan), rs, { ...this.loader(auth), canView: async () => false });
           rs.forEach((r) => out.set(r.id, r.cells[target.id]));
+          return out;
+        }
+        if (SYSTEM_TYPES.includes(target.type)) {
+          const metas = await this.prisma.databaseRow.findMany({
+            where: { databaseId: dbId, id: { in: rowIds }, deletedAt: null },
+            select: { id: true, number: true, createdAt: true, updatedAt: true, createdById: true, updatedById: true },
+          });
+          metas.forEach((m) => out.set(m.id, systemValue(target.type, m) ?? undefined));
           return out;
         }
         const rows = await this.prisma.databaseRow.findMany({

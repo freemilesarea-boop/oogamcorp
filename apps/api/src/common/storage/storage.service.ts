@@ -5,7 +5,7 @@ import { loadConfig } from '../../config/configuration';
 import { LocalStorageDriver } from './local.driver';
 import { S3StorageDriver } from './s3.driver';
 import { SupabaseStorageDriver } from './supabase.driver';
-import type { StorageDriver } from './storage.types';
+import type { ObjectStat, SignedUrlOptions, StorageDriver, UploadTarget } from './storage.types';
 
 export function createStorageDriver(cfg = loadConfig().storage): StorageDriver {
   if (cfg.driver === 's3') return new S3StorageDriver(cfg);
@@ -22,6 +22,11 @@ export class StorageService {
     return this.driver.name;
   }
 
+  /** 로컬 드라이버 (직접 업로드 API 수신용). 다른 드라이버면 null */
+  get local(): LocalStorageDriver | null {
+    return this.driver instanceof LocalStorageDriver ? this.driver : null;
+  }
+
   /** 추측 불가능한 무작위 키 생성: org/yyyy/mm/uuid */
   generateKey(organizationId: string, now = new Date()): string {
     const yyyy = String(now.getUTCFullYear());
@@ -33,12 +38,32 @@ export class StorageService {
     return this.driver.put(key, body, contentType);
   }
 
-  getStream(key: string): Promise<Readable> {
-    return this.driver.getStream(key);
+  getStream(key: string, range?: { start: number; end: number }): Promise<Readable> {
+    return this.driver.getStream(key, range);
   }
 
   delete(key: string): Promise<void> {
     return this.driver.delete(key);
+  }
+
+  stat(key: string): Promise<ObjectStat | null> {
+    return this.driver.stat(key);
+  }
+
+  getRange(key: string, start: number, end: number): Promise<Buffer> {
+    return this.driver.getRange(key, start, end);
+  }
+
+  createUploadTarget(key: string, opts: { contentType: string; size: number; uploadId: string }): Promise<UploadTarget> {
+    return this.driver.createUploadTarget(key, opts);
+  }
+
+  signedDownloadUrl(key: string, opts: SignedUrlOptions): Promise<string | null> {
+    return this.driver.signedDownloadUrl(key, opts);
+  }
+
+  publicOrigin(): string | null {
+    return this.driver.publicOrigin();
   }
 }
 

@@ -49,7 +49,7 @@ function Column({ id, label, count, children, onAdd }: { id: string; label: Reac
   );
 }
 
-/** 보드 보기: 선택(SELECT) 속성 기준 열, 카드를 다른 열로 끌어 값 변경 */
+/** 보드 보기: 상태(STATUS)·선택(SELECT) 속성 기준 열, 카드를 다른 열로 끌어 값 변경 */
 export function BoardView({ properties, rows, canEdit, mutations, onOpenRow, groupProp, cardProps }: ViewProps & { groupProp?: DbProperty; cardProps: DbProperty[] }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor));
   const title = properties.find((p) => p.type === 'TITLE');
@@ -65,7 +65,7 @@ export function BoardView({ properties, rows, canEdit, mutations, onOpenRow, gro
   }, [rows, groupProp]);
 
   if (!groupProp) {
-    return <EmptyState title="보드에 사용할 선택 속성이 없습니다" description="'선택' 타입 속성을 추가하거나 보기 설정의 그룹 기준을 선택하세요." />;
+    return <EmptyState title="보드에 사용할 상태·선택 속성이 없습니다" description="'상태' 또는 '선택' 타입 속성을 추가하거나 보기 설정의 그룹 기준을 선택하세요." />;
   }
 
   const onDragEnd = (e: DragEndEvent) => {
@@ -86,7 +86,7 @@ export function BoardView({ properties, rows, canEdit, mutations, onOpenRow, gro
             id={c.key}
             count={c.rows.length}
             label={c.option ? <OptionChip option={c.option} /> : <span className="text-muted-foreground">{groupProp.name} 없음</span>}
-            onAdd={canEdit ? () => mutations.createRow.mutate(c.option ? { [groupProp.id]: c.option.id } : {}) : undefined}
+            onAdd={canEdit ? () => mutations.createRow.mutate({ cells: c.option ? { [groupProp.id]: c.option.id } : {} }) : undefined}
           >
             {c.rows.map((r) => (
               <Card key={r.id} row={r} title={title} props={cardProps.filter((p) => p.id !== groupProp.id && p.type !== 'TITLE')} onOpen={() => onOpenRow(r.id)} draggable={canEdit} />

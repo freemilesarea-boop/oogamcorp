@@ -30,6 +30,7 @@ import { DirectoryModule } from './modules/directory/directory.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DatabasesModule } from './modules/databases/databases.module';
 import { DocumentsModule } from './modules/documents/documents.module';
+import { LinkPreviewModule } from './modules/link-preview/link-preview.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { FilesModule } from './modules/files/files.module';
 import { FinanceModule } from './modules/finance/finance.module';
@@ -90,6 +91,7 @@ const cfg = loadConfig();
     TeamsModule,
     WorkspacesModule,
     DocumentsModule,
+    LinkPreviewModule,
     CommentsModule,
     FilesModule,
     NotificationsModule,
