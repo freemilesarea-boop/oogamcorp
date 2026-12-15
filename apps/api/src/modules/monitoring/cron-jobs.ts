@@ -32,6 +32,8 @@ export const CRON_JOBS: CronJobDef[] = [
   { key: 'automations', label: '업무 자동화 재시도·예약 실행', path: '/api/v1/automations/cron', schedule: '*/15 * * * *', intervalMinutes: 15, enabled: (c) => !!c.cronSecret },
   // 13단계: 완료되지 않은 대용량 직접 업로드 정리 (매일 04:40 KST)
   { key: 'files.cleanup', label: '미완료 파일 업로드 정리', path: '/api/v1/files/cron', schedule: '40 19 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret },
+  // 15단계: 문서 날짜 멘션 리마인더 (5분마다)
+  { key: 'docs.reminders', label: '문서 날짜 리마인더', path: '/api/v1/documents/reminders/cron', schedule: '*/5 * * * *', intervalMinutes: 5, enabled: (c) => !!c.cronSecret },
 ];
 
 /** 지연 판정 여유: 간격의 25% (최소 10분) */

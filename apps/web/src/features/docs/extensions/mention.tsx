@@ -3,17 +3,21 @@ import Mention from '@tiptap/extension-mention';
 import { mergeAttributes, ReactRenderer, type Editor, type Range } from '@tiptap/react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { SuggestionKeyDownProps, SuggestionProps } from '@tiptap/suggestion';
-import { FileText } from 'lucide-react';
+import { AlarmClock, CalendarDays, FileText } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 export interface MentionItem {
-  kind: 'user' | 'page';
+  kind: 'user' | 'page' | 'date';
   id: string;
   label: string;
   /** 부서·경로 등 보조 설명 */
   sub?: string;
   icon?: string | null;
+  /** kind 'date' (15단계): KST 'YYYY-MM-DD' · 'HH:mm' · 리마인더 */
+  date?: string;
+  time?: string | null;
+  reminder?: boolean;
 }
 
 export interface MentionOptionsExtra {
@@ -44,14 +48,14 @@ const MentionMenu = forwardRef<MenuHandle, { items: MentionItem[]; command: (ite
     },
   }));
   return (
-    <div ref={listRef} role="listbox" aria-label="사람·문서 언급" className="max-h-80 w-72 overflow-y-auto rounded-lg border border-border bg-background p-1 shadow-xl">
+    <div ref={listRef} role="listbox" aria-label="사람·문서·날짜 언급" className="max-h-80 w-72 overflow-y-auto rounded-lg border border-border bg-background p-1 shadow-xl">
       {items.length === 0 ? (
         <p className="px-2 py-3 text-center text-xs text-muted-foreground">일치하는 사람·문서가 없습니다</p>
       ) : (
         items.map((item, i) => (
           <div key={`${item.kind}:${item.id}`}>
-            {(i === 0 || (item.kind === 'page' && items[i - 1]?.kind === 'user')) && (
-              <p className="px-2 pb-0.5 pt-1.5 text-[11px] font-medium text-muted-foreground">{item.kind === 'user' ? '사람' : '문서'}</p>
+            {(i === 0 || items[i - 1]?.kind !== item.kind) && (
+              <p className="px-2 pb-0.5 pt-1.5 text-[11px] font-medium text-muted-foreground">{item.kind === 'user' ? '사람' : item.kind === 'page' ? '문서' : '날짜'}</p>
             )}
             <button
               type="button"
@@ -65,6 +69,8 @@ const MentionMenu = forwardRef<MenuHandle, { items: MentionItem[]; command: (ite
             >
               {item.kind === 'user' ? (
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold">{item.label.slice(0, 1)}</span>
+              ) : item.kind === 'date' ? (
+                <span className="flex size-6 shrink-0 items-center justify-center text-primary">{item.reminder ? <AlarmClock className="size-4" /> : <CalendarDays className="size-4" />}</span>
               ) : (
                 <span className="flex size-6 shrink-0 items-center justify-center text-base">{item.icon || <FileText className="size-4 text-muted-foreground" />}</span>
               )}
@@ -138,6 +144,10 @@ export function buildMention(opts: MentionOptionsExtra) {
       allowSpaces: false,
       items: ({ query }: { query: string }) => opts.search(query),
       command: ({ editor, range, props }: { editor: Editor; range: Range; props: MentionItem }) => {
+        if (props.kind === 'date' && props.date) {
+          editor.chain().focus().deleteRange(range).insertDateMention({ date: props.date, time: props.time ?? null, reminder: !!props.reminder }).run();
+          return;
+        }
         // 뒤에 공백을 하나 넣어 계속 입력하기 쉽게
         editor
           .chain()

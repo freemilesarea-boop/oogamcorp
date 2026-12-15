@@ -136,7 +136,9 @@ export const VISIBILITY_LABEL: Record<Visibility, { label: string; description: 
 export const SNAPSHOT_REASON: Record<SnapshotItem['reason'], string> = { MANUAL: '수동 저장', AUTO: '자동 저장', RESTORE: '복원 전 백업', COLLAB: '공동 편집' };
 
 export const docKeys = {
-  tree: ['docs', 'tree'] as const,
+  tree: (workspaceId?: string) => ['docs', 'tree', workspaceId ?? 'default'] as const,
+  workspaces: ['docs', 'workspaces'] as const,
+  workspaceMembers: (id: string) => ['docs', 'workspace-members', id] as const,
   doc: (id: string) => ['docs', 'doc', id] as const,
   search: (params: object) => ['docs', 'search', params] as const,
   templates: ['docs', 'templates'] as const,
@@ -181,10 +183,77 @@ export function useFavoriteActions() {
   };
 }
 
-export function useDocTree() {
+export function useDocTree(workspaceId?: string) {
   return useQuery({
-    queryKey: docKeys.tree,
-    queryFn: () => apiGet<{ workspace: { id: string; name: string; icon: string | null }; items: TreeNode[] }>('/documents/tree'),
+    queryKey: docKeys.tree(workspaceId),
+    queryFn: () => apiGet<{ workspace: { id: string; name: string; icon: string | null }; items: TreeNode[] }>('/documents/tree', workspaceId ? { workspaceId } : undefined),
+  });
+}
+
+// ── 팀스페이스 (워크스페이스) ──
+export type WorkspaceRole = 'ADMIN' | 'MEMBER' | 'VIEWER';
+export const WORKSPACE_ROLE_LABEL: Record<WorkspaceRole, string> = { ADMIN: '관리자', MEMBER: '구성원', VIEWER: '보기 전용' };
+
+export interface Teamspace {
+  id: string;
+  name: string;
+  icon: string | null;
+  description: string | null;
+  isDefault: boolean;
+  role: WorkspaceRole | null;
+  memberCount: number;
+  pageCount: number;
+  canManage: boolean;
+}
+
+export interface TeamspaceMember { userId: string; role: WorkspaceRole; joinedAt: string; user: UserLite }
+
+export function useTeamspaces() {
+  return useQuery({ queryKey: docKeys.workspaces, queryFn: () => apiGet<Teamspace[]>('/workspaces') });
+}
+
+export function useTeamspaceMembers(id: string | null) {
+  return useQuery({ queryKey: docKeys.workspaceMembers(id ?? ''), queryFn: () => apiGet<TeamspaceMember[]>(`/workspaces/${id}/members`), enabled: !!id });
+}
+
+export function useTeamspaceActions() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateDocs();
+  const members = (id: string) => (data: TeamspaceMember[]) => {
+    qc.setQueryData(docKeys.workspaceMembers(id), data);
+    qc.invalidateQueries({ queryKey: docKeys.workspaces });
+  };
+  return {
+    create: useMutation({
+      mutationFn: (body: { name: string; icon?: string | null; description?: string | null; members?: { userId: string; role?: WorkspaceRole }[] }) => apiPost<Teamspace>('/workspaces', body),
+      onSuccess: () => invalidate(),
+    }),
+    update: useMutation({
+      mutationFn: ({ id, ...body }: { id: string; name?: string; icon?: string | null; description?: string | null }) => apiPatch<Teamspace>(`/workspaces/${id}`, body),
+      onSuccess: () => invalidate(),
+    }),
+    remove: useMutation({ mutationFn: (id: string) => apiDelete(`/workspaces/${id}`), onSuccess: () => invalidate() }),
+    addMembers: useMutation({
+      mutationFn: ({ id, members: list }: { id: string; members: { userId: string; role?: WorkspaceRole }[] }) => apiPost<TeamspaceMember[]>(`/workspaces/${id}/members`, { members: list }),
+      onSuccess: (data, v) => members(v.id)(data),
+    }),
+    setRole: useMutation({
+      mutationFn: ({ id, userId, role }: { id: string; userId: string; role: WorkspaceRole }) => api<TeamspaceMember[]>(`/workspaces/${id}/members/${userId}`, { method: 'PUT', json: { role } }),
+      onSuccess: (data, v) => members(v.id)(data),
+    }),
+    removeMember: useMutation({
+      mutationFn: ({ id, userId }: { id: string; userId: string }) => apiDelete(`/workspaces/${id}/members/${userId}`),
+      onSuccess: (_d, v) => { qc.invalidateQueries({ queryKey: docKeys.workspaceMembers(v.id) }); invalidate(); },
+    }),
+  };
+}
+
+export function useMoveToTeamspace() {
+  const invalidate = useInvalidateDocs();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, workspaceId }: { id: string; workspaceId: string }) => apiPost<{ id: string; pages: number; databases: number }>(`/documents/${id}/move-workspace`, { workspaceId }),
+    onSuccess: (_d, v) => { invalidate(); qc.invalidateQueries({ queryKey: docKeys.doc(v.id) }); },
   });
 }
 
@@ -218,7 +287,7 @@ export function useInvalidateDocs() {
 export function useCreateDocument() {
   const invalidate = useInvalidateDocs();
   return useMutation({
-    mutationFn: (body: { title?: string; parentId?: string; icon?: string; templateId?: string; isTemplate?: boolean; visibility?: Visibility }) =>
+    mutationFn: (body: { title?: string; parentId?: string; workspaceId?: string; icon?: string; templateId?: string; isTemplate?: boolean; visibility?: Visibility }) =>
       apiPost<{ id: string }>('/documents', body),
     onSuccess: () => invalidate(),
   });
@@ -279,4 +348,28 @@ export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** 15단계: 문서 변경 구독 (다른 사람이 고치면 알림, 30분에 한 번) */
+export function useDocSubscription(pageId: string) {
+  const qc = useQueryClient();
+  const key = ['documents', pageId, 'subscription'] as const;
+  const query = useQuery({ queryKey: key, queryFn: () => apiGet<{ subscribed: boolean }>(`/documents/${pageId}/subscription`), staleTime: 60_000 });
+  const toggle = useMutation({
+    mutationFn: (on: boolean) => (on ? api<{ subscribed: boolean }>(`/documents/${pageId}/subscription`, { method: 'PUT' }) : apiDelete<{ subscribed: boolean }>(`/documents/${pageId}/subscription`)),
+    onSuccess: (res) => qc.setQueryData(key, res),
+  });
+  return { subscribed: !!query.data?.subscribed, loading: query.isLoading, toggle };
+}
+
+export interface MyReminder {
+  id: string;
+  remindAt: string;
+  label: string;
+  page: { id: string; title: string; icon: string | null };
+}
+
+/** 15단계: 내가 건 예정 리마인더 */
+export function useMyReminders(enabled = true) {
+  return useQuery({ queryKey: ['documents', 'reminders', 'mine'], queryFn: () => apiGet<MyReminder[]>('/documents/reminders/mine'), enabled, staleTime: 30_000 });
 }

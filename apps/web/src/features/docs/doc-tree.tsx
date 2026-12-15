@@ -3,7 +3,8 @@ import {
   DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent,
 } from '@dnd-kit/core';
 import {
-  ArrowDown, ArrowUp, ChevronRight, Clock, Copy, CopyPlus, CornerLeftUp, Database as DatabaseIcon, FileText, LayoutTemplate, Lock, MoreHorizontal, Plus, Search, Star, Trash2, Users,
+  AlarmClock, ArrowDown, ArrowRightLeft, ArrowUp, ChevronRight, Clock, Copy, CopyPlus, CornerLeftUp, Database as DatabaseIcon, FileText, LayoutTemplate, Lock, MoreHorizontal, Plus,
+  Search, Settings2, Star, Trash2, UserCog, Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -13,9 +14,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Skeleton } from '@/components/ui/misc';
 import { useCan } from '@/lib/auth';
 import { cn } from '@/lib/utils';
-import { atLeast, useCreateDocument, useDocActions, useDocTree, useFavorites, useMoveDocument, useRecentDocs, type PageRef, type TreeNode } from './api';
+import {
+  atLeast, useCreateDocument, useDocActions, useDocTree, useFavorites, useMoveDocument, useMyReminders, useRecentDocs, useTeamspaceActions, useTeamspaces,
+  type PageRef, type Teamspace, type TreeNode,
+} from './api';
+import { MoveToTeamspaceDialog, TeamspaceFormDialog, TeamspaceMembersDialog } from './teamspace-dialogs';
 
 const EXPANDED_KEY = 'oogam.docs.expanded';
+const COLLAPSED_SPACES_KEY = 'oogam.docs.collapsedSpaces';
 type Zone = 'before' | 'inside' | 'after';
 
 function loadExpanded(): Set<string> {
@@ -50,8 +56,107 @@ function isDescendant(byId: ReturnType<typeof index>, ancestorId: string, id: st
   return false;
 }
 
+function loadCollapsed(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(COLLAPSED_SPACES_KEY) ?? '[]') as string[]);
+  } catch {
+    return new Set();
+  }
+}
+
+/** 문서 사이드바: 검색·템플릿·휴지통 → 즐겨찾기·최근 → 팀스페이스별 문서 트리 */
 export function DocTree({ onNavigate }: { onNavigate?: () => void }) {
-  const tree = useDocTree();
+  const can = useCan();
+  const pathname = usePathname();
+  const spaces = useTeamspaces();
+  const actions = useTeamspaceActions();
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [form, setForm] = useState<{ open: boolean; teamspace: Teamspace | null }>({ open: false, teamspace: null });
+  const [membersOf, setMembersOf] = useState<Teamspace | null>(null);
+  const [moving, setMoving] = useState<{ page: { id: string; title: string }; from: string } | null>(null);
+  useEffect(() => setCollapsed(loadCollapsed()), []);
+  const toggleSpace = (id: string) => setCollapsed((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    try { localStorage.setItem(COLLAPSED_SPACES_KEY, JSON.stringify([...next])); } catch { /* 무시 */ }
+    return next;
+  });
+  const list = spaces.data ?? [];
+  const multi = list.length > 1;
+  const activeId = pathname.startsWith('/admin/docs/db/') ? pathname.split('/')[4] : pathname.startsWith('/admin/docs/') ? pathname.split('/')[3] : null;
+  return (
+    <nav aria-label="문서 트리" className="flex h-full flex-col">
+      <div className="space-y-0.5 px-2 pb-2">
+        <SideLink href="/admin/docs" icon={Search} label="검색 · 홈" active={pathname === '/admin/docs'} onClick={onNavigate} />
+        <SideLink href="/admin/docs?view=templates" icon={LayoutTemplate} label="템플릿" onClick={onNavigate} />
+        <SideLink href="/admin/docs?view=trash" icon={Trash2} label="휴지통" onClick={onNavigate} />
+      </div>
+      <QuickLists activeId={activeId} onNavigate={onNavigate} />
+      <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-4">
+        {spaces.isLoading && <div className="space-y-1.5 px-2 pt-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-6" />)}</div>}
+        {spaces.isError && <WorkspaceTree space={null} multi={false} onNavigate={onNavigate} />}
+        {list.map((t) => (
+          <WorkspaceTree
+            key={t.id}
+            space={t}
+            multi={multi}
+            collapsed={collapsed.has(t.id)}
+            onToggleCollapse={() => toggleSpace(t.id)}
+            onNavigate={onNavigate}
+            onSettings={() => setForm({ open: true, teamspace: t })}
+            onMembers={() => setMembersOf(t)}
+            onDeleteSpace={() => {
+              if (!window.confirm(`'${t.name}' 팀스페이스를 삭제할까요? 문서가 남아 있으면 삭제되지 않습니다.`)) return;
+              actions.remove.mutate(t.id, { onSuccess: () => toast.success('팀스페이스를 삭제했습니다.'), onError: (e) => toast.error((e as Error).message) });
+            }}
+            onMoveToSpace={multi ? (page) => setMoving({ page, from: t.id }) : undefined}
+          />
+        ))}
+        {can('docs.write') && spaces.data && (
+          <button
+            type="button"
+            onClick={() => setForm({ open: true, teamspace: null })}
+            className="mt-2 flex w-full items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Plus className="size-3.5" /> 팀스페이스 만들기
+          </button>
+        )}
+      </div>
+      <TeamspaceFormDialog
+        open={form.open}
+        onOpenChange={(open) => setForm((f) => ({ ...f, open }))}
+        teamspace={form.teamspace}
+        onCreated={(t) => setCollapsed((prev) => { const next = new Set(prev); next.delete(t.id); return next; })}
+      />
+      <TeamspaceMembersDialog open={!!membersOf} onOpenChange={(v) => !v && setMembersOf(null)} teamspace={membersOf ? list.find((x) => x.id === membersOf.id) ?? membersOf : null} />
+      <MoveToTeamspaceDialog
+        open={!!moving}
+        onOpenChange={(v) => !v && setMoving(null)}
+        page={moving?.page ?? null}
+        fromWorkspaceId={moving?.from ?? ''}
+        onMoved={(to) => setCollapsed((prev) => { const next = new Set(prev); next.delete(to); return next; })}
+      />
+    </nav>
+  );
+}
+
+interface WorkspaceTreeProps {
+  /** null: 팀스페이스 목록을 못 불러왔을 때 기본 워크스페이스 */
+  space: Teamspace | null;
+  multi: boolean;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+  onNavigate?: () => void;
+  onSettings?: () => void;
+  onMembers?: () => void;
+  onDeleteSpace?: () => void;
+  onMoveToSpace?: (page: { id: string; title: string }) => void;
+}
+
+/** 팀스페이스 하나의 문서 트리 (끌어서 정렬·이동은 같은 팀스페이스 안에서) */
+function WorkspaceTree({ space, multi, collapsed, onToggleCollapse, onNavigate, onSettings, onMembers, onDeleteSpace, onMoveToSpace }: WorkspaceTreeProps) {
+  const tree = useDocTree(space?.id);
   const can = useCan();
   const router = useRouter();
   const pathname = usePathname();
@@ -97,7 +202,7 @@ export function DocTree({ onNavigate }: { onNavigate?: () => void }) {
 
   const createPage = (parentId?: string) => {
     create.mutate(
-      { parentId, title: '' },
+      { parentId, title: '', ...(parentId || !space ? {} : { workspaceId: space.id }) },
       {
         onSuccess: (doc) => {
           if (parentId) toggle(parentId, true);
@@ -152,26 +257,54 @@ export function DocTree({ onNavigate }: { onNavigate?: () => void }) {
     }
   };
 
-  const canWrite = can('docs.write');
+  // 보기 전용 구성원은 새 문서를 만들 수 없다 (docs.manage 는 구성원이 아니어도 가능)
+  const canWrite = can('docs.write') && (!space || space.canManage || space.role === 'ADMIN' || space.role === 'MEMBER');
   const dragged = drag ? byId.get(drag.activeId)?.node : null;
+  const name = space?.name ?? tree.data?.workspace.name ?? '워크스페이스';
+  const icon = space?.icon ?? tree.data?.workspace.icon ?? null;
 
   return (
-    <nav aria-label="문서 트리" className="flex h-full flex-col">
-      <div className="space-y-0.5 px-2 pb-2">
-        <SideLink href="/admin/docs" icon={Search} label="검색 · 홈" active={pathname === '/admin/docs'} onClick={onNavigate} />
-        <SideLink href="/admin/docs?view=templates" icon={LayoutTemplate} label="템플릿" onClick={onNavigate} />
-        <SideLink href="/admin/docs?view=trash" icon={Trash2} label="휴지통" onClick={onNavigate} />
+    <section aria-label={name} className="pt-2">
+      <div className="group/ts flex items-center justify-between px-2 pb-1">
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          aria-expanded={!collapsed}
+          className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs font-medium text-muted-foreground hover:bg-muted"
+          title={space?.description ?? undefined}
+        >
+          {multi && <ChevronRight className={cn('size-3 shrink-0 transition-transform', !collapsed && 'rotate-90')} />}
+          {icon && <span aria-hidden className="text-[13px]">{icon}</span>}
+          <span className="truncate">{name}</span>
+          {space && !space.isDefault && <span className="ml-1 shrink-0 text-[10px] font-normal opacity-70">{space.memberCount}명</span>}
+        </button>
+        <div className="flex shrink-0 items-center opacity-60 group-hover/ts:opacity-100 group-focus-within/ts:opacity-100">
+          {space && (
+            <DropdownMenu>
+              <DropdownMenuTrigger className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`${name} 팀스페이스 메뉴`}>
+                <MoreHorizontal className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem onSelect={() => onMembers?.()}><UserCog /> {space.canManage ? '구성원 관리' : '구성원 보기'}</DropdownMenuItem>
+                {space.canManage && <DropdownMenuItem onSelect={() => onSettings?.()}><Settings2 /> 이름·아이콘 변경</DropdownMenuItem>}
+                {space.canManage && !space.isDefault && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="text-red-600" onSelect={() => onDeleteSpace?.()}><Trash2 /> 팀스페이스 삭제</DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {canWrite && (
+            <button type="button" onClick={() => createPage()} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`${name}에 새 문서`} title="새 문서">
+              <Plus className="size-3.5" />
+            </button>
+          )}
+        </div>
       </div>
-      <QuickLists activeId={activeId} onNavigate={onNavigate} />
-      <div className="flex items-center justify-between px-3 pb-1 pt-2">
-        <span className="text-xs font-medium text-muted-foreground">{tree.data?.workspace.name ?? '워크스페이스'}</span>
-        {canWrite && (
-          <button type="button" onClick={() => createPage()} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="새 문서" title="새 문서">
-            <Plus className="size-3.5" />
-          </button>
-        )}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-4">
+      {!collapsed && (
+      <div>
         {tree.isLoading && <div className="space-y-1.5 px-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-6" />)}</div>}
         {tree.isError && <p className="px-3 py-2 text-xs text-red-600">문서 목록을 불러오지 못했습니다.</p>}
         {tree.data && items.length === 0 && (
@@ -203,6 +336,7 @@ export function DocTree({ onNavigate }: { onNavigate?: () => void }) {
                   if (!target) return;
                   doMove(id, { parentId: info.parent?.id ?? null, [dir === 'up' ? 'beforeId' : 'afterId']: target.id });
                 }}
+                onMoveToSpace={onMoveToSpace}
                 onDuplicate={(id, includeChildren) =>
                   actions.duplicate.mutate({ id, includeChildren }, {
                     onSuccess: (r) => { toast.success(`${r.count}개 문서를 복제했습니다.`); router.push(`/admin/docs/${r.id}`); },
@@ -231,7 +365,8 @@ export function DocTree({ onNavigate }: { onNavigate?: () => void }) {
           </DragOverlay>
         </DndContext>
       </div>
-    </nav>
+      )}
+    </section>
   );
 }
 
@@ -257,10 +392,11 @@ interface ItemProps {
   onMove: (id: string, dir: 'up' | 'down' | 'root') => void;
   onDuplicate: (id: string, includeChildren: boolean) => void;
   onDelete: (id: string) => void;
+  onMoveToSpace?: (page: { id: string; title: string }) => void;
 }
 
 function TreeItem(props: ItemProps) {
-  const { node, depth, expanded, activeId, drag, canWrite, onToggle, onCreateChild, onNavigate, onMove, onDuplicate, onDelete } = props;
+  const { node, depth, expanded, activeId, drag, canWrite, onToggle, onCreateChild, onNavigate, onMove, onDuplicate, onDelete, onMoveToSpace } = props;
   const open = expanded.has(node.id);
   const editable = canWrite && atLeast(node.access, 'EDIT');
   const draggable = useDraggable({ id: node.id, disabled: !editable });
@@ -316,6 +452,9 @@ function TreeItem(props: ItemProps) {
                   <DropdownMenuItem onSelect={() => onMove(node.id, 'up')}><ArrowUp /> 위로 이동</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => onMove(node.id, 'down')}><ArrowDown /> 아래로 이동</DropdownMenuItem>
                   {node.parentId && <DropdownMenuItem onSelect={() => onMove(node.id, 'root')}><CornerLeftUp /> 최상위로 이동</DropdownMenuItem>}
+                  {onMoveToSpace && atLeast(node.access, 'FULL') && (
+                    <DropdownMenuItem onSelect={() => onMoveToSpace({ id: node.id, title: node.title })}><ArrowRightLeft /> 다른 팀스페이스로 옮기기</DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem className="text-red-600" onSelect={() => onDelete(node.id)}><Trash2 /> 휴지통으로 이동</DropdownMenuItem>
                 </>
@@ -361,7 +500,8 @@ function DatabaseTreeItem({ node, depth, active, onNavigate }: { node: TreeNode;
 function QuickLists({ activeId, onNavigate }: { activeId: string | null; onNavigate?: () => void }) {
   const fav = useFavorites();
   const recent = useRecentDocs();
-  const [open, setOpen] = useState<{ fav: boolean; recent: boolean }>({ fav: true, recent: false });
+  const [open, setOpen] = useState<{ fav: boolean; recent: boolean; remind: boolean }>({ fav: true, recent: false, remind: false });
+  const reminders = useMyReminders(open.remind);
   const section = (key: 'fav' | 'recent', label: string, Icon: typeof Star, list: PageRef[] | undefined, empty: string) => (
     <div className="px-1">
       <button
@@ -400,6 +540,33 @@ function QuickLists({ activeId, onNavigate }: { activeId: string | null; onNavig
     <div className="border-b border-border pb-1">
       {section('fav', '즐겨찾기', Star, fav.data, '문서 오른쪽 위 ☆ 로 추가하세요')}
       {section('recent', '최근 본 문서', Clock, recent.data?.slice(0, 5), '최근 본 문서가 없습니다')}
+      <div className="px-1">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => ({ ...o, remind: !o.remind }))}
+          aria-expanded={open.remind}
+          className="flex w-full items-center gap-1 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted"
+        >
+          <ChevronRight className={cn('size-3 transition-transform', open.remind && 'rotate-90')} />
+          <AlarmClock className="size-3.5" /> 내 리마인더
+        </button>
+        {open.remind && (
+          <ul className="mb-1">
+            {!reminders.data?.length ? (
+              <li className="px-3 py-1 text-[11px] text-muted-foreground">{reminders.isLoading ? '불러오는 중…' : '예정된 리마인더가 없습니다 (본문에서 @리마인더)'}</li>
+            ) : (
+              reminders.data.slice(0, 10).map((r) => (
+                <li key={r.id}>
+                  <Link href={`/admin/docs/${r.page.id}`} onClick={onNavigate} className="block rounded px-2 py-1 pl-6 text-sm hover:bg-muted">
+                    <span className="block truncate">{r.page.icon ? `${r.page.icon} ` : ''}{r.page.title || '제목 없음'}</span>
+                    <span className="block truncate text-[11px] text-muted-foreground">⏰ {r.label}</span>
+                  </Link>
+                </li>
+              ))
+            )}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

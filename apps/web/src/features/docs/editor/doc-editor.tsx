@@ -3,11 +3,14 @@ import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, apiGet, type Paginated } from '@/lib/api';
+import { useMe } from '@/lib/auth';
 import { useDirectory, type DirectoryUser } from '@/lib/directory';
 import { buildExtensions, type CollabProvider } from '../extensions';
 import type { MentionItem } from '../extensions/mention';
 import { slashItems, sortSlashItems } from '../extensions/slash-command';
 import { databaseSlashItems } from '../extensions/database-slash';
+import { dateCandidates } from '../extensions/date-parse';
+import { advancedSlashItems } from '../extensions/advanced-slash';
 import { mediaSlashItems, useMediaUpload } from '../media';
 import { type DocJson, type DocListItem } from '../api';
 import { BLOCK_ANCHOR_PREFIX } from '../extensions/block-attrs';
@@ -60,6 +63,8 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
   onStatusRef.current = onStatus;
   const isCollab = !!collab;
   const router = useRouter();
+  const me = useMe();
+  const currentUser = useMemo(() => ({ id: me.user.id, name: me.user.name }), [me.user.id, me.user.name]);
   const directory = useDirectory();
   const usersRef = useRef<DirectoryUser[]>([]);
   usersRef.current = directory.data ?? [];
@@ -127,10 +132,12 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
     () => buildExtensions({
       collab: collab ?? undefined,
       getSlashItems: editable
-        ? () => sortSlashItems([...slashItems(openUpload).filter((i) => i.key !== 'image' && i.key !== 'file'), ...mediaSlashItems(pick), ...databaseSlashItems(pageId)])
+        ? () => sortSlashItems([...slashItems(openUpload).filter((i) => i.key !== 'image' && i.key !== 'file'), ...mediaSlashItems(pick), ...databaseSlashItems(pageId), ...advancedSlashItems(pageId)])
         : undefined,
       mention: editable ? mention : { search: () => [], onOpenPage: mention.onOpenPage },
       blocks: { blockMenu: editable ? openBlockMenu : undefined, onOpenPage: mention.onOpenPage },
+      pageId,
+      currentUser,
     }),
     // 확장 구성은 모드가 바뀔 때만 다시 만든다
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -244,9 +251,12 @@ export function DocEditor({ pageId, content, version, editable, collab, onStatus
   );
 }
 
-/** @ 입력 후보: 사람(디렉터리) 최대 6명 + 문서(검색) 최대 6개 */
+/** @ 입력 후보: 날짜(15단계) + 사람(디렉터리) 최대 6명 + 문서(검색) 최대 6개 */
 async function searchMentions(query: string, users: DirectoryUser[], currentPageId: string): Promise<MentionItem[]> {
   const q = query.trim().toLowerCase();
+  const dates: MentionItem[] = dateCandidates(query).map((d) => ({ kind: 'date', id: `${d.date}T${d.time ?? ''}${d.reminder ? 'r' : ''}`, label: d.title, date: d.date, time: d.time, reminder: d.reminder }));
+  // 날짜로 읽히는 입력(내일, 12/25, 리마인더…)이면 날짜를 맨 위에, 아니면 맨 아래에
+  const dateFirst = !!q && dates.length > 0;
   const people: MentionItem[] = users
     .filter((u) => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().startsWith(q))
     .slice(0, 6)
@@ -261,7 +271,7 @@ async function searchMentions(query: string, users: DirectoryUser[], currentPage
   } catch {
     /* 문서 검색 실패 시 사람만 */
   }
-  return [...people, ...pages];
+  return dateFirst ? [...dates, ...people, ...pages] : [...people, ...pages, ...dates];
 }
 
 /** 읽기 전용 렌더링 (버전 미리보기 등) */

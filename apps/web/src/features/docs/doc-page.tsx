@@ -1,7 +1,7 @@
 'use client';
 import * as Popover from '@radix-ui/react-popover';
 import {
-  AlertTriangle, Check, CloudOff, Copy, FilePlus2, History, ImagePlus, LayoutTemplate, Link2, Loader2, Lock, MessageSquare, MoreHorizontal, Paperclip, Share2, SmilePlus, Star, Trash2, Users, Wifi, X,
+  AlertTriangle, Bell, BellRing, Check, CloudOff, Copy, FilePlus2, History, ImagePlus, LayoutTemplate, Link2, Loader2, Lock, MessageSquare, MoreHorizontal, Paperclip, Share2, SmilePlus, Star, Trash2, Users, Wifi, X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCan, useMe } from '@/lib/auth';
 import { cn, formatDateTime, timeAgo } from '@/lib/utils';
-import { ACCESS_LABEL, atLeast, uploadFile, useBacklinks, useCreateDocument, useDocActions, useDocument, useFavoriteActions, type DocumentDetail } from './api';
+import { ACCESS_LABEL, atLeast, uploadFile, useBacklinks, useCreateDocument, useDocActions, useDocSubscription, useDocument, useFavoriteActions, type DocumentDetail } from './api';
 import { DocEditor, type SaveStatus } from './editor/doc-editor';
 import { COLLAB_URL, useCollab, type Peer } from './editor/use-collab';
 import { useDocSync } from './editor/use-doc-sync';
@@ -260,6 +260,7 @@ function DocHeader({
         >
           <Star className={cn(doc.favorite && 'fill-amber-400 text-amber-500')} />
         </Button>
+        <SubscribeButton pageId={doc.id} />
         <Button size="sm" variant="ghost" onClick={onShare}><Share2 /> 공유</Button>
         <Button size="icon-sm" variant={panel === 'comments' ? 'secondary' : 'ghost'} onClick={() => onPanel('comments')} aria-label="댓글" aria-pressed={panel === 'comments'} title="댓글"><MessageSquare /></Button>
         <Button size="icon-sm" variant={panel === 'versions' ? 'secondary' : 'ghost'} onClick={() => onPanel('versions')} aria-label="버전 기록" aria-pressed={panel === 'versions'} title="버전 기록"><History /></Button>
@@ -460,5 +461,29 @@ function Backlinks({ pageId }: { pageId: string }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** 15단계: 문서 변경 알림 받기 (구독). 다른 사람이 이 문서를 고치면 알림함으로 (30분에 한 번까지) */
+function SubscribeButton({ pageId }: { pageId: string }) {
+  const sub = useDocSubscription(pageId);
+  const on = sub.subscribed;
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      disabled={sub.loading || sub.toggle.isPending}
+      aria-pressed={on}
+      aria-label={on ? '변경 알림 끄기' : '변경 알림 받기'}
+      title={on ? '이 문서 변경 알림을 받는 중 (누르면 끄기)' : '이 문서가 바뀌면 알림 받기'}
+      onClick={() =>
+        sub.toggle.mutate(!on, {
+          onSuccess: (r) => toast.success(r.subscribed ? '이 문서가 바뀌면 알림함으로 알려 드립니다 (30분에 한 번까지).' : '변경 알림을 껐습니다.'),
+          onError: (e) => toast.error((e as Error).message),
+        })
+      }
+    >
+      {on ? <BellRing className="text-primary" /> : <Bell />}
+    </Button>
   );
 }
