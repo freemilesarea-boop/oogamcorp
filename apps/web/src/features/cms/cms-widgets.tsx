@@ -1,9 +1,10 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, History, ImagePlus, Images, RotateCcw, Upload, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import { toast } from 'sonner';
 import { api, apiGet, apiPost, type Paginated } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { isCmsSite } from '@/lib/site-mode';
 import { ErrorState, LoadingRows } from '@/components/admin/states';
 import { Button } from '@/components/ui/button';
@@ -125,23 +126,29 @@ export function MediaLibrary({
   );
 }
 
-/** 이미지 필드: 업로드 · 라이브러리에서 선택 · URL 직접 입력 · 제거 */
+/** 이미지 필드: 사진 첨부(클릭·끌어다 놓기) · 라이브러리에서 선택 · 교체 · 제거. 이미지 주소 직접 입력은 보조 옵션 */
 export function ImageField({
   id, label, value, onChange, hint, disabled,
 }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string; disabled?: boolean }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [libOpen, setLibOpen] = useState(false);
+  const [urlOpen, setUrlOpen] = useState(false);
+  const [drag, setDrag] = useState(false);
   const qc = useQueryClient();
 
   const onFile = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || disabled) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('이미지 파일(JPG·PNG·WebP·GIF)만 첨부할 수 있습니다.');
+      return;
+    }
     setBusy(true);
     try {
       const m = await uploadImage(file);
       onChange(m.url);
       void qc.invalidateQueries({ queryKey: ['cms', 'media'] });
-      toast.success('이미지를 업로드했습니다. 저장해야 반영됩니다.');
+      toast.success('사진을 첨부했습니다. 저장해야 반영됩니다.');
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -150,32 +157,61 @@ export function ImageField({
     }
   };
 
+  const pick = () => fileRef.current?.click();
+  const dropProps = disabled ? {} : {
+    onDragOver: (e: DragEvent) => { e.preventDefault(); setDrag(true); },
+    onDragLeave: () => setDrag(false),
+    onDrop: (e: DragEvent) => { e.preventDefault(); setDrag(false); void onFile(e.dataTransfer.files?.[0]); },
+  };
+
   return (
-    <Field label={label} htmlFor={id} hint={hint ?? 'JPG·PNG·WebP·GIF, 4MB 이하 (자동 축소·WebP 변환)'}>
-      <div className="space-y-2">
-        {value && (
-          <div className="relative w-fit">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={value} alt="" className="max-h-36 max-w-full rounded-md border border-border bg-muted object-contain" />
+    <Field label={label} htmlFor={`${id}-file`} hint={disabled ? undefined : (hint ?? '사진 파일을 첨부하세요. JPG·PNG·WebP·GIF, 4MB 이하 (자동 축소·WebP 변환)')}>
+      <div className="space-y-2" {...dropProps}>
+        <input id={`${id}-file`} ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" disabled={disabled} onChange={(e) => onFile(e.target.files?.[0])} />
+        {value ? (
+          <div className={cn('flex flex-wrap items-end gap-3 rounded-md', drag && 'ring-2 ring-foreground/30')}>
+            <div className="relative w-fit">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={value} alt="" className="max-h-36 min-h-20 min-w-32 max-w-full rounded-md border border-border bg-muted object-contain" />
+              {!disabled && (
+                <button type="button" aria-label={`${label} 제거`} onClick={() => onChange('')} className="absolute -right-2 -top-2 rounded-full border border-border bg-background p-1 shadow-sm hover:bg-muted">
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
             {!disabled && (
-              <button type="button" aria-label={`${label} 제거`} onClick={() => onChange('')} className="absolute -right-2 -top-2 rounded-full border border-border bg-background p-1 shadow-sm hover:bg-muted">
-                <X className="size-3.5" />
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" loading={busy} onClick={pick}><ImagePlus /> 사진 교체</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setLibOpen(true)}><Images /> 라이브러리</Button>
+              </div>
             )}
           </div>
+        ) : disabled ? (
+          <p className="rounded-md border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">첨부된 사진이 없습니다.</p>
+        ) : (
+          <div
+            className={cn(
+              'flex flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border px-4 py-6 text-center transition-colors',
+              drag ? 'border-foreground bg-muted' : 'hover:bg-muted/50',
+            )}
+          >
+            <Upload className="size-5 text-muted-foreground" aria-hidden />
+            <p className="text-sm text-muted-foreground">사진을 여기로 끌어다 놓거나</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button type="button" size="sm" loading={busy} onClick={pick}><Upload /> 사진 첨부</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => setLibOpen(true)}><Images /> 라이브러리에서 선택</Button>
+            </div>
+          </div>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Input id={id} type="url" className="min-w-0 flex-1" placeholder="https://" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} />
-          {!disabled && (
-            <>
-              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
-              <Button type="button" size="sm" variant="outline" loading={busy} onClick={() => fileRef.current?.click()}>
-                {value ? <ImagePlus /> : <Upload />} {value ? '교체' : '업로드'}
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setLibOpen(true)}><Images /> 라이브러리</Button>
-            </>
-          )}
-        </div>
+        {!disabled && (
+          urlOpen ? (
+            <Input id={id} type="url" aria-label={`${label} 이미지 주소`} placeholder="https:// (이미지 주소를 직접 붙여넣기)" value={value} onChange={(e) => onChange(e.target.value)} />
+          ) : (
+            <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setUrlOpen(true)}>
+              이미지 주소로 직접 입력
+            </button>
+          )
+        )}
       </div>
       <MediaLibrary open={libOpen} onOpenChange={setLibOpen} onPick={(m) => onChange(m.url)} />
     </Field>
