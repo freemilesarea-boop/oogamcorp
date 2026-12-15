@@ -64,3 +64,24 @@ describe('실시간 신호', () => {
     expect(buildCsp('n', { dev: false })).toContain("connect-src 'self';");
   });
 });
+
+describe('messenger optimistic send cache', () => {
+  const msg = (id: string, body = id) => ({ id, body }) as unknown as import('./api').ChatMessage;
+  const data = { pageParams: [undefined], pages: [{ items: [msg('a'), msg('b')], hasMore: true }, { items: [msg('z')], hasMore: false }] };
+
+  it('appends a temp message to the latest page and swaps it for the server copy', async () => {
+    const { upsertLatest } = await import('./api');
+    const withTemp = upsertLatest(data, msg('tmp-1'))!;
+    expect(withTemp.pages[0].items.map((m) => m.id)).toEqual(['a', 'b', 'tmp-1']);
+    const swapped = upsertLatest(withTemp, msg('real-1'), 'tmp-1')!;
+    expect(swapped.pages[0].items.map((m) => m.id)).toEqual(['a', 'b', 'real-1']);
+    expect(swapped.pages[1].items.map((m) => m.id)).toEqual(['z']);
+    expect(upsertLatest(undefined, msg('x'))).toBeUndefined();
+  });
+
+  it('removes a failed temp message', async () => {
+    const { removeFromPages, upsertLatest } = await import('./api');
+    const withTemp = upsertLatest(data, msg('tmp-2'))!;
+    expect(removeFromPages(withTemp, 'tmp-2')!.pages[0].items.map((m) => m.id)).toEqual(['a', 'b']);
+  });
+});

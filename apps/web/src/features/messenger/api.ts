@@ -78,6 +78,8 @@ export interface ChatMessage {
   mine: boolean;
   reactions: { emoji: string; count: number; mine: boolean; users: string[] }[];
   attachments: Attachment[];
+  /** 보내는 중 (서버 응답 전 화면에 먼저 보여 주는 임시 메시지) */
+  pending?: boolean;
 }
 
 export interface SearchHit {
@@ -92,6 +94,21 @@ export interface SearchHit {
 }
 
 type Page = { items: ChatMessage[]; hasMore: boolean };
+type Pages = InfiniteData<Page, string | undefined>;
+type SendVars = { roomId: string; body: string; parentId?: string; mentionIds?: string[]; mentionAll?: boolean; fileIds?: string[] };
+
+/** 가장 최근 페이지(pages[0]) 끝에 메시지를 넣거나 같은 id 를 바꾼다 */
+export function upsertLatest(data: Pages | undefined, msg: ChatMessage, replaceId?: string): Pages | undefined {
+  if (!data || data.pages.length === 0) return data;
+  const [first, ...rest] = data.pages;
+  const items = first.items.filter((m) => m.id !== msg.id && m.id !== replaceId);
+  return { ...data, pages: [{ ...first, items: [...items, msg] }, ...rest] };
+}
+
+export function removeFromPages(data: Pages | undefined, id: string): Pages | undefined {
+  if (!data) return data;
+  return { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.filter((m) => m.id !== id) })) };
+}
 
 // ───────────── 실시간 신호 상태 (앱 전체 1개 연결) ─────────────
 
@@ -263,7 +280,7 @@ export function usePresenceHeartbeat(enabled: boolean) {
 
 const onError = (e: Error) => toast.error(e.message);
 
-export function useMessengerMutations() {
+export function useMessengerMutations(me?: UserLite) {
   const qc = useQueryClient();
   const refreshRoom = (roomId: string) => {
     qc.invalidateQueries({ queryKey: ['messenger', 'messages', roomId] });
@@ -275,10 +292,33 @@ export function useMessengerMutations() {
   return {
     refreshRoom,
     send: useMutation({
-      mutationFn: (v: { roomId: string; body: string; parentId?: string; mentionIds?: string[]; mentionAll?: boolean; fileIds?: string[] }) =>
+      mutationFn: (v: SendVars & { tempId?: string }) =>
         apiPost<ChatMessage>(`/messenger/rooms/${v.roomId}/messages`, { body: v.body, parentId: v.parentId, mentionIds: v.mentionIds, mentionAll: v.mentionAll, fileIds: v.fileIds }),
-      onSuccess: (_m, v) => refreshRoom(v.roomId),
-      onError,
+      // 서버 응답을 기다리지 않고 바로 화면에 보여 준다 (스레드 답글은 기존대로 새로 불러오기)
+      onMutate: async (v) => {
+        if (v.parentId || !me) return {};
+        const key = ['messenger', 'messages', v.roomId];
+        await qc.cancelQueries({ queryKey: key });
+        const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const temp: ChatMessage = {
+          id: tempId, roomId: v.roomId, parentId: null, author: me, system: false, body: v.body, deleted: false,
+          mentions: v.mentionIds ?? [], mentionAll: !!v.mentionAll, link: null, replyCount: 0, lastReplyAt: null, pinned: false,
+          editedAt: null, createdAt: new Date().toISOString(), mine: true, reactions: [], attachments: [], pending: true,
+        };
+        qc.setQueryData<Pages>(key, (d) => upsertLatest(d, temp));
+        return { tempId };
+      },
+      onSuccess: (m, v, ctx) => {
+        if (ctx?.tempId) {
+          qc.setQueryData<Pages>(['messenger', 'messages', v.roomId], (d) => upsertLatest(d, m, ctx.tempId));
+          qc.invalidateQueries({ queryKey: ['messenger', 'rooms'] });
+          qc.invalidateQueries({ queryKey: ['messenger', 'room', v.roomId] });
+        } else refreshRoom(v.roomId);
+      },
+      onError: (e, v, ctx) => {
+        if (ctx?.tempId) qc.setQueryData<Pages>(['messenger', 'messages', v.roomId], (d) => removeFromPages(d, ctx.tempId!));
+        onError(e as Error);
+      },
     }),
     edit: useMutation({
       mutationFn: (v: { id: string; roomId: string; body: string; mentionIds?: string[] }) => apiPatch<ChatMessage>(`/messenger/messages/${v.id}`, { body: v.body, mentionIds: v.mentionIds }),
