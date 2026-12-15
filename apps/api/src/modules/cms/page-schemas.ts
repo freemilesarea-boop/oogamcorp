@@ -69,7 +69,13 @@ const blocks = (key: string): Spec => ({ t: 'blocks', placements: CMS_PAGE_PLACE
 const generic: Fields = { heading: s(200), body: s(20_000) };
 const area: Fields = { key: s(40), title: s(120), body: s(1000) };
 /** 페이지 상단(라벨·제목·리드 문구) */
-const intro: Fields = { label: s(80), heading: s(200), lead: s(1000) };
+const intro: Fields = {
+  label: s(80), heading: s(200), lead: s(1000),
+  /** 상단 배치: split(제목 왼쪽·설명 오른쪽, 기본) · left(모두 왼쪽) · center(모두 가운데) */
+  introLayout: en(['split', 'left', 'center']),
+  /** 설명글 너비 */
+  leadWidth: en(['narrow', 'normal', 'wide']),
+};
 /** 홈 섹션 공통 문구 */
 const section: Spec = { t: 'obj', fields: { label: s(80), heading: s(200), linkLabel: s(60), emptyTitle: s(200), emptyBody: s(500) } };
 

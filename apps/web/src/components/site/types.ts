@@ -43,9 +43,16 @@ export interface HomeContent {
   blocks?: unknown[];
 }
 
+export type IntroLayout = 'split' | 'left' | 'center';
+export type LeadWidth = 'narrow' | 'normal' | 'wide';
+
 export interface GenericContent {
   label?: string;
   lead?: string;
+  /** 페이지 상단 배치 (기본 split: 제목 왼쪽·설명 오른쪽) */
+  introLayout?: IntroLayout;
+  /** 설명글 너비 (기본 normal) */
+  leadWidth?: LeadWidth;
   imageUrl?: string;
   emptyTitle?: string;
   emptyBody?: string;

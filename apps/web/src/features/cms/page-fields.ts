@@ -4,6 +4,7 @@
 export type FieldDef =
   | { name: string; label: string; type: 'text' | 'textarea' | 'markdown' | 'link' | 'image'; hint?: string; max?: number }
   | { name: string; label: string; type: 'bool'; hint?: string }
+  | { name: string; label: string; type: 'select'; hint?: string; options: { value: string; label: string }[] }
   | { name: string; label: string; type: 'sections'; hint?: string }
   | { name: string; label: string; type: 'lines'; hint?: string }
   | { name: string; label: string; type: 'group'; fields: FieldDef[] }
@@ -13,11 +14,30 @@ const heading: FieldDef = { name: 'heading', label: '제목', type: 'text', max:
 const body: FieldDef = { name: 'body', label: '본문 (마크다운)', type: 'markdown', max: 20000 };
 const label: FieldDef = { name: 'label', label: '섹션 라벨', type: 'text', hint: '작은 영문 라벨 (예: Brands)', max: 80 };
 const lead: FieldDef = { name: 'lead', label: '리드 문구', type: 'textarea', max: 1000 };
+/** 페이지 상단 배치 (제목·설명글 위치) */
+const introLayout: FieldDef = {
+  name: 'introLayout', label: '상단 배치 (설명글 위치)', type: 'select', hint: '제목 아래 설명글(리드 문구)을 어디에 둘지 정합니다',
+  options: [
+    { value: 'split', label: '제목 왼쪽 · 설명글 오른쪽 (기본)' },
+    { value: 'left', label: '모두 왼쪽 정렬' },
+    { value: 'center', label: '모두 가운데 정렬' },
+  ],
+};
+const leadWidth: FieldDef = {
+  name: 'leadWidth', label: '설명글 너비', type: 'select',
+  options: [
+    { value: 'normal', label: '보통 (기본)' },
+    { value: 'narrow', label: '좁게' },
+    { value: 'wide', label: '넓게' },
+  ],
+};
 /** 목록 페이지 상단(라벨·제목·리드)과 빈 상태 문구 */
 const listIntro = (example: string): FieldDef[] => [
   { name: 'label', label: '상단 라벨', type: 'text', hint: `예: ${example}`, max: 80 },
   { name: 'heading', label: '제목', type: 'text', max: 200 },
   lead,
+  introLayout,
+  leadWidth,
   { name: 'emptyTitle', label: '빈 목록 제목', type: 'text', hint: '게시된 항목이 없을 때 표시', max: 200 },
   { name: 'emptyBody', label: '빈 목록 설명', type: 'textarea', max: 500 },
 ];
@@ -67,16 +87,16 @@ export const PAGE_FIELDS: Record<string, FieldDef[]> = {
     { name: 'business', label: '(구) 사업 영역 목록', type: 'list', itemLabel: '영역', fields: areaFields, max: 6 },
   ],
   about: [
-    { name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, lead, { name: 'imageUrl', label: '대표 이미지', type: 'image' }, body,
+    { name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, lead, introLayout, leadWidth, { name: 'imageUrl', label: '대표 이미지', type: 'image' }, body,
     { name: 'values', label: '핵심 가치', type: 'list', itemLabel: '가치', max: 12, fields: [{ name: 'title', label: '제목', type: 'text', max: 120 }, { name: 'body', label: '설명', type: 'textarea', max: 1000 }] },
   ],
-  business: [{ name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, lead, body, { name: 'areas', label: '(구) 사업 영역 목록', type: 'list', itemLabel: '영역', fields: areaFields, max: 12 }],
+  business: [{ name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, lead, introLayout, leadWidth, body, { name: 'areas', label: '(구) 사업 영역 목록', type: 'list', itemLabel: '영역', fields: areaFields, max: 12 }],
   brands: listIntro('Brands'),
   portfolio: listIntro('Portfolio'),
   news: listIntro('News'),
-  careers: [...listIntro('Careers').slice(0, 3), body, ...listIntro('Careers').slice(3)],
+  careers: [...listIntro('Careers').slice(0, 5), body, ...listIntro('Careers').slice(5)],
   contact: [
-    { name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, { name: 'body', label: '안내 문구', type: 'textarea', max: 20000 },
+    { name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, { name: 'body', label: '안내 문구', type: 'textarea', max: 20000 }, introLayout, leadWidth,
     { name: 'email', label: '이메일', type: 'text', max: 254 }, { name: 'phone', label: '전화', type: 'text', max: 40 }, { name: 'address', label: '주소', type: 'text', max: 300 },
   ],
   privacy: [heading, { name: 'effectiveDate', label: '시행일', type: 'text', hint: '예: 2026-12-01', max: 40 }, body],

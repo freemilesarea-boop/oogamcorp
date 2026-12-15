@@ -102,3 +102,14 @@ describe('normalizeImages — 컬렉션 추가 이미지', () => {
     expect(() => normalizeImages(Array.from({ length: 31 }, () => ({ url: IMG })))).toThrow(/30장/);
   });
 });
+
+describe('page-schemas — 페이지 상단 배치', () => {
+  it('설명글 위치·너비는 정해진 값만 받는다', () => {
+    for (const key of ['about', 'business', 'brands', 'portfolio', 'news', 'careers', 'contact']) {
+      expect(() => validatePageContent(key, { lead: '설명', introLayout: 'left', leadWidth: 'wide' })).not.toThrow();
+      expect(() => validatePageContent(key, { introLayout: 'center', leadWidth: 'narrow' })).not.toThrow();
+      expect(() => validatePageContent(key, { introLayout: 'right' })).toThrow(BadRequestException);
+      expect(() => validatePageContent(key, { leadWidth: 'huge' })).toThrow(BadRequestException);
+    }
+  });
+});

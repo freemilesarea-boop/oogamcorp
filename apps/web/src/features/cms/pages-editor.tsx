@@ -91,6 +91,20 @@ function FieldEditor({ def, value, onChange, path, disabled }: { def: FieldDef; 
           {def.label}
         </label>
       );
+    case 'select':
+      return (
+        <Field label={def.label} htmlFor={id} hint={def.hint}>
+          <select
+            id={id}
+            disabled={disabled}
+            value={(value as string) || def.options[0]?.value || ''}
+            onChange={(e) => onChange(e.target.value === def.options[0]?.value ? undefined : e.target.value)}
+            className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+          >
+            {def.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+      );
     case 'sections':
       return <SectionsEditor label={def.label} hint={def.hint} disabled={disabled} value={value} onChange={onChange} />;
     case 'text':
@@ -188,7 +202,7 @@ function DraftPreview({ pageKey, content, title }: { pageKey: string; content: O
         case 'intro':
           return (
             <>
-              <PageIntro label={c.label || pageKey} title={c.heading || title} lead={pageKey === 'contact' ? c.lead || c.body : c.lead} />
+              <PageIntro label={c.label || pageKey} title={c.heading || title} lead={pageKey === 'contact' ? c.lead || c.body : c.lead} layout={c} />
               {c.imageUrl && <div className="container-site pt-12"><CmsImage src={c.imageUrl} alt="" className="aspect-[16/9] w-full bg-gray-100 object-cover" /></div>}
             </>
           );

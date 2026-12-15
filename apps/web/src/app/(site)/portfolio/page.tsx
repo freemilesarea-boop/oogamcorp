@@ -14,7 +14,7 @@ export default async function PortfolioPage() {
   const c = page?.content;
   return (
     <>
-      <PageIntro label={c?.label || 'Portfolio'} title={c?.heading || 'Selected Work'} lead={c?.lead ?? 'AI 교육, AI 음악 미디어, AI 기술 영역에서 진행한 프로젝트입니다.'} />
+      <PageIntro label={c?.label || 'Portfolio'} title={c?.heading || 'Selected Work'} lead={c?.lead ?? 'AI 교육, AI 음악 미디어, AI 기술 영역에서 진행한 프로젝트입니다.'} layout={c} />
       <PageBlocks pageKey="portfolio" content={c} at="afterIntro" />
       <section className="py-16 md:py-24" aria-labelledby="portfolio-list-heading">
         <div className="container-site">

@@ -15,7 +15,7 @@ export default async function CareersPage() {
   const [page, jobs] = await Promise.all([getPage('careers'), getPosts('CAREER', 1, 50)]);
   return (
     <>
-      <PageIntro label={page?.content.label || 'Careers'} title={page?.content.heading || 'Careers'} lead={page?.content.lead} />
+      <PageIntro label={page?.content.label || 'Careers'} title={page?.content.heading || 'Careers'} lead={page?.content.lead} layout={page?.content} />
       <PageBlocks pageKey="careers" content={page?.content} at="afterIntro" />
       {page?.content.body && (
         <section className="py-16 md:py-24">
