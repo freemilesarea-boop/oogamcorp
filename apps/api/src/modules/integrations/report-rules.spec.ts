@@ -1,4 +1,4 @@
-import { decodeGroupKey, dedupeSubject, encodeGroupKey, kstYmd, normalizeTitle, postsToMessenger, sameSubject, titleSubject } from './report-rules';
+import { decodeGroupKey, dedupeSubject, encodeGroupKey, kstYmd, markdownToChatText, normalizeTitle, postsToMessenger, reportRoomKey, reportRoomName, sameSubject, titleSubject } from './report-rules';
 
 describe('report rules', () => {
   it('normalizes repeated alert titles so differing numbers collapse', () => {
@@ -39,5 +39,19 @@ describe('postsToMessenger', () => {
     expect(postsToMessenger('store_check_ours')).toBe(false);
     expect(postsToMessenger(null)).toBe(false);
     expect(postsToMessenger(undefined)).toBe(false);
+  });
+});
+
+describe('report chat room', () => {
+  it('names one room per source', () => {
+    expect(reportRoomName('듣다')).toBe('듣다 리포트');
+    expect(reportRoomKey('org', '듣다')).toBe('report:org:듣다');
+  });
+  it('keeps line breaks and strips markdown markers', () => {
+    const t = markdownToChatText('## 요약\n- **숙대점**: 매장 쪽\n- [상세](https://x.test/a)\n\n\n\n> 참고 `code`');
+    expect(t).toBe('요약\n• 숙대점: 매장 쪽\n• 상세 (https://x.test/a)\n\n참고 code');
+  });
+  it('truncates long bodies', () => {
+    expect(markdownToChatText('a'.repeat(50), 10)).toBe(`${'a'.repeat(9)}…`);
   });
 });

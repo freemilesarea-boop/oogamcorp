@@ -14,6 +14,37 @@ export function postsToMessenger(kind: string | null | undefined): boolean {
   return !!kind && MESSENGER_REPORT_KINDS.includes(kind);
 }
 
+/** 출처별 리포트 대화방 키 (조직 + 출처). 같은 출처의 리포트는 한 방에 모인다 */
+export function reportRoomKey(organizationId: string, source: string): string {
+  return `report:${organizationId}:${source}`;
+}
+
+/** 리포트 대화방 이름 (예: "듣다 리포트") */
+export function reportRoomName(source: string): string {
+  return `${source} 리포트`.slice(0, 80);
+}
+
+/**
+ * 메신저 메시지용 텍스트: 줄바꿈은 살리고 마크다운 기호만 걷어낸다.
+ * (메신저는 일반 텍스트 + 줄바꿈으로 표시한다)
+ */
+export function markdownToChatText(md: string, max = 3500): string {
+  const text = md
+    .replace(/\r\n/g, '\n')
+    .replace(/```[a-z]*\n?/gi, '')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\(([^)]*)\)/g, '$1 ($2)')
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '')
+    .replace(/^([ \t]*)[-*+][ \t]+/gm, '$1• ')
+    .replace(/^[ \t]{0,3}>[ \t]?/gm, '')
+    .replace(/(\*\*|__|~~)(.*?)\1/g, '$2')
+    .replace(/^[ \t]*([-*_][ \t]*){3,}$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
 /** 아직 처리되지 않은(열린) 상태 */
 export const OPEN_STATUSES: ReportStatus[] = ['NEW', 'ACKNOWLEDGED', 'IN_PROGRESS'];
 

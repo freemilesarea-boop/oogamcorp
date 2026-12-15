@@ -6,8 +6,9 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { RealtimeService } from '../../common/realtime/realtime.service';
 import type { InboundReportDto, ReportQueryDto } from './dto/integrations.dto';
-import { decodeGroupKey, OPEN_STATUSES, postsToMessenger, reportLink } from './report-rules';
+import { decodeGroupKey, markdownToChatText, OPEN_STATUSES, postsToMessenger, reportLink, reportRoomKey, reportRoomName } from './report-rules';
 import { ReportWorkflowService } from './report-workflow.service';
 
 export { reportLink };
@@ -46,6 +47,7 @@ export class ReportsService {
     private readonly notify: NotifyService,
     private readonly audit: AuditService,
     private readonly workflow: ReportWorkflowService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   /** 외부 수신. 24시간 안에 같은 dedupeKey 가 있으면 기존 리포트를 돌려준다 */
@@ -94,6 +96,12 @@ export class ReportsService {
     } catch (e) {
       this.logger.error(`자동 해결 실패: ${(e as Error).message}`);
     }
+    // 출처별 메신저 대화방(예: "듣다 리포트")에 모든 리포트를 메시지로 기록 (실패해도 수신은 계속)
+    try {
+      await this.postToReportRoom(report);
+    } catch (e) {
+      this.logger.error(`리포트 대화방 기록 실패: ${(e as Error).message}`);
+    }
     if (dto.notify !== false) {
       try {
         const userIds = await this.access.usersWithPermission(organizationId, 'reports.read');
@@ -113,6 +121,44 @@ export class ReportsService {
       }
     }
     return { id: report.id, duplicate: false };
+  }
+
+  /**
+   * 출처별 리포트 대화방: 비공개 채널, 구성원 = 리포트 열람 권한(reports.read) 보유자.
+   * 리포트가 올 때마다 구성원을 권한과 맞춘다 (권한이 생기면 참여, 없어지면 나감).
+   */
+  private async postToReportRoom(report: { id: string; organizationId: string; source: string; title: string; body: string; severity: string }): Promise<void> {
+    const { organizationId, source } = report;
+    const readers = new Set(await this.access.usersWithPermission(organizationId, 'reports.read'));
+    const now = new Date();
+    const room = await this.prisma.chatRoom.upsert({
+      where: { dmKey: reportRoomKey(organizationId, source) },
+      update: { lastMessageAt: now, archivedAt: null },
+      create: {
+        organizationId, type: 'CHANNEL', isPrivate: true, name: reportRoomName(source),
+        topic: `${source}에서 보낸 점검·경보 리포트가 자동으로 올라옵니다.`,
+        dmKey: reportRoomKey(organizationId, source), lastMessageAt: now,
+      },
+      select: { id: true, members: { select: { userId: true, leftAt: true } } },
+    });
+    const active = new Set(room.members.filter((m) => !m.leftAt).map((m) => m.userId));
+    const joinAt = new Date(now.getTime() - 1000);
+    for (const userId of readers) {
+      if (active.has(userId)) continue;
+      await this.prisma.chatMember.upsert({
+        where: { roomId_userId: { roomId: room.id, userId } },
+        update: { leftAt: null, joinedAt: joinAt },
+        create: { roomId: room.id, userId, role: 'MEMBER', joinedAt: joinAt },
+      });
+    }
+    const gone = [...active].filter((id) => !readers.has(id));
+    if (gone.length) {
+      await this.prisma.chatMember.updateMany({ where: { roomId: room.id, userId: { in: gone } }, data: { leftAt: now } });
+    }
+    const mark = report.severity === 'ERROR' ? '🔴 ' : report.severity === 'WARNING' ? '🟠 ' : report.severity === 'SUCCESS' ? '🟢 ' : '';
+    const text = [`${mark}${report.title}`, markdownToChatText(report.body)].filter(Boolean).join('\n\n');
+    await this.prisma.chatMessage.create({ data: { roomId: room.id, authorId: null, body: text.slice(0, 4000), link: reportLink(report.id), createdAt: now } });
+    await this.realtime.signal([...readers], { kind: 'room', roomId: room.id });
   }
 
   private async touch(tokenId: string): Promise<void> {

@@ -119,6 +119,23 @@ describe('Integration reports', () => {
     expect(noc.status).toBe(201);
     expect(await botMessages()).toHaveLength(1);
 
+    // 모든 리포트는 출처별 "듣다 리포트" 비공개 채널에 메시지로 쌓인다 (구성원 = reports.read 보유자)
+    const room = await prisma.chatRoom.findUniqueOrThrow({ where: { dmKey: `report:${orgId}:듣다` }, include: { members: true } });
+    expect(room).toEqual(expect.objectContaining({ type: 'CHANNEL', isPrivate: true, name: '듣다 리포트' }));
+    const memberIds = room.members.filter((x) => !x.leftAt).map((x) => x.userId);
+    expect(memberIds).toContain(ownerId);
+    expect(memberIds).not.toContain(memberId);
+    const roomMsgs = await prisma.chatMessage.findMany({ where: { roomId: room.id }, orderBy: { createdAt: 'asc' } });
+    const bodies = roomMsgs.map((x) => x.body);
+    expect(bodies.some((b) => b.includes('[점검 21시] 끊김 1곳') && b.includes('• 숙대점: 매장 쪽'))).toBe(true);
+    expect(bodies.some((b) => b.startsWith('🔴 Heartbeat 없음'))).toBe(true);
+    expect(roomMsgs.every((x) => x.authorId === null)).toBe(true);
+    // 채널 목록 API 로도 보인다 (owner) / 권한 없는 직원은 열 수 없다
+    const ownerRooms = await owner.get('/messenger/rooms');
+    expect(ownerRooms.status).toBe(200);
+    expect(JSON.stringify(ownerRooms.body)).toContain('듣다 리포트');
+    expect((await member.get(`/messenger/rooms/${room.id}/messages`)).status).toBeGreaterThanOrEqual(403);
+
     // 뒤 테스트의 목록 개수에 영향을 주지 않도록 정리
     const ids = [res.body.id, noc.body.id];
     await prisma.notification.deleteMany({ where: { entityId: { in: ids } } });
