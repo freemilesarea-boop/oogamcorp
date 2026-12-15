@@ -56,35 +56,69 @@ export async function uploadImage(file: File, alt?: string): Promise<CmsMedia> {
   return api<CmsMedia>('/cms/media', { method: 'POST', body: fd });
 }
 
-/** 이미지 라이브러리 (업로드된 이미지 재사용) */
-function MediaLibrary({ open, onOpenChange, onPick }: { open: boolean; onOpenChange: (v: boolean) => void; onPick: (m: CmsMedia) => void }) {
-  const q = useQuery({ queryKey: ['cms', 'media'], queryFn: () => apiGet<Paginated<CmsMedia>>('/cms/media', { pageSize: 60 }), enabled: open });
+/** 이미지 라이브러리 (업로드된 이미지 재사용). multiple 이면 여러 장을 골라 한 번에 추가 */
+export function MediaLibrary({
+  open, onOpenChange, onPick, multiple, onPickMany,
+}: { open: boolean; onOpenChange: (v: boolean) => void; onPick?: (m: CmsMedia) => void; multiple?: boolean; onPickMany?: (m: CmsMedia[]) => void }) {
+  const q = useQuery({ queryKey: ['cms', 'media'], queryFn: () => apiGet<Paginated<CmsMedia>>('/cms/media', { pageSize: 100 }), enabled: open });
+  const [picked, setPicked] = useState<string[]>([]);
+  const change = (v: boolean) => {
+    if (!v) setPicked([]);
+    onOpenChange(v);
+  };
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={change}>
       <DialogContent wide>
         <DialogHeader>
           <DialogTitle>이미지 라이브러리</DialogTitle>
-          <DialogDescription>업로드한 이미지를 선택해 재사용합니다. 모든 이미지는 서버에서 WebP 로 재인코딩되어 저장됩니다.</DialogDescription>
+          <DialogDescription>
+            {multiple ? '추가할 이미지를 순서대로 여러 장 선택하세요.' : '업로드한 이미지를 선택해 재사용합니다.'} 모든 이미지는 서버에서 WebP 로 재인코딩되어 저장됩니다.
+          </DialogDescription>
         </DialogHeader>
         {q.isLoading && <LoadingRows />}
         {q.error && <ErrorState error={q.error} />}
         {q.data && q.data.items.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">업로드한 이미지가 없습니다.</p>}
         {q.data && q.data.items.length > 0 && (
           <ul className="grid max-h-[60vh] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-4">
-            {q.data.items.map((m) => (
-              <li key={m.id}>
-                <button
-                  type="button"
-                  className="group block w-full overflow-hidden rounded-md border border-border text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-                  onClick={() => { onPick(m); onOpenChange(false); }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={m.url} alt={m.alt ?? ''} className="aspect-[4/3] w-full bg-muted object-cover transition-opacity group-hover:opacity-80" loading="lazy" />
-                  <span className="block truncate px-2 py-1 text-[11px] text-muted-foreground">{m.originalName ?? '이미지'} · {m.width}×{m.height}</span>
-                </button>
-              </li>
-            ))}
+            {q.data.items.map((m) => {
+              const order = picked.indexOf(m.id);
+              return (
+                <li key={m.id}>
+                  <button
+                    type="button"
+                    aria-pressed={multiple ? order >= 0 : undefined}
+                    className={`group relative block w-full overflow-hidden rounded-md border text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring ${order >= 0 ? 'border-foreground ring-2 ring-foreground' : 'border-border'}`}
+                    onClick={() => {
+                      if (multiple) toggle(m.id);
+                      else { onPick?.(m); change(false); }
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={m.url} alt={m.alt ?? ''} className="aspect-[4/3] w-full bg-muted object-cover transition-opacity group-hover:opacity-80" loading="lazy" />
+                    {order >= 0 && <span className="absolute left-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background">{order + 1}</span>}
+                    <span className="block truncate px-2 py-1 text-[11px] text-muted-foreground">{m.originalName ?? '이미지'} · {m.width}×{m.height}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
+        )}
+        {multiple && (
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => change(false)}>취소</Button>
+            <Button
+              type="button"
+              disabled={!picked.length}
+              onClick={() => {
+                const byId = new Map((q.data?.items ?? []).map((m) => [m.id, m]));
+                onPickMany?.(picked.map((id) => byId.get(id)).filter((m): m is CmsMedia => !!m));
+                change(false);
+              }}
+            >
+              {picked.length ? `${picked.length}장 추가` : '선택 추가'}
+            </Button>
+          </div>
         )}
       </DialogContent>
     </Dialog>

@@ -1,4 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
+import {
+  CMS_ANCHOR_RE, CMS_BACKGROUNDS, CMS_BLOCK_ID_RE, CMS_BLOCK_TYPES, CMS_BUTTON_STYLES, CMS_CARD_STYLES, CMS_GAPS, CMS_IMAGE_POSITIONS, CMS_IMAGE_SIZES,
+  CMS_MAX_BLOCKS, CMS_MAX_GALLERY_IMAGES, CMS_PADDINGS, CMS_PAGE_PLACEMENTS, CMS_QUOTE_SIZES, CMS_RATIOS, CMS_SPACER_SIZES, CMS_TEXT_ALIGNS, CMS_WIDTHS,
+  HOME_BLOCK_KEY_PREFIX, isCmsImageUrl, resolveCmsVideo,
+} from '@oogam/shared';
 
 /**
  * 고정 페이지(website_pages) 키별 content 구조.
@@ -6,16 +11,61 @@ import { BadRequestException } from '@nestjs/common';
  * 링크 필드는 내부 경로(/...) 또는 http(s)/mailto 만 허용한다.
  */
 type Spec =
-  | { t: 'str'; max: number; link?: boolean }
+  | { t: 'str'; max: number; link?: boolean; image?: boolean; video?: boolean; pattern?: RegExp; patternMsg?: string }
+  | { t: 'int'; min: number; max: number }
   | { t: 'bool' }
   | { t: 'enum'; values: readonly string[] }
   | { t: 'strs'; max: number; maxItems: number }
   | { t: 'obj'; fields: Fields }
-  | { t: 'list'; maxItems: number; item: Fields };
+  | { t: 'list'; maxItems: number; item: Fields }
+  /** 페이지 빌더 블록 목록 (placements: 페이지별 허용 위치, 홈은 빈 배열 = sections 로 배치) */
+  | { t: 'blocks'; placements: readonly string[] };
 type Fields = Record<string, Spec>;
 
 const s = (max: number): Spec => ({ t: 'str', max });
 const link: Spec = { t: 'str', max: 1000, link: true };
+/** 이미지 주소 (http(s) 또는 내부 경로) */
+const img: Spec = { t: 'str', max: 1000, image: true };
+const en = (values: readonly string[]): Spec => ({ t: 'enum', values });
+const int = (min: number, max: number): Spec => ({ t: 'int', min, max });
+const bool: Spec = { t: 'bool' };
+
+// ───────────── 페이지 빌더 블록 ─────────────
+/** 모든 블록 공통 (id·type 은 필수) */
+const BLOCK_COMMON: Fields = {
+  id: { t: 'str', max: 40, pattern: CMS_BLOCK_ID_RE, patternMsg: '블록 ID 는 영문 소문자·숫자·하이픈만 사용할 수 있습니다.' },
+  type: en(CMS_BLOCK_TYPES),
+  visible: bool,
+  label: s(80), heading: s(200), lead: s(1000),
+  bg: en(CMS_BACKGROUNDS), width: en(CMS_WIDTHS), padding: en(CMS_PADDINGS), headerAlign: en(CMS_TEXT_ALIGNS),
+  anchor: { t: 'str', max: 40, pattern: CMS_ANCHOR_RE, patternMsg: '앵커는 영문 소문자로 시작하고 영문 소문자·숫자·하이픈만 사용할 수 있습니다.' },
+};
+const columns = int(1, 6);
+const mobileColumns = int(1, 3);
+const ratio = en(CMS_RATIOS);
+/** 블록 종류별 필드 */
+export const BLOCK_FIELDS: Record<(typeof CMS_BLOCK_TYPES)[number], Fields> = {
+  imageText: {
+    image: img, alt: s(300), body: s(10_000), imagePosition: en(CMS_IMAGE_POSITIONS), imageSize: en(CMS_IMAGE_SIZES), ratio,
+    textAlign: en(CMS_TEXT_ALIGNS), linkLabel: s(60), linkHref: link,
+  },
+  gallery: {
+    images: { t: 'list', maxItems: CMS_MAX_GALLERY_IMAGES, item: { url: img, alt: s(300), caption: s(300) } },
+    columns, mobileColumns, ratio, gap: en(CMS_GAPS), lightbox: bool,
+  },
+  cards: {
+    items: { t: 'list', maxItems: 24, item: { image: img, alt: s(300), icon: s(8), title: s(120), body: s(1000), href: link, linkLabel: s(60) } },
+    columns, mobileColumns, ratio, cardStyle: en(CMS_CARD_STYLES),
+  },
+  text: { body: s(20_000), textAlign: en(CMS_TEXT_ALIGNS) },
+  stats: { items: { t: 'list', maxItems: 12, item: { value: s(40), label: s(120), body: s(300) } }, columns, mobileColumns },
+  quote: { quote: s(2000), author: s(120), role: s(120), size: en(CMS_QUOTE_SIZES) },
+  cta: { body: s(1000), buttons: { t: 'list', maxItems: 3, item: { label: s(60), href: link, style: en(CMS_BUTTON_STYLES) } } },
+  logos: { items: { t: 'list', maxItems: 40, item: { url: img, alt: s(300), href: link } }, columns: int(2, 8), grayscale: bool },
+  video: { url: { t: 'str', max: 1000, video: true }, caption: s(300), ratio: en(['16:9', '4:3', '1:1', '9:16', '21:9']) },
+  spacer: { size: en(CMS_SPACER_SIZES), divider: bool },
+};
+const blocks = (key: string): Spec => ({ t: 'blocks', placements: CMS_PAGE_PLACEMENTS[key] ?? [] });
 const generic: Fields = { heading: s(200), body: s(20_000) };
 const area: Fields = { key: s(40), title: s(120), body: s(1000) };
 /** 페이지 상단(라벨·제목·리드 문구) */
@@ -25,6 +75,8 @@ const section: Spec = { t: 'obj', fields: { label: s(80), heading: s(200), linkL
 
 /** 홈 섹션 (표시 여부·순서 관리 대상) */
 export const HOME_SECTION_KEYS = ['hero', 'intro', 'business', 'brands', 'featured', 'news', 'cta'] as const;
+/** 홈 섹션 순서 키: 기본 섹션 또는 'block:<블록 ID>' */
+const HOME_SECTION_KEY_RE = new RegExp(`^(${HOME_SECTION_KEYS.join('|')}|${HOME_BLOCK_KEY_PREFIX}[a-z0-9][a-z0-9-]{0,39})$`);
 
 export const PAGE_SCHEMAS: Record<string, Fields> = {
   home: {
@@ -38,17 +90,22 @@ export const PAGE_SCHEMAS: Record<string, Fields> = {
     newsSection: section,
     cta: { t: 'obj', fields: { label: s(80), heading: s(200), href: link } },
     /** 섹션 표시 여부와 순서 (없으면 기본 순서로 모두 표시) */
-    sections: { t: 'list', maxItems: HOME_SECTION_KEYS.length, item: { key: { t: 'enum', values: HOME_SECTION_KEYS }, visible: { t: 'bool' } } },
+    sections: {
+      t: 'list', maxItems: HOME_SECTION_KEYS.length + CMS_MAX_BLOCKS,
+      item: { key: { t: 'str', max: 60, pattern: HOME_SECTION_KEY_RE, patternMsg: `허용 값: ${HOME_SECTION_KEYS.join(', ')}, block:<블록 ID>` }, visible: { t: 'bool' } },
+    },
+    /** 페이지 빌더 블록 — 위치는 sections 목록의 'block:<id>' 로 정한다 (목록에 없으면 맨 아래) */
+    blocks: blocks('home'),
   },
-  about: { ...generic, ...intro, imageUrl: link, values: { t: 'list', maxItems: 12, item: { title: s(120), body: s(1000) } } },
-  business: { ...generic, ...intro, areas: { t: 'list', maxItems: 12, item: area } },
-  brands: { ...intro, emptyTitle: s(200), emptyBody: s(500) },
-  portfolio: { ...intro, emptyTitle: s(200), emptyBody: s(500) },
-  news: { ...intro, emptyTitle: s(200), emptyBody: s(500) },
-  careers: { ...generic, ...intro, emptyTitle: s(200), emptyBody: s(500) },
-  contact: { ...generic, ...intro, email: s(254), phone: s(40), address: s(300) },
-  privacy: { ...generic, effectiveDate: s(40) },
-  terms: { ...generic, effectiveDate: s(40) },
+  about: { ...generic, ...intro, imageUrl: link, values: { t: 'list', maxItems: 12, item: { title: s(120), body: s(1000) } }, blocks: blocks('about') },
+  business: { ...generic, ...intro, areas: { t: 'list', maxItems: 12, item: area }, blocks: blocks('business') },
+  brands: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('brands') },
+  portfolio: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('portfolio') },
+  news: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('news') },
+  careers: { ...generic, ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('careers') },
+  contact: { ...generic, ...intro, email: s(254), phone: s(40), address: s(300), blocks: blocks('contact') },
+  privacy: { ...generic, effectiveDate: s(40), blocks: blocks('privacy') },
+  terms: { ...generic, effectiveDate: s(40), blocks: blocks('terms') },
   /** 사이트 공통 정보 (푸터 회사 정보·SNS 링크) */
   site: {
     companyName: s(120), ceo: s(80), businessNumber: s(40), address: s(300), email: s(254), phone: s(40),
@@ -79,6 +136,15 @@ function check(path: string, spec: Spec, v: unknown): void {
       if (typeof v !== 'string') fail('문자열이어야 합니다.');
       if ((v as string).length > spec.max) fail(`최대 ${spec.max}자까지 입력할 수 있습니다.`);
       if (spec.link && v !== '' && !LINK_RE.test(v as string)) fail('링크는 / 로 시작하는 내부 경로 또는 http(s)/mailto 주소여야 합니다.');
+      if (spec.image && v !== '' && !isCmsImageUrl(v as string)) fail('이미지 주소는 업로드한 이미지 또는 http(s) 주소여야 합니다.');
+      if (spec.video && v !== '' && !resolveCmsVideo(v as string)) fail('영상은 YouTube 또는 Vimeo 주소만 넣을 수 있습니다.');
+      if (spec.pattern && v !== '' && !spec.pattern.test(v as string)) fail(spec.patternMsg ?? '형식이 올바르지 않습니다.');
+      return;
+    case 'int':
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < spec.min || v > spec.max) fail(`${spec.min}~${spec.max} 사이의 정수여야 합니다.`);
+      return;
+    case 'blocks':
+      checkBlocks(path, spec.placements, v);
       return;
     case 'bool':
       if (typeof v !== 'boolean') fail('true/false 값이어야 합니다.');
@@ -115,9 +181,40 @@ function checkFields(prefix: string, fields: Fields, obj: Record<string, unknown
   }
 }
 
+/** 블록 목록: 개수·ID 중복·종류별 필드·위치 검사 */
+function checkBlocks(path: string, placements: readonly string[], v: unknown): void {
+  const fail = (msg: string) => {
+    throw new BadRequestException(`content.${path}: ${msg}`);
+  };
+  if (!Array.isArray(v)) fail('배열이어야 합니다.');
+  const list = v as unknown[];
+  if (list.length > CMS_MAX_BLOCKS) fail(`블록은 최대 ${CMS_MAX_BLOCKS}개까지 추가할 수 있습니다.`);
+  const ids = new Set<string>();
+  list.forEach((x, i) => {
+    const p = `${path}[${i}]`;
+    if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new BadRequestException(`content.${p}: 객체여야 합니다.`);
+    const b = x as Record<string, unknown>;
+    if (typeof b.id !== 'string' || !b.id) throw new BadRequestException(`content.${p}.id: 블록 ID 가 필요합니다.`);
+    if (ids.has(b.id)) throw new BadRequestException(`content.${p}.id: 블록 ID 가 중복되었습니다.`);
+    ids.add(b.id);
+    if (typeof b.type !== 'string' || !(CMS_BLOCK_TYPES as readonly string[]).includes(b.type)) {
+      throw new BadRequestException(`content.${p}.type: 허용 값: ${CMS_BLOCK_TYPES.join(', ')}`);
+    }
+    const fields: Fields = {
+      ...BLOCK_COMMON,
+      ...(placements.length ? { placement: en(placements) } : {}),
+      ...BLOCK_FIELDS[b.type as keyof typeof BLOCK_FIELDS],
+    };
+    checkFields(p, fields, b);
+  });
+}
+
+/** 저장 크기 한도 (블록·갤러리 포함) */
+export const MAX_PAGE_CONTENT_CHARS = 300_000;
+
 export function validatePageContent(key: string, content: Record<string, unknown>): void {
   const schema = PAGE_SCHEMAS[key];
   if (!schema) throw new BadRequestException('지원하지 않는 페이지 키입니다.');
-  if (JSON.stringify(content).length > 100_000) throw new BadRequestException('콘텐츠가 너무 큽니다.');
+  if (JSON.stringify(content).length > MAX_PAGE_CONTENT_CHARS) throw new BadRequestException('콘텐츠가 너무 큽니다. 블록이나 이미지 수를 줄여 주세요.');
   checkFields('', schema, content);
 }

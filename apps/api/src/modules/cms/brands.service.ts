@@ -4,7 +4,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { assertEditable, assertTransition, deletedSlug, resolveSlug, transitionAction } from './cms.shared';
+import { assertEditable, normalizeImages, assertTransition, deletedSlug, resolveSlug, transitionAction } from './cms.shared';
 import { ContentQueryDto, CreateBrandDto, ReorderDto, StatusChangeDto, UpdateBrandDto } from './dto/cms.dto';
 
 @Injectable()
@@ -56,7 +56,7 @@ export class BrandsService {
       where: { organizationId: auth.organizationId, deletedAt: null }, _max: { sortOrder: true },
     }))._max.sortOrder ?? -1) + 1;
     const brand = await this.prisma.brand.create({
-      data: { ...dto, slug, sortOrder, organizationId: auth.organizationId, status: 'DRAFT', createdById: auth.userId, updatedById: auth.userId },
+      data: { ...dto, images: normalizeImages(dto.images), slug, sortOrder, organizationId: auth.organizationId, status: 'DRAFT', createdById: auth.userId, updatedById: auth.userId },
     });
     await this.audit.forUser(auth, 'cms.brand.created', { entityType: 'brand', entityId: brand.id, metadata: { slug } });
     return brand;
@@ -66,7 +66,7 @@ export class BrandsService {
     const brand = await this.get(auth, id);
     assertEditable(auth, brand.status);
     if (dto.slug && dto.slug !== brand.slug) await this.assertSlugFree(auth, dto.slug, id);
-    return this.prisma.brand.update({ where: { id }, data: { ...dto, updatedById: auth.userId } });
+    return this.prisma.brand.update({ where: { id }, data: { ...dto, images: normalizeImages(dto.images), updatedById: auth.userId } });
   }
 
   async changeStatus(auth: AuthContext, id: string, dto: StatusChangeDto) {

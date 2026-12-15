@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBlocks } from '@/components/site/blocks';
 import Link from 'next/link';
 import { getPage, getPosts, seoMetadata } from '@/components/site/data';
 import { Markdown } from '@/components/site/markdown';
@@ -15,6 +16,7 @@ export default async function CareersPage() {
   return (
     <>
       <PageIntro label={page?.content.label || 'Careers'} title={page?.content.heading || 'Careers'} lead={page?.content.lead} />
+      <PageBlocks pageKey="careers" content={page?.content} at="afterIntro" />
       {page?.content.body && (
         <section className="py-16 md:py-24">
           <div className="container-site grid grid-cols-12 gap-x-6">
@@ -22,6 +24,7 @@ export default async function CareersPage() {
           </div>
         </section>
       )}
+      <PageBlocks pageKey="careers" content={page?.content} at="afterBody" />
       <section className="border-t border-gray-150 py-16 md:py-24">
         <div className="container-site">
           <SectionLabel index="01" className="mb-10">Open Positions</SectionLabel>
@@ -52,6 +55,7 @@ export default async function CareersPage() {
           )}
         </div>
       </section>
+      <PageBlocks pageKey="careers" content={page?.content} at="afterList" />
     </>
   );
 }

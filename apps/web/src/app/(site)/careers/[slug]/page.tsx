@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ItemGallerySection } from '@/components/site/blocks';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getPost, seoMetadata } from '@/components/site/data';
@@ -62,6 +63,7 @@ export default async function CareerDetailPage({ params }: Props) {
           </div>
         </aside>
       </div>
+      <ItemGallerySection images={post.images} title={post.title} label="Life at OOGAM" />
     </article>
   );
 }

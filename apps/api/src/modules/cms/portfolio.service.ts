@@ -4,8 +4,8 @@ import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { assertEditable, assertTransition, deletedSlug, resolveSlug, transitionAction } from './cms.shared';
-import { CreatePortfolioDto, PortfolioQueryDto, StatusChangeDto, UpdatePortfolioDto } from './dto/cms.dto';
+import { assertEditable, normalizeImages, assertTransition, deletedSlug, resolveSlug, transitionAction } from './cms.shared';
+import { CreatePortfolioDto, PortfolioQueryDto, ReorderDto, StatusChangeDto, UpdatePortfolioDto } from './dto/cms.dto';
 
 const brandRef = { select: { id: true, name: true, slug: true, status: true } } as const;
 
@@ -59,7 +59,7 @@ export class PortfolioService {
     const slug = resolveSlug(dto.slug, dto.title);
     await this.assertRefs(auth, slug, dto.brandId);
     const item = await this.prisma.portfolioItem.create({
-      data: { ...dto, tags: dto.tags ?? [], slug, organizationId: auth.organizationId, status: 'DRAFT' },
+      data: { ...dto, images: normalizeImages(dto.images), tags: dto.tags ?? [], slug, organizationId: auth.organizationId, status: 'DRAFT' },
       include: { brand: brandRef },
     });
     await this.audit.forUser(auth, 'cms.portfolio.created', { entityType: 'portfolio_item', entityId: item.id, metadata: { slug } });
@@ -70,7 +70,7 @@ export class PortfolioService {
     const item = await this.get(auth, id);
     assertEditable(auth, item.status);
     await this.assertRefs(auth, dto.slug && dto.slug !== item.slug ? dto.slug : undefined, dto.brandId, id);
-    return this.prisma.portfolioItem.update({ where: { id }, data: dto, include: { brand: brandRef } });
+    return this.prisma.portfolioItem.update({ where: { id }, data: { ...dto, images: normalizeImages(dto.images) }, include: { brand: brandRef } });
   }
 
   async changeStatus(auth: AuthContext, id: string, dto: StatusChangeDto) {
@@ -85,6 +85,16 @@ export class PortfolioService {
       entityType: 'portfolio_item', entityId: id, metadata: { from: item.status, to: dto.status, slug: item.slug },
     });
     return updated;
+  }
+
+  /** 정렬 순서 일괄 변경 (ids 순서대로 sortOrder = 0..n) — 공개 포트폴리오 목록·홈 주요 프로젝트 순서 */
+  async reorder(auth: AuthContext, dto: ReorderDto) {
+    const ids = [...new Set(dto.ids)];
+    const count = await this.prisma.portfolioItem.count({ where: { id: { in: ids }, organizationId: auth.organizationId, deletedAt: null } });
+    if (count !== ids.length) throw new BadRequestException('존재하지 않는 프로젝트가 포함되어 있습니다.');
+    await this.prisma.$transaction(ids.map((id, i) => this.prisma.portfolioItem.update({ where: { id }, data: { sortOrder: i } })));
+    await this.audit.forUser(auth, 'cms.portfolio.reordered', { entityType: 'portfolio_item', metadata: { count: ids.length } });
+    return { ok: true };
   }
 
   async remove(auth: AuthContext, id: string) {

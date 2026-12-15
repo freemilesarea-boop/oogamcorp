@@ -8,3 +8,4 @@ export * from './report-period';
 export * from './goal-progress';
 export * from './depreciation';
 export * from './automations';
+export * from './cms-blocks';

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBlocks } from './blocks';
 import { getPage, seoMetadata } from './data';
 import { Markdown } from './markdown';
 import { formatDate, PageIntro, Unavailable } from './ui';
@@ -14,6 +15,7 @@ export async function LegalPage({ pageKey, label, fallbackTitle }: { pageKey: st
   return (
     <>
       <PageIntro label={label} title={page?.content.heading || page?.title || fallbackTitle} />
+      <PageBlocks pageKey={pageKey} content={page?.content} at="afterIntro" />
       <section className="py-16 md:py-24">
         <div className="container-site grid grid-cols-12 gap-x-6">
           <aside className="col-span-12 mb-10 text-sm text-gray-500 md:col-span-3 md:mb-0">
@@ -25,6 +27,7 @@ export async function LegalPage({ pageKey, label, fallbackTitle }: { pageKey: st
           </div>
         </div>
       </section>
+      <PageBlocks pageKey={pageKey} content={page?.content} at="afterBody" />
     </>
   );
 }

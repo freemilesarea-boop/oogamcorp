@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBlocks } from '@/components/site/blocks';
 import { getPage, seoMetadata } from '@/components/site/data';
 import { Markdown } from '@/components/site/markdown';
 import { CmsImage, PageIntro, SectionLabel, Unavailable } from '@/components/site/ui';
@@ -28,6 +29,7 @@ export default async function AboutPage() {
           <CmsImage src={page.content.imageUrl} alt="" sizes="(min-width: 1440px) 1360px, 100vw" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
         </div>
       )}
+      <PageBlocks pageKey="about" content={page.content} at="afterIntro" />
       {page.content.body && (
         <section className="py-20 md:py-32">
           <div className="container-site grid grid-cols-12 gap-x-6">
@@ -36,6 +38,7 @@ export default async function AboutPage() {
           </div>
         </section>
       )}
+      <PageBlocks pageKey="about" content={page.content} at="afterBody" />
       {values.length > 0 && (
         <section className="border-t border-gray-150 py-20 md:py-32">
           <div className="container-site">
@@ -52,6 +55,7 @@ export default async function AboutPage() {
           </div>
         </section>
       )}
+      <PageBlocks pageKey="about" content={page.content} at="afterValues" />
     </>
   );
 }

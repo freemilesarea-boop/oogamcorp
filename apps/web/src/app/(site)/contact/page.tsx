@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBlocks } from '@/components/site/blocks';
 import { ContactForm } from '@/components/site/contact-form';
 import { getPage, seoMetadata } from '@/components/site/data';
 import { PageIntro, SectionLabel } from '@/components/site/ui';
@@ -21,6 +22,7 @@ export default async function ContactPage() {
   return (
     <>
       <PageIntro label={c?.label || 'Contact'} title={c?.heading || 'Contact'} lead={c?.lead || c?.body} />
+      <PageBlocks pageKey="contact" content={c} at="afterIntro" />
       <section className="py-16 md:py-28">
         <div className="container-site grid grid-cols-12 gap-x-6 gap-y-16">
           <aside className="col-span-12 space-y-10 lg:col-span-4">
@@ -41,6 +43,7 @@ export default async function ContactPage() {
           </div>
         </div>
       </section>
+      <PageBlocks pageKey="contact" content={c} at="afterForm" />
     </>
   );
 }

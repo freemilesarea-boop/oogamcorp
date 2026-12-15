@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { Block } from './blocks';
+import { homeOrder } from './blocks-model';
 import { safeHref } from './markdown';
 import type { Area, HomeContent, HomeSectionKey, PublicBrand, PublicPortfolioItem, PublicPost, SectionText } from './types';
 import { ArrowLink, BrandCard, CmsImage, EmptyBlock, PortfolioCard, PostRow, SectionLabel } from './ui';
@@ -236,14 +238,11 @@ export function CtaSection({ cta, index = '06' }: { cta: HomeContent['cta']; ind
   );
 }
 
-export const DEFAULT_HOME_ORDER: HomeSectionKey[] = ['hero', 'intro', 'business', 'brands', 'featured', 'news', 'cta'];
+export { DEFAULT_HOME_ORDER } from './blocks-model';
 
-/** CMS 섹션 설정(순서·표시) 적용. 설정이 없거나 누락된 섹션은 기본 순서로 표시 */
+/** CMS 섹션 설정(순서·표시) 적용. 설정이 없거나 누락된 섹션은 기본 순서로 표시 (블록 제외) */
 export function orderedSections(sections: HomeContent['sections']): HomeSectionKey[] {
-  const saved = (sections ?? []).filter((x) => DEFAULT_HOME_ORDER.includes(x.key));
-  const order: { key: HomeSectionKey; visible: boolean }[] = saved.map((x) => ({ key: x.key, visible: x.visible !== false }));
-  for (const k of DEFAULT_HOME_ORDER) if (!order.some((o) => o.key === k)) order.push({ key: k, visible: true });
-  return order.filter((o, i) => o.visible && order.findIndex((x) => x.key === o.key) === i).map((o) => o.key);
+  return homeOrder(sections, []).flatMap((x) => (x.kind === 'section' ? [x.key] : []));
 }
 
 /** 홈 전체 — 섹션 순서·표시와 섹션 번호(01, 02…)를 CMS 설정대로 렌더링 */
@@ -261,7 +260,10 @@ export function HomeSections({
   const idx = () => String(++n).padStart(2, '0');
   return (
     <>
-      {orderedSections(content?.sections).map((key) => {
+      {homeOrder(content?.sections, content?.blocks).map((item) => {
+        // 페이지 빌더 블록: 기본 섹션 사이 원하는 위치에 표시
+        if (item.kind === 'block') return <Block key={`block-${item.block.id}`} block={item.block} />;
+        const key = item.key;
         switch (key) {
           case 'hero': return <Hero key={key} hero={content?.hero} name={name} />;
           case 'intro': return content?.intro?.heading || content?.intro?.body ? <Intro key={key} intro={content.intro} index={idx()} /> : null;

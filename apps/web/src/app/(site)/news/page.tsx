@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBlocks } from '@/components/site/blocks';
 import Link from 'next/link';
 import { getPage, getPosts, seoMetadata } from '@/components/site/data';
 import { EmptyBlock, PageIntro, PostRow, Unavailable } from '@/components/site/ui';
@@ -35,6 +36,7 @@ export default async function NewsPage({ searchParams }: Props) {
   return (
     <>
       <PageIntro label={c?.label || 'Newsroom'} title={c?.heading || 'News & Insights'} lead={c?.lead} />
+      <PageBlocks pageKey="news" content={c} at="afterIntro" />
       <section className="py-14 md:py-20">
         <div className="container-site">
           <nav aria-label="게시물 유형" className="mb-10 flex gap-2">
@@ -73,6 +75,7 @@ export default async function NewsPage({ searchParams }: Props) {
           )}
         </div>
       </section>
+      <PageBlocks pageKey="news" content={c} at="afterList" />
     </>
   );
 }

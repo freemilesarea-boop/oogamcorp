@@ -13,6 +13,7 @@ import { Field } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ImageField, PreviewButton, RevisionHistory } from './cms-widgets';
+import { cleanImages, GalleryField, type GalleryItem } from './gallery-field';
 import { PortfolioManager } from './portfolio-manager';
 import { PublishedLockNotice, StatusBadge, useCmsMutation, useCmsPerms, WarningBanner, WorkflowActions, nn } from './shared';
 import type { Brand } from './types';
@@ -23,9 +24,12 @@ const emptyForm = (): FormState => Object.fromEntries(FORM_KEYS.map((k) => [k, '
 
 function BrandDialog({ brand, open, onOpenChange }: { brand: Brand | null; open: boolean; onOpenChange: (v: boolean) => void }) {
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [images, setImages] = useState<GalleryItem[]>([]);
   const { canPublish } = useCmsPerms();
   useEffect(() => {
-    if (open) setForm(brand ? (Object.fromEntries(FORM_KEYS.map((k) => [k, (brand[k] as string | null) ?? ''])) as FormState) : emptyForm());
+    if (!open) return;
+    setForm(brand ? (Object.fromEntries(FORM_KEYS.map((k) => [k, (brand[k] as string | null) ?? ''])) as FormState) : emptyForm());
+    setImages(brand?.images ?? []);
   }, [open, brand]);
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -36,7 +40,7 @@ function BrandDialog({ brand, open, onOpenChange }: { brand: Brand | null; open:
         ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
         tagline: nn(form.tagline), description: nn(form.description), logoUrl: nn(form.logoUrl), imageUrl: nn(form.imageUrl),
         websiteUrl: nn(form.websiteUrl), category: nn(form.category), relationshipNote: nn(form.relationshipNote),
-        seoTitle: nn(form.seoTitle), seoDescription: nn(form.seoDescription),
+        seoTitle: nn(form.seoTitle), seoDescription: nn(form.seoDescription), images: cleanImages(images),
       };
       return brand ? apiPatch(`/cms/brands/${brand.id}`, body) : apiPost('/cms/brands', body);
     },
@@ -77,6 +81,13 @@ function BrandDialog({ brand, open, onOpenChange }: { brand: Brand | null; open:
           </div>
           <ImageField id="b-logo" label="브랜드 로고" value={form.logoUrl} onChange={(v) => setForm((f) => ({ ...f, logoUrl: v }))} />
           <ImageField id="b-image" label="대표 이미지" value={form.imageUrl} onChange={(v) => setForm((f) => ({ ...f, imageUrl: v }))} />
+          <div className="sm:col-span-2">
+            <GalleryField
+              id="b-gallery" label="추가 이미지 (상세 페이지 갤러리)" max={30} value={images} onChange={setImages} disabled={locked}
+              hint="여러 장을 한 번에 올리고 순서를 바꿀 수 있습니다. ★ 를 누르면 목록 카드·공유용 대표 이미지로 사용합니다."
+              coverUrl={form.imageUrl} onMakeCover={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
+            />
+          </div>
           <Field label="웹사이트" htmlFor="b-web" hint="http:// 또는 https:// 만 허용"><Input id="b-web" type="url" value={form.websiteUrl} onChange={set('websiteUrl')} /></Field>
           <Field label="SEO 제목" htmlFor="b-seot"><Input id="b-seot" maxLength={200} value={form.seoTitle} onChange={set('seoTitle')} /></Field>
           <div className="sm:col-span-2">

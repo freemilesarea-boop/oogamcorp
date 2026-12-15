@@ -121,18 +121,18 @@ export function renderInline(text: string, keyPrefix = 'i'): ReactNode[] {
   return out;
 }
 
-export function Markdown({ source, className, size = 'base' }: { source: string | null | undefined; className?: string; size?: 'base' | 'lg' }) {
+export function Markdown({ source, className, size = 'base', invert }: { source: string | null | undefined; className?: string; size?: 'base' | 'lg'; invert?: boolean }) {
   if (!source?.trim()) return null;
   const blocks = parseBlocks(source);
   return (
-    <div className={cn('space-y-5 leading-[1.8] text-gray-800', size === 'lg' ? 'text-lg md:text-xl' : 'text-base md:text-[17px]', className)}>
+    <div className={cn('space-y-5 leading-[1.8]', invert ? 'text-white/85' : 'text-gray-800', size === 'lg' ? 'text-lg md:text-xl' : 'text-base md:text-[17px]', className)}>
       {blocks.map((b, i) => {
         const k = `b${i}`;
         switch (b.kind) {
           case 'h': {
             const cls = b.level === 1 ? 'text-3xl md:text-4xl' : b.level === 2 ? 'text-2xl md:text-3xl' : 'text-xl md:text-2xl';
             const Tag = (`h${b.level + 1}`) as 'h2' | 'h3' | 'h4';
-            return <Tag key={k} className={cn('pt-6 font-semibold tracking-tight text-ink', cls)}>{renderInline(b.text, k)}</Tag>;
+            return <Tag key={k} className={cn('pt-6 font-semibold tracking-tight', invert ? 'text-white' : 'text-ink', cls)}>{renderInline(b.text, k)}</Tag>;
           }
           case 'ul':
             return <ul key={k} className="list-disc space-y-2 pl-6 marker:text-gray-400">{b.items.map((t, j) => <li key={j}>{renderInline(t, `${k}-${j}`)}</li>)}</ul>;
@@ -140,7 +140,7 @@ export function Markdown({ source, className, size = 'base' }: { source: string 
             return <ol key={k} className="list-decimal space-y-2 pl-6 marker:text-gray-400">{b.items.map((t, j) => <li key={j}>{renderInline(t, `${k}-${j}`)}</li>)}</ol>;
           case 'quote':
             return (
-              <blockquote key={k} className="border-l-2 border-ink pl-5 text-gray-600">
+              <blockquote key={k} className={cn('border-l-2 pl-5', invert ? 'border-white text-white/70' : 'border-ink text-gray-600')}>
                 {b.lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}{renderInline(l, `${k}-${j}`)}</Fragment>)}
               </blockquote>
             );

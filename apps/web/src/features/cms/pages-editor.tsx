@@ -9,12 +9,16 @@ import { BusinessGrid, HomeSections, toAreaCards } from '@/components/site/home-
 import { Markdown } from '@/components/site/markdown';
 import { SiteFooter } from '@/components/site/site-footer';
 import type { GenericContent, HomeContent, SiteSettings } from '@/components/site/types';
-import { PageIntro } from '@/components/site/ui';
+import type { PageBlock } from '@/components/site/blocks-model';
+import { CmsImage, PageIntro } from '@/components/site/ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { Field } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import { Block } from '@/components/site/blocks';
+import { supportsBlocks, toRows } from './block-defs';
+import { PageBuilder } from './blocks-editor';
 import { ImageField, PreviewButton, RevisionHistory } from './cms-widgets';
 import { cleanContent, HOME_SECTIONS, PAGE_FIELDS, type FieldDef } from './page-fields';
 import { fmtDateTime, nn, useCmsMutation, useCmsPerms, WarningBanner } from './shared';
@@ -157,6 +161,15 @@ function FieldEditor({ def, value, onChange, path, disabled }: { def: FieldDef; 
   }
 }
 
+/** 미리보기에서 데이터로 채워지는 기본 구성 요소 자리 */
+function PartPlaceholder({ label }: { label: string }) {
+  return (
+    <div className="container-site py-10">
+      <div className="flex h-32 items-center justify-center border-2 border-dashed border-gray-300 text-2xl text-gray-400">{label}</div>
+    </div>
+  );
+}
+
 /** 초안 미리보기 — 공개 사이트 컴포넌트를 그대로 사용해 축소 렌더링 */
 function DraftPreview({ pageKey, content, title }: { pageKey: string; content: Obj; title: string }) {
   let inner: React.ReactNode;
@@ -168,9 +181,41 @@ function DraftPreview({ pageKey, content, title }: { pageKey: string; content: O
     inner = <SiteFooter site={{ name: 'OOGAM', nav: [{ href: '#', label: 'About' }, { href: '#', label: 'Contact' }], footer: content as SiteSettings, seo: { title: null, description: null, ogImageUrl: null } }} />;
   } else {
     const c = content as GenericContent;
-    inner = (
+    // 기본 구성 요소와 블록을 실제 공개 페이지 순서대로 (목록·양식 등 데이터 영역은 자리 표시)
+    const rows = supportsBlocks(pageKey) ? toRows(pageKey, content) : [];
+    const part = (key: string, label: string) => {
+      switch (key) {
+        case 'intro':
+          return (
+            <>
+              <PageIntro label={c.label || pageKey} title={c.heading || title} lead={pageKey === 'contact' ? c.lead || c.body : c.lead} />
+              {c.imageUrl && <div className="container-site pt-12"><CmsImage src={c.imageUrl} alt="" className="aspect-[16/9] w-full bg-gray-100 object-cover" /></div>}
+            </>
+          );
+        case 'body':
+          return c.body ? <div className="container-site py-16"><Markdown source={c.body} /></div> : null;
+        case 'values':
+        case 'list':
+          if (pageKey === 'about' || pageKey === 'business') {
+            const cards = toAreaCards(c.areas ?? c.values);
+            if (cards.length) return <BusinessGrid areas={cards} withLink={false} />;
+          }
+          return <PartPlaceholder label={label} />;
+        default:
+          return <PartPlaceholder label={label} />;
+      }
+    };
+    inner = rows.length ? (
       <>
-        <PageIntro label={(c as { label?: string }).label || pageKey} title={c.heading || title} lead={pageKey === 'contact' ? c.body : (c as { lead?: string }).lead} />
+        {rows.map((r) => {
+          if (r.kind === 'part') return <div key={`p-${r.key}`}>{part(r.key, r.label)}</div>;
+          const b = r.block as unknown as PageBlock;
+          return b.visible === false ? null : <Block key={b.id} block={b} />;
+        })}
+      </>
+    ) : (
+      <>
+        <PageIntro label={c.label || pageKey} title={c.heading || title} lead={pageKey === 'contact' ? c.body : c.lead} />
         {pageKey !== 'contact' && c.body && <div className="container-site py-16"><Markdown source={c.body} /></div>}
         {(c.areas ?? c.values) && <BusinessGrid areas={toAreaCards(c.areas ?? c.values)} withLink={false} />}
       </>
@@ -260,7 +305,10 @@ function PageEditorPanel({ summary }: { summary: PageSummary }) {
         <WarningBanner title="법무 검토 필요">개인정보처리방침·이용약관은 게시 전 법무 검토를 받으세요. 시행일·처리 목적·보관 기간·위탁 현황을 반드시 기재해야 합니다.</WarningBanner>
       )}
       <div className="grid gap-6 xl:grid-cols-2">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
+          {supportsBlocks(key) && (
+            <PageBuilder pageKey={key} content={content} disabled={disabled} onChange={(c) => { setContent(c); setDirty(true); }} />
+          )}
           {fields.map((f) => (
             <FieldEditor
               key={f.name} def={f} path={f.name} disabled={disabled} value={content[f.name]}

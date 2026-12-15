@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ContentStatus, Prisma } from '@prisma/client';
-import { slugify, SLUG_PATTERN } from '@oogam/shared';
+import { CMS_MAX_ITEM_IMAGES, isCmsImageUrl, slugify, SLUG_PATTERN } from '@oogam/shared';
 import type { AuthContext } from '../../common/auth/auth.types';
 
 /**
@@ -76,4 +76,31 @@ export function validatePostMetadata(type: string, metadata: Record<string, unkn
     out[k] = v;
   }
   return out;
+}
+
+// ───────────── 추가 이미지(갤러리) ─────────────
+/**
+ * 브랜드·포트폴리오·사업 영역·게시물의 추가 이미지 검증·정리.
+ * 항목: { url(필수, http(s)·내부 경로), alt?(300자), caption?(300자) } — 그 외 필드는 거부한다.
+ */
+export function normalizeImages(images: unknown[] | undefined): Prisma.InputJsonValue | undefined {
+  if (images === undefined) return undefined;
+  if (!Array.isArray(images)) throw new BadRequestException('images 는 배열이어야 합니다.');
+  if (images.length > CMS_MAX_ITEM_IMAGES) throw new BadRequestException(`추가 이미지는 최대 ${CMS_MAX_ITEM_IMAGES}장까지 등록할 수 있습니다.`);
+  return images.map((x, i) => {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) throw new BadRequestException(`images[${i}]: 객체여야 합니다.`);
+    const o = x as Record<string, unknown>;
+    for (const k of Object.keys(o)) if (!['url', 'alt', 'caption'].includes(k)) throw new BadRequestException(`images[${i}].${k}: 허용되지 않은 필드입니다.`);
+    if (typeof o.url !== 'string' || !o.url || o.url.length > 1000 || !isCmsImageUrl(o.url)) {
+      throw new BadRequestException(`images[${i}].url: 이미지 주소는 업로드한 이미지 또는 http(s) 주소여야 합니다.`);
+    }
+    const out: Record<string, string> = { url: o.url };
+    for (const k of ['alt', 'caption'] as const) {
+      const v = o[k];
+      if (v === undefined || v === null || v === '') continue;
+      if (typeof v !== 'string' || v.length > 300) throw new BadRequestException(`images[${i}].${k}: 300자 이하 문자열이어야 합니다.`);
+      out[k] = v;
+    }
+    return out;
+  });
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ItemGallerySection } from '@/components/site/blocks';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getPost, seoMetadata } from '@/components/site/data';
@@ -65,6 +66,7 @@ export default async function NewsDetailPage({ params }: Props) {
       <div className="container-site grid grid-cols-12 gap-x-6 py-16 md:py-24">
         <Markdown source={post.body} className="col-span-12 md:col-span-8 md:col-start-3" />
       </div>
+      <ItemGallerySection images={post.images} title={post.title} />
       <div className="container-site grid grid-cols-12 border-t border-gray-150 py-10">
         <Link href="/news" className="col-span-12 text-sm font-medium text-gray-500 hover:text-ink md:col-start-3">← 목록으로</Link>
       </div>

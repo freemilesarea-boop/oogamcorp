@@ -1,0 +1,127 @@
+/**
+ * 홈페이지 CMS 페이지 빌더 — 블록 종류·위치·선택값 (API 검증과 웹 편집기·공개 렌더러가 함께 쓴다).
+ * 블록은 고정 페이지 content.blocks 에 저장된다. 임의 HTML·스크립트·iframe 주소는 저장하지 않는다.
+ */
+
+export const CMS_BLOCK_TYPES = ['imageText', 'gallery', 'cards', 'text', 'stats', 'quote', 'cta', 'logos', 'video', 'spacer'] as const;
+export type CmsBlockType = (typeof CMS_BLOCK_TYPES)[number];
+
+export const CMS_BLOCK_LABELS: Record<CmsBlockType, string> = {
+  imageText: '이미지+텍스트',
+  gallery: '갤러리',
+  cards: '카드 그리드',
+  text: '텍스트',
+  stats: '숫자·통계',
+  quote: '인용·강조',
+  cta: '버튼 CTA',
+  logos: '로고 띠',
+  video: '영상',
+  spacer: '여백·구분선',
+};
+
+/** 한 페이지 최대 블록 수 */
+export const CMS_MAX_BLOCKS = 40;
+/** 갤러리 최대 이미지 수 */
+export const CMS_MAX_GALLERY_IMAGES = 60;
+/** 브랜드·포트폴리오·사업 영역·게시물의 추가 이미지 최대 수 */
+export const CMS_MAX_ITEM_IMAGES = 30;
+
+export const CMS_RATIOS = ['auto', '1:1', '4:3', '3:2', '16:9', '21:9', '3:4', '2:3', '9:16'] as const;
+export const CMS_BACKGROUNDS = ['none', 'light', 'dark', 'brand'] as const;
+export const CMS_WIDTHS = ['narrow', 'normal', 'wide', 'full'] as const;
+export const CMS_PADDINGS = ['none', 'sm', 'md', 'lg'] as const;
+export const CMS_GAPS = ['none', 'sm', 'md', 'lg'] as const;
+export const CMS_TEXT_ALIGNS = ['left', 'center', 'right'] as const;
+export const CMS_IMAGE_POSITIONS = ['left', 'right', 'top', 'bottom', 'background'] as const;
+export const CMS_IMAGE_SIZES = ['sm', 'md', 'lg'] as const;
+export const CMS_CARD_STYLES = ['plain', 'bordered', 'filled', 'overlay'] as const;
+export const CMS_BUTTON_STYLES = ['primary', 'secondary'] as const;
+export const CMS_SPACER_SIZES = ['sm', 'md', 'lg', 'xl'] as const;
+export const CMS_QUOTE_SIZES = ['md', 'lg'] as const;
+
+/**
+ * 페이지별 블록 위치(슬롯). 기본 구성 요소(상단 소개·본문·목록 등) 사이에 블록을 넣는다.
+ * 홈은 섹션 순서 목록(content.sections 의 'block:<id>')으로 위치를 정한다.
+ * 배열 순서 = 페이지 위→아래. 위치가 없으면 마지막 슬롯.
+ */
+export const CMS_PAGE_PLACEMENTS: Record<string, readonly string[]> = {
+  about: ['afterIntro', 'afterBody', 'afterValues'],
+  business: ['afterIntro', 'afterBody', 'afterList', 'afterCta'],
+  brands: ['afterIntro', 'afterList'],
+  portfolio: ['afterIntro', 'afterList'],
+  news: ['afterIntro', 'afterList'],
+  careers: ['afterIntro', 'afterBody', 'afterList'],
+  contact: ['afterIntro', 'afterForm'],
+  privacy: ['afterIntro', 'afterBody'],
+  terms: ['afterIntro', 'afterBody'],
+};
+
+/** 블록을 쓸 수 있는 페이지 (site 설정 페이지 제외) */
+export const CMS_BLOCK_PAGES = ['home', ...Object.keys(CMS_PAGE_PLACEMENTS)];
+
+/** 블록 ID: 영문 소문자·숫자·하이픈 */
+export const CMS_BLOCK_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/** 앵커(#id): 영문 소문자로 시작 */
+export const CMS_ANCHOR_RE = /^[a-z][a-z0-9-]{0,39}$/;
+/** 홈 섹션 순서 목록에서 블록을 가리키는 키 */
+export const HOME_BLOCK_KEY_PREFIX = 'block:';
+
+/** 블록 위치 해석: 페이지에 없는 값이면 마지막 슬롯 */
+export function blockPlacement(pageKey: string, placement: unknown): string | null {
+  const slots = CMS_PAGE_PLACEMENTS[pageKey];
+  if (!slots?.length) return null;
+  return typeof placement === 'string' && slots.includes(placement) ? placement : slots[slots.length - 1];
+}
+
+/** 이미지 주소: http(s) 또는 같은 사이트 내부 경로만 (javascript:, data: 등 거부) */
+export function isCmsImageUrl(v: string): boolean {
+  return /^(https?:\/\/[^\s"'<>]+|\/(?!\/)[^\s"'<>]*)$/i.test(v);
+}
+
+export interface CmsVideo {
+  provider: 'youtube' | 'vimeo';
+  /** iframe src (youtube-nocookie / player.vimeo.com 만) */
+  src: string;
+}
+
+const VIDEO_ID = /^[A-Za-z0-9_-]{6,64}$/;
+
+/**
+ * 영상 주소 → 허용된 임베드 주소. YouTube·Vimeo 만 허용하고 그 외 주소는 null.
+ * 저장된 주소를 그대로 iframe 에 넣지 않고 항상 이 함수로 다시 만든다.
+ */
+export function resolveCmsVideo(raw: string | null | undefined): CmsVideo | null {
+  if (!raw || raw.length > 1000) return null;
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  const path = u.pathname;
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be' || host === 'youtube-nocookie.com') {
+    let id: string | null = null;
+    if (host === 'youtu.be') id = path.slice(1).split('/')[0];
+    else if (path === '/watch') id = u.searchParams.get('v');
+    else id = path.match(/^\/(?:embed|shorts|live)\/([^/?#]+)/)?.[1] ?? null;
+    if (!id || !VIDEO_ID.test(id)) return null;
+    const start = Number.parseInt(u.searchParams.get('t') ?? u.searchParams.get('start') ?? '', 10);
+    return { provider: 'youtube', src: `https://www.youtube-nocookie.com/embed/${id}${Number.isFinite(start) && start > 0 ? `?start=${start}` : ''}` };
+  }
+  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+    const m = path.match(/^\/(?:video\/)?(\d{4,15})(?:\/([0-9a-f]{6,20}))?\/?$/);
+    if (!m) return null;
+    const hash = m[2] ?? u.searchParams.get('h');
+    return { provider: 'vimeo', src: `https://player.vimeo.com/video/${m[1]}${hash && /^[0-9a-f]{6,20}$/.test(hash) ? `?h=${hash}` : ''}` };
+  }
+  return null;
+}
+
+/** 추가 이미지(갤러리) 항목 — 브랜드·포트폴리오·사업 영역·게시물 */
+export interface CmsImageItem {
+  url: string;
+  alt?: string;
+  caption?: string;
+}

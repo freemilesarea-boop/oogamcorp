@@ -26,6 +26,8 @@ interface Props {
   fill?: boolean;
   /** 장식용: 항상 alt="" (보조기기에서 읽지 않음) */
   decorative?: boolean;
+  /** true: 넘겨준 alt 를 업로드 시 대체 텍스트보다 우선 (갤러리 이미지별 설명) */
+  preferAlt?: boolean;
   /** 원본 크기를 모를 때의 기본 비율 */
   width?: number;
   height?: number;
@@ -35,12 +37,12 @@ interface Props {
  * CMS 이미지 — next/image. 업로드 저장소 이미지는 AVIF/WebP·리사이즈 최적화, 그 밖의 외부 URL 은 원본 그대로.
  * 첫 화면 밖 이미지는 지연 로딩, 너비·높이를 지정해 레이아웃 이동(CLS)을 막는다.
  */
-export function CmsImage({ src, alt, className, sizes = '100vw', priority, fill, decorative, width = 1600, height = 900 }: Props) {
+export function CmsImage({ src, alt, className, sizes = '100vw', priority, fill, decorative, preferAlt, width = 1600, height = 900 }: Props) {
   const media = useContext(MediaContext);
   const source = imageSource(src, process.env.CMS_IMAGE_HOSTS);
   if (!source) return null;
   const info = media[src];
-  const altText = decorative ? '' : info?.alt?.trim() || alt;
+  const altText = decorative ? '' : preferAlt ? alt.trim() || info?.alt?.trim() || '' : info?.alt?.trim() || alt;
   const common = { src: source.src, className, sizes, priority, unoptimized: !source.optimize, referrerPolicy: 'no-referrer' as const };
   if (fill) return <Image {...common} alt={altText} fill />;
   return <Image {...common} alt={altText} width={info?.width || width} height={info?.height || height} />;

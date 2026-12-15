@@ -31,6 +31,8 @@ export class CreateBrandDto {
   @IsOptional() @IsString() @MaxLength(5000) description?: string | null;
   @IsOptional() @IsUrl(HTTP_URL) @MaxLength(1000) logoUrl?: string | null;
   @IsOptional() @IsUrl(HTTP_URL) @MaxLength(1000) imageUrl?: string | null;
+  /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
+  @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsUrl(HTTP_URL, { message: '웹사이트 주소는 http(s):// 로 시작해야 합니다.' }) @MaxLength(1000) websiteUrl?: string | null;
   @IsOptional() @IsString() @MaxLength(80) category?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) relationshipNote?: string | null;
@@ -46,6 +48,8 @@ export class UpdateBrandDto {
   @IsOptional() @IsString() @MaxLength(5000) description?: string | null;
   @IsOptional() @IsUrl(HTTP_URL) @MaxLength(1000) logoUrl?: string | null;
   @IsOptional() @IsUrl(HTTP_URL) @MaxLength(1000) imageUrl?: string | null;
+  /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
+  @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsUrl(HTTP_URL, { message: '웹사이트 주소는 http(s):// 로 시작해야 합니다.' }) @MaxLength(1000) websiteUrl?: string | null;
   @IsOptional() @IsString() @MaxLength(80) category?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) relationshipNote?: string | null;
@@ -72,6 +76,8 @@ export class CreatePortfolioDto {
   @IsOptional() @IsString() @MaxLength(200) client?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1990) @Max(2100) year?: number | null;
   @IsOptional() @IsUrl(HTTP_URL) @MaxLength(1000) imageUrl?: string | null;
+  /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
+  @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsUUID() brandId?: string | null;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(40, { each: true }) tags?: string[];
   @IsOptional() @IsBoolean() featured?: boolean;
@@ -86,6 +92,8 @@ export class UpdatePortfolioDto {
   @IsOptional() @IsString() @MaxLength(200) client?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1990) @Max(2100) year?: number | null;
   @IsOptional() @IsUrl(HTTP_URL) @MaxLength(1000) imageUrl?: string | null;
+  /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
+  @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsUUID() brandId?: string | null;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(40, { each: true }) tags?: string[];
   @IsOptional() @IsBoolean() featured?: boolean;
@@ -105,6 +113,8 @@ export class CreatePostDto {
   /** 마크다운/일반 텍스트. HTML 은 렌더링되지 않고 텍스트로 취급된다 */
   @IsOptional() @IsString() @MaxLength(50_000) body?: string;
   @IsOptional() @IsUrl(HTTP_URL) @MaxLength(1000) coverImageUrl?: string | null;
+  /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
+  @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   /** 유형별 부가정보 (채용: location, employmentType, deadline, team, applyUrl) */
   @IsOptional() @IsObject() metadata?: Record<string, unknown>;
   /** 게시일 (게시 시 미지정이면 현재 시각) */
@@ -119,6 +129,8 @@ export class UpdatePostDto {
   @IsOptional() @IsString() @MaxLength(500) excerpt?: string | null;
   @IsOptional() @IsString() @MaxLength(50_000) body?: string;
   @IsOptional() @IsUrl(HTTP_URL) @MaxLength(1000) coverImageUrl?: string | null;
+  /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
+  @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsObject() metadata?: Record<string, unknown>;
   @IsOptional() @IsDateString() publishedAt?: string | null;
   @IsOptional() @IsString() @MaxLength(200) seoTitle?: string | null;
@@ -166,6 +178,8 @@ export class CreateBusinessAreaDto {
   @IsOptional() @IsString() @MaxLength(500) summary?: string | null;
   @IsOptional() @IsString() @MaxLength(20_000) body?: string | null;
   @IsOptional() @IsUrl(HTTP_URL) @MaxLength(1000) imageUrl?: string | null;
+  /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
+  @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsArray() @ArrayMaxSize(12) @IsString({ each: true }) @MaxLength(60, { each: true }) highlights?: string[];
   @IsOptional() @IsString() @MaxLength(60) ctaLabel?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @Matches(LINK_PATTERN, { message: LINK_MSG }) ctaHref?: string | null;
@@ -181,6 +195,8 @@ export class UpdateBusinessAreaDto {
   @IsOptional() @IsString() @MaxLength(500) summary?: string | null;
   @IsOptional() @IsString() @MaxLength(20_000) body?: string | null;
   @IsOptional() @IsUrl(HTTP_URL) @MaxLength(1000) imageUrl?: string | null;
+  /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
+  @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsArray() @ArrayMaxSize(12) @IsString({ each: true }) @MaxLength(60, { each: true }) highlights?: string[];
   @IsOptional() @IsString() @MaxLength(60) ctaLabel?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @Matches(LINK_PATTERN, { message: LINK_MSG }) ctaHref?: string | null;
