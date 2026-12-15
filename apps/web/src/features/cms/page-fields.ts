@@ -11,7 +11,27 @@ export type FieldDef =
   | { name: string; label: string; type: 'list'; itemLabel: string; fields: FieldDef[]; max: number };
 
 const heading: FieldDef = { name: 'heading', label: '제목', type: 'text', max: 200 };
-const body: FieldDef = { name: 'body', label: '본문 (마크다운)', type: 'markdown', max: 20000 };
+const bodyText: FieldDef = { name: 'body', label: '본문', type: 'markdown', max: 20000, hint: '위 도구 막대로 그림 넣기·정렬. # 제목, - 목록, **굵게**, [링크](https://...) 지원' };
+/** 본문 위치·글 정렬 */
+const bodyLayout: FieldDef = {
+  name: 'bodyLayout', label: '본문 위치', type: 'select',
+  options: [
+    { value: 'default', label: '페이지 기본 위치 (기본)' },
+    { value: 'left', label: '왼쪽부터' },
+    { value: 'center', label: '가운데' },
+    { value: 'wide', label: '넓게 (가로 전체)' },
+  ],
+};
+const bodyAlign: FieldDef = {
+  name: 'bodyAlign', label: '본문 글 정렬', type: 'select', hint: '본문 일부만 바꾸려면 글을 고른 뒤 도구 막대의 정렬 버튼을 누르세요',
+  options: [
+    { value: 'left', label: '왼쪽 정렬 (기본)' },
+    { value: 'center', label: '가운데 정렬' },
+    { value: 'right', label: '오른쪽 정렬' },
+    { value: 'justify', label: '양쪽 정렬' },
+  ],
+};
+const bodyFields: FieldDef[] = [bodyText, bodyLayout, bodyAlign];
 const label: FieldDef = { name: 'label', label: '섹션 라벨', type: 'text', hint: '작은 영문 라벨 (예: Brands)', max: 80 };
 const lead: FieldDef = { name: 'lead', label: '리드 문구', type: 'textarea', max: 1000 };
 /** 페이지 상단 배치 (제목·설명글 위치) */
@@ -87,20 +107,20 @@ export const PAGE_FIELDS: Record<string, FieldDef[]> = {
     { name: 'business', label: '(구) 사업 영역 목록', type: 'list', itemLabel: '영역', fields: areaFields, max: 6 },
   ],
   about: [
-    { name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, lead, introLayout, leadWidth, { name: 'imageUrl', label: '대표 이미지', type: 'image' }, body,
+    { name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, lead, introLayout, leadWidth, { name: 'imageUrl', label: '대표 이미지', type: 'image' }, ...bodyFields,
     { name: 'values', label: '핵심 가치', type: 'list', itemLabel: '가치', max: 12, fields: [{ name: 'title', label: '제목', type: 'text', max: 120 }, { name: 'body', label: '설명', type: 'textarea', max: 1000 }] },
   ],
-  business: [{ name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, lead, introLayout, leadWidth, body, { name: 'areas', label: '(구) 사업 영역 목록', type: 'list', itemLabel: '영역', fields: areaFields, max: 12 }],
+  business: [{ name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, lead, introLayout, leadWidth, ...bodyFields, { name: 'areas', label: '(구) 사업 영역 목록', type: 'list', itemLabel: '영역', fields: areaFields, max: 12 }],
   brands: listIntro('Brands'),
   portfolio: listIntro('Portfolio'),
   news: listIntro('News'),
-  careers: [...listIntro('Careers').slice(0, 5), body, ...listIntro('Careers').slice(5)],
+  careers: [...listIntro('Careers').slice(0, 5), ...bodyFields, ...listIntro('Careers').slice(5)],
   contact: [
     { name: 'label', label: '상단 라벨', type: 'text', max: 80 }, heading, { name: 'body', label: '안내 문구', type: 'textarea', max: 20000 }, introLayout, leadWidth,
     { name: 'email', label: '이메일', type: 'text', max: 254 }, { name: 'phone', label: '전화', type: 'text', max: 40 }, { name: 'address', label: '주소', type: 'text', max: 300 },
   ],
-  privacy: [heading, { name: 'effectiveDate', label: '시행일', type: 'text', hint: '예: 2026-12-01', max: 40 }, body],
-  terms: [heading, { name: 'effectiveDate', label: '시행일', type: 'text', hint: '예: 2026-12-01', max: 40 }, body],
+  privacy: [heading, { name: 'effectiveDate', label: '시행일', type: 'text', hint: '예: 2026-12-01', max: 40 }, ...bodyFields],
+  terms: [heading, { name: 'effectiveDate', label: '시행일', type: 'text', hint: '예: 2026-12-01', max: 40 }, ...bodyFields],
   site: [
     { name: 'companyName', label: '상호', type: 'text', max: 120 },
     { name: 'ceo', label: '대표자', type: 'text', max: 80 },

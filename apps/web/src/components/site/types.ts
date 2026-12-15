@@ -45,6 +45,8 @@ export interface HomeContent {
 
 export type IntroLayout = 'split' | 'left' | 'center';
 export type LeadWidth = 'narrow' | 'normal' | 'wide';
+export type BodyLayout = 'default' | 'left' | 'center' | 'wide';
+export type BodyAlign = 'left' | 'center' | 'right' | 'justify';
 
 export interface GenericContent {
   label?: string;
@@ -53,6 +55,10 @@ export interface GenericContent {
   introLayout?: IntroLayout;
   /** 설명글 너비 (기본 normal) */
   leadWidth?: LeadWidth;
+  /** 본문 위치 (기본 default: 페이지 원래 위치) */
+  bodyLayout?: BodyLayout;
+  /** 본문 글 정렬 (기본 왼쪽) */
+  bodyAlign?: BodyAlign;
   imageUrl?: string;
   emptyTitle?: string;
   emptyBody?: string;

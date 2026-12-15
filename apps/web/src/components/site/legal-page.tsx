@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { PageBlocks } from './blocks';
 import { getPage, seoMetadata } from './data';
 import { Markdown } from './markdown';
-import { formatDate, PageIntro, Unavailable } from './ui';
+import { bodyCols, formatDate, PageIntro, Unavailable } from './ui';
 
 export async function legalMetadata(key: string, title: string, path: string): Promise<Metadata> {
   const page = await getPage(key);
@@ -18,12 +18,12 @@ export async function LegalPage({ pageKey, label, fallbackTitle }: { pageKey: st
       <PageBlocks pageKey={pageKey} content={page?.content} at="afterIntro" />
       <section className="py-16 md:py-24">
         <div className="container-site grid grid-cols-12 gap-x-6">
-          <aside className="col-span-12 mb-10 text-sm text-gray-500 md:col-span-3 md:mb-0">
+          <aside className={page?.content.bodyLayout && page.content.bodyLayout !== 'default' ? 'col-span-12 mb-10 text-sm text-gray-500' : 'col-span-12 mb-10 text-sm text-gray-500 md:col-span-3 md:mb-0'}>
             {page?.content.effectiveDate && <p>시행일 {page.content.effectiveDate}</p>}
             {page?.publishedAt && <p className="mt-1">최종 게시 {formatDate(page.publishedAt)}</p>}
           </aside>
-          <div className="col-span-12 max-w-3xl md:col-span-8">
-            {page ? <Markdown source={page.content.body} /> : <Unavailable />}
+          <div className={bodyCols(page?.content.bodyLayout, 'col-span-12 max-w-3xl md:col-span-8')}>
+            {page ? <Markdown source={page.content.body} align={page.content.bodyAlign} /> : <Unavailable />}
           </div>
         </div>
       </section>

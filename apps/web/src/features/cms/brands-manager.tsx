@@ -17,6 +17,7 @@ import { cleanImages, GalleryField, type GalleryItem } from './gallery-field';
 import { PortfolioManager } from './portfolio-manager';
 import { PublishedLockNotice, StatusBadge, useCmsMutation, useCmsPerms, WarningBanner, WorkflowActions, nn } from './shared';
 import type { Brand } from './types';
+import { MarkdownEditor } from './markdown-editor';
 
 const FORM_KEYS = ['name', 'slug', 'tagline', 'description', 'logoUrl', 'imageUrl', 'websiteUrl', 'category', 'relationshipNote', 'seoTitle', 'seoDescription'] as const;
 type FormState = Record<(typeof FORM_KEYS)[number], string>;
@@ -77,7 +78,7 @@ function BrandDialog({ brand, open, onOpenChange }: { brand: Brand | null; open:
           <Field label="태그라인" htmlFor="b-tagline"><Input id="b-tagline" maxLength={200} value={form.tagline} onChange={set('tagline')} /></Field>
           <Field label="카테고리" htmlFor="b-category"><Input id="b-category" maxLength={80} value={form.category} onChange={set('category')} /></Field>
           <div className="sm:col-span-2">
-            <Field label="소개 (마크다운)" htmlFor="b-desc"><Textarea id="b-desc" rows={5} maxLength={5000} value={form.description} onChange={set('description')} /></Field>
+            <Field label="소개 (마크다운)" htmlFor="b-desc"><MarkdownEditor id="b-desc" rows={8} maxLength={5000} value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} /></Field>
           </div>
           <ImageField id="b-logo" label="브랜드 로고" value={form.logoUrl} onChange={(v) => setForm((f) => ({ ...f, logoUrl: v }))} />
           <ImageField id="b-image" label="대표 이미지" value={form.imageUrl} onChange={(v) => setForm((f) => ({ ...f, imageUrl: v }))} />

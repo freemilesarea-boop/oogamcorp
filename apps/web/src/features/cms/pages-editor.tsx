@@ -23,6 +23,7 @@ import { ImageField, PreviewButton, RevisionHistory } from './cms-widgets';
 import { cleanContent, HOME_SECTIONS, PAGE_FIELDS, type FieldDef } from './page-fields';
 import { fmtDateTime, nn, useCmsMutation, useCmsPerms, WarningBanner } from './shared';
 import type { PageDetail, PageSummary } from './types';
+import { MarkdownEditor } from './markdown-editor';
 
 type Obj = Record<string, unknown>;
 
@@ -118,7 +119,9 @@ function FieldEditor({ def, value, onChange, path, disabled }: { def: FieldDef; 
     case 'markdown':
       return (
         <Field label={def.label} htmlFor={id} hint={def.hint ?? (def.type === 'markdown' ? '# 제목, - 목록, **굵게**, [링크](https://...) 지원' : undefined)}>
-          <Textarea id={id} disabled={disabled} rows={def.type === 'markdown' ? 10 : 3} maxLength={def.max} className={def.type === 'markdown' ? 'font-mono text-[13px]' : undefined} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />
+          {def.type === 'markdown'
+            ? <MarkdownEditor id={id} disabled={disabled} rows={12} maxLength={def.max} value={(value as string) ?? ''} onChange={onChange} />
+            : <Textarea id={id} disabled={disabled} rows={3} maxLength={def.max} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />}
         </Field>
       );
     case 'lines':

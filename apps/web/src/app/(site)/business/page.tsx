@@ -3,7 +3,7 @@ import { PageBlocks } from '@/components/site/blocks';
 import { getBusinessAreas, getPage, seoMetadata } from '@/components/site/data';
 import { BusinessGrid, toAreaCards } from '@/components/site/home-sections';
 import { Markdown } from '@/components/site/markdown';
-import { ArrowLink, PageIntro, Unavailable } from '@/components/site/ui';
+import { ArrowLink, bodyCols, PageIntro, Unavailable } from '@/components/site/ui';
 
 export async function generateMetadata(): Promise<Metadata> {
   const page = await getPage('business');
@@ -33,7 +33,7 @@ export default async function BusinessPage() {
       {page?.content.body && (
         <section className="py-20 md:py-28">
           <div className="container-site grid grid-cols-12 gap-x-6">
-            <Markdown source={page.content.body} size="lg" className="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />
+            <Markdown source={page.content.body} size="lg" align={page.content.bodyAlign} className={bodyCols(page.content.bodyLayout, 'col-span-12 max-w-3xl md:col-span-8 md:col-start-4')} />
           </div>
         </section>
       )}
