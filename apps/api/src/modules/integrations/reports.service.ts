@@ -7,7 +7,7 @@ import { pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { InboundReportDto, ReportQueryDto } from './dto/integrations.dto';
-import { decodeGroupKey, OPEN_STATUSES, reportLink } from './report-rules';
+import { decodeGroupKey, OPEN_STATUSES, postsToMessenger, reportLink } from './report-rules';
 import { ReportWorkflowService } from './report-workflow.service';
 
 export { reportLink };
@@ -105,6 +105,7 @@ export class ReportsService {
           body: stripMarkdown(report.body) || undefined,
           link: reportLink(report.id),
           entityId: report.id,
+          messenger: postsToMessenger(report.kind),
         });
       } catch (e) {
         // 알림 실패가 수신 자체를 깨뜨리지 않도록 한다

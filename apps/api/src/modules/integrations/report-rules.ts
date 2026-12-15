@@ -4,6 +4,16 @@ export function reportLink(id: string): string {
   return `/admin/reports?id=${id}`;
 }
 
+/**
+ * 메신저 '알림함'에도 보내는 외부 리포트 종류 (kind).
+ * 정기점검 요약(듣다 09시·21시 점검)만 보낸다 — 매시간 경보까지 넣으면 메신저가 소음이 된다.
+ */
+export const MESSENGER_REPORT_KINDS: readonly string[] = ['store_check_report'];
+
+export function postsToMessenger(kind: string | null | undefined): boolean {
+  return !!kind && MESSENGER_REPORT_KINDS.includes(kind);
+}
+
 /** 아직 처리되지 않은(열린) 상태 */
 export const OPEN_STATUSES: ReportStatus[] = ['NEW', 'ACKNOWLEDGED', 'IN_PROGRESS'];
 

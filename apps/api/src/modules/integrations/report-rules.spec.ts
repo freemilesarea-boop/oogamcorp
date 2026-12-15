@@ -1,4 +1,4 @@
-import { decodeGroupKey, dedupeSubject, encodeGroupKey, kstYmd, normalizeTitle, sameSubject, titleSubject } from './report-rules';
+import { decodeGroupKey, dedupeSubject, encodeGroupKey, kstYmd, normalizeTitle, postsToMessenger, sameSubject, titleSubject } from './report-rules';
 
 describe('report rules', () => {
   it('normalizes repeated alert titles so differing numbers collapse', () => {
@@ -29,5 +29,15 @@ describe('report rules', () => {
   it('formats KST dates', () => {
     expect(kstYmd(new Date('2026-12-12T15:30:00Z'))).toBe('2026-12-13');
     expect(kstYmd(new Date('2026-12-12T14:59:00Z'))).toBe('2026-12-12');
+  });
+});
+
+describe('postsToMessenger', () => {
+  it('정기점검 요약만 메신저 알림함으로 보낸다', () => {
+    expect(postsToMessenger('store_check_report')).toBe(true);
+    expect(postsToMessenger('noc_alert')).toBe(false);
+    expect(postsToMessenger('store_check_ours')).toBe(false);
+    expect(postsToMessenger(null)).toBe(false);
+    expect(postsToMessenger(undefined)).toBe(false);
   });
 });
