@@ -97,6 +97,13 @@ export interface AreaCard {
   body?: string | null;
   /** 카드 상단 이미지 (CMS 사업 영역 '대표 이미지') */
   imageUrl?: string | null;
+  /** 추가 이미지 — 대표 이미지가 없으면 첫 장을 카드에 사용 */
+  images?: { url?: string | null }[] | null;
+}
+
+function cardImage(a: AreaCard): string | null {
+  const url = a.imageUrl || a.images?.find((i) => i?.url)?.url || null;
+  return url && safeHref(url) ? url : null;
 }
 
 /** 구형 content.areas(key/title/body) → 카드 */
@@ -117,18 +124,19 @@ export function BusinessGrid({ areas, index = '02', withLink = true, text }: { a
         </div>
         <ol className="grid grid-cols-1 gap-px bg-gray-200 md:grid-cols-3">
           {list.map((a, i) => {
+            const img = cardImage(a);
             const inner = (
               <>
                 <span className="flex items-center justify-between text-sm tabular-nums text-gray-500">
                   {String(i + 1).padStart(2, '0')}
                   {a.slug && <span aria-hidden className="text-lg text-ink transition-transform duration-300 group-hover:translate-x-1">→</span>}
                 </span>
-                {a.imageUrl && safeHref(a.imageUrl) && (
+                {img && (
                   <div className="relative mt-6 aspect-[4/3] w-full overflow-hidden bg-gray-100">
-                    <CmsImage src={a.imageUrl} alt={a.title ?? ''} fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
+                    <CmsImage src={img} alt={a.title ?? ''} fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
                   </div>
                 )}
-                <div className={a.imageUrl ? 'mt-8' : undefined}>
+                <div className={img ? 'mt-8' : undefined}>
                   {a.subtitle && <p className="mb-3 text-sm font-medium text-gray-500">{a.subtitle}</p>}
                   <h3 className="text-3xl font-semibold tracking-[-0.035em] md:text-4xl">{a.title}</h3>
                   {(a.summary ?? a.body) && <p className="mt-4 max-w-xs whitespace-pre-line text-[15px] leading-relaxed text-gray-600">{a.summary ?? a.body}</p>}
