@@ -93,6 +93,55 @@ describe('Integration reports', () => {
     expect(await prisma.auditLog.count({ where: { action: 'integration.report.received', entityId: res.body.id } })).toBe(1);
   });
 
+  it('posts only the regular-check summary (store_check_report) to the messenger 알림함', async () => {
+    const botMessages = () => prisma.chatMessage.findMany({
+      where: { room: { type: 'BOT', members: { some: { userId: ownerId } } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    const before = (await botMessages()).length;
+    // 앞선 store_check(일반 경보) 리포트는 메신저로 가지 않았다
+    expect(before).toBe(0);
+
+    const res = await post({ 'X-Oogam-Token': token }, {
+      severity: 'error', kind: 'store_check_report', title: '[점검 21시] 끊김 1곳 — 우리 쪽 0 · 매장 쪽 1',
+      body: '## 요약\n- **숙대점**: 매장 쪽', dedupeKey: 'deudda-admin-notification-e2e-1',
+    });
+    expect(res.status).toBe(201);
+    const msgs = await botMessages();
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].body).toContain('[듣다] [점검 21시] 끊김 1곳');
+    expect(msgs[0].body).toContain('숙대점: 매장 쪽');
+    expect(msgs[0].link).toBe(`/admin/reports?id=${res.body.id}`);
+    // reports.read 가 없는 직원에게는 메신저 알림함에도 가지 않는다
+    expect(await prisma.chatMessage.count({ where: { room: { type: 'BOT', members: { some: { userId: memberId } } } } })).toBe(0);
+
+    const noc = await post({ 'X-Oogam-Token': token }, { severity: 'error', kind: 'noc_alert', title: 'Heartbeat 없음 (15분 초과)' });
+    expect(noc.status).toBe(201);
+    expect(await botMessages()).toHaveLength(1);
+
+    // 모든 리포트는 출처별 "듣다 리포트" 비공개 채널에 메시지로 쌓인다 (구성원 = reports.read 보유자)
+    const room = await prisma.chatRoom.findUniqueOrThrow({ where: { dmKey: `report:${orgId}:듣다` }, include: { members: true } });
+    expect(room).toEqual(expect.objectContaining({ type: 'CHANNEL', isPrivate: true, name: '듣다 리포트' }));
+    const memberIds = room.members.filter((x) => !x.leftAt).map((x) => x.userId);
+    expect(memberIds).toContain(ownerId);
+    expect(memberIds).not.toContain(memberId);
+    const roomMsgs = await prisma.chatMessage.findMany({ where: { roomId: room.id }, orderBy: { createdAt: 'asc' } });
+    const bodies = roomMsgs.map((x) => x.body);
+    expect(bodies.some((b) => b.includes('[점검 21시] 끊김 1곳') && b.includes('• 숙대점: 매장 쪽'))).toBe(true);
+    expect(bodies.some((b) => b.startsWith('🔴 Heartbeat 없음'))).toBe(true);
+    expect(roomMsgs.every((x) => x.authorId === null)).toBe(true);
+    // 채널 목록 API 로도 보인다 (owner) / 권한 없는 직원은 열 수 없다
+    const ownerRooms = await owner.get('/messenger/rooms');
+    expect(ownerRooms.status).toBe(200);
+    expect(JSON.stringify(ownerRooms.body)).toContain('듣다 리포트');
+    expect((await member.get(`/messenger/rooms/${room.id}/messages`)).status).toBeGreaterThanOrEqual(403);
+
+    // 뒤 테스트의 목록 개수에 영향을 주지 않도록 정리
+    const ids = [res.body.id, noc.body.id];
+    await prisma.notification.deleteMany({ where: { entityId: { in: ids } } });
+    await prisma.inboundReport.deleteMany({ where: { id: { in: ids } } });
+  });
+
   it('accepts Authorization: Bearer, explicit source, and dedupes within 24h', async () => {
     const body = { source: '듣다-결제', severity: 'ERROR', title: '미납 3건', dedupeKey: 'billing:2026-12-12', notify: false };
     const first = await post({ Authorization: `Bearer ${token}` }, body);

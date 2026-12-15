@@ -23,6 +23,8 @@ export interface NotifyInput {
   entityId?: string;
   /** 알림을 유발한 사용자 (본인에게는 알림을 보내지 않는다) */
   actorId?: string;
+  /** true 면 종류와 관계없이 메신저 '알림함'에도 보낸다 (예: 외부 정기점검 리포트) */
+  messenger?: boolean;
 }
 
 /** 인앱 알림 생성 공통 서비스. 이메일은 SMTP 활성화 시 워커가 발송 */
@@ -56,7 +58,7 @@ export class NotifyService {
       ),
     );
     for (const n of created) void this.queue.enqueueEmail(n.id);
-    if (MESSENGER_TYPES.includes(input.type)) {
+    if (input.messenger || MESSENGER_TYPES.includes(input.type)) {
       for (const userId of recipients) await this.postToBotRoom(tx, input, userId);
     }
     await this.realtime?.signal(recipients, { kind: 'notification' });

@@ -1,4 +1,4 @@
-import { decodeGroupKey, dedupeSubject, encodeGroupKey, kstYmd, normalizeTitle, sameSubject, titleSubject } from './report-rules';
+import { decodeGroupKey, dedupeSubject, encodeGroupKey, kstYmd, markdownToChatText, normalizeTitle, postsToMessenger, reportRoomKey, reportRoomName, sameSubject, titleSubject } from './report-rules';
 
 describe('report rules', () => {
   it('normalizes repeated alert titles so differing numbers collapse', () => {
@@ -29,5 +29,29 @@ describe('report rules', () => {
   it('formats KST dates', () => {
     expect(kstYmd(new Date('2026-12-12T15:30:00Z'))).toBe('2026-12-13');
     expect(kstYmd(new Date('2026-12-12T14:59:00Z'))).toBe('2026-12-12');
+  });
+});
+
+describe('postsToMessenger', () => {
+  it('정기점검 요약만 메신저 알림함으로 보낸다', () => {
+    expect(postsToMessenger('store_check_report')).toBe(true);
+    expect(postsToMessenger('noc_alert')).toBe(false);
+    expect(postsToMessenger('store_check_ours')).toBe(false);
+    expect(postsToMessenger(null)).toBe(false);
+    expect(postsToMessenger(undefined)).toBe(false);
+  });
+});
+
+describe('report chat room', () => {
+  it('names one room per source', () => {
+    expect(reportRoomName('듣다')).toBe('듣다 리포트');
+    expect(reportRoomKey('org', '듣다')).toBe('report:org:듣다');
+  });
+  it('keeps line breaks and strips markdown markers', () => {
+    const t = markdownToChatText('## 요약\n- **숙대점**: 매장 쪽\n- [상세](https://x.test/a)\n\n\n\n> 참고 `code`');
+    expect(t).toBe('요약\n• 숙대점: 매장 쪽\n• 상세 (https://x.test/a)\n\n참고 code');
+  });
+  it('truncates long bodies', () => {
+    expect(markdownToChatText('a'.repeat(50), 10)).toBe(`${'a'.repeat(9)}…`);
   });
 });
