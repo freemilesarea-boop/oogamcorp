@@ -105,7 +105,7 @@ export function BrandCard({ brand, index }: { brand: PublicBrand; index: number 
 export function PortfolioCard({ item, priority }: { item: PublicPortfolioItem; priority?: boolean }) {
   return (
     <article className="group">
-      <div className="relative aspect-[4/3] overflow-hidden bg-gray-100">
+      <Link href={`/portfolio/${encodeURIComponent(item.slug)}`} tabIndex={-1} aria-hidden className="relative block aspect-[4/3] overflow-hidden bg-gray-100">
         {item.imageUrl ? (
           <CmsImage src={item.imageUrl} alt={item.title} fill sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw" className="object-cover transition-transform duration-700 ease-[var(--ease-out-expo)] group-hover:scale-[1.03]" />
         ) : (
@@ -114,10 +114,12 @@ export function PortfolioCard({ item, priority }: { item: PublicPortfolioItem; p
           </div>
         )}
         {priority && <span className="sr-only">주요 프로젝트</span>}
-      </div>
+      </Link>
       <div className="mt-5 flex items-start justify-between gap-6">
         <div>
-          <h3 className="text-lg font-semibold tracking-tight md:text-xl">{item.title}</h3>
+          <h3 className="text-lg font-semibold tracking-tight md:text-xl">
+            <Link href={`/portfolio/${encodeURIComponent(item.slug)}`} className="underline-offset-4 hover:underline">{item.title}</Link>
+          </h3>
           {item.summary && <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-gray-500">{item.summary}</p>}
         </div>
         <div className="shrink-0 text-right text-xs text-gray-500">

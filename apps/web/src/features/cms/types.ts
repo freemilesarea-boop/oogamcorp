@@ -1,4 +1,4 @@
-import type { ContentStatus } from '@oogam/shared';
+import type { CmsImageItem, ContentStatus } from '@oogam/shared';
 
 export type { ContentStatus };
 export type PostType = 'NEWS' | 'INSIGHT' | 'CAREER';
@@ -12,6 +12,7 @@ export interface Brand {
   description: string | null;
   logoUrl: string | null;
   imageUrl: string | null;
+  images?: CmsImageItem[];
   websiteUrl: string | null;
   category: string | null;
   relationshipNote: string | null;
@@ -33,6 +34,7 @@ export interface PortfolioItem {
   client: string | null;
   year: number | null;
   imageUrl: string | null;
+  images?: CmsImageItem[];
   brandId: string | null;
   brand: { id: string; name: string; slug: string; status: ContentStatus } | null;
   tags: string[];
@@ -51,6 +53,7 @@ export interface Post {
   excerpt: string | null;
   body?: string;
   coverImageUrl: string | null;
+  images?: CmsImageItem[];
   metadata: Record<string, string>;
   status: ContentStatus;
   publishedAt: string | null;
@@ -136,6 +139,7 @@ export interface BusinessArea {
   summary: string | null;
   body: string | null;
   imageUrl: string | null;
+  images?: CmsImageItem[];
   highlights: string[];
   ctaLabel: string | null;
   ctaHref: string | null;

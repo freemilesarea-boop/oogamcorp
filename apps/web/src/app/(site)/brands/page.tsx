@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBlocks } from '@/components/site/blocks';
 import { getBrands, getPage, seoMetadata } from '@/components/site/data';
 import { BrandCard, EmptyBlock, PageIntro, Unavailable } from '@/components/site/ui';
 
@@ -14,6 +15,7 @@ export default async function BrandsPage() {
   return (
     <>
       <PageIntro label={c?.label || 'Brands'} title={c?.heading || 'OOGAM과 함께하는 브랜드'} lead={c?.lead ?? 'AI 교육, AI 음악 미디어, AI 기술의 관점에서 함께 성장하는 브랜드를 소개합니다.'} />
+      <PageBlocks pageKey="brands" content={c} at="afterIntro" />
       <section className="py-16 md:py-24">
         <div className="container-site">
           {brands === null ? (
@@ -27,6 +29,7 @@ export default async function BrandsPage() {
           )}
         </div>
       </section>
+      <PageBlocks pageKey="brands" content={c} at="afterList" />
     </>
   );
 }

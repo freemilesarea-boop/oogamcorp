@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBlocks } from '@/components/site/blocks';
 import { getBusinessAreas, getPage, seoMetadata } from '@/components/site/data';
 import { BusinessGrid, toAreaCards } from '@/components/site/home-sections';
 import { Markdown } from '@/components/site/markdown';
@@ -28,6 +29,7 @@ export default async function BusinessPage() {
   return (
     <>
       <PageIntro label={page?.content.label || 'Business'} title={page?.content.heading || page?.title || 'Business'} lead={page?.content.lead} />
+      <PageBlocks pageKey="business" content={page?.content} at="afterIntro" />
       {page?.content.body && (
         <section className="py-20 md:py-28">
           <div className="container-site grid grid-cols-12 gap-x-6">
@@ -35,13 +37,16 @@ export default async function BusinessPage() {
           </div>
         </section>
       )}
+      <PageBlocks pageKey="business" content={page?.content} at="afterBody" />
       <BusinessGrid areas={cards} index="01" withLink={false} />
+      <PageBlocks pageKey="business" content={page?.content} at="afterList" />
       <section className="border-t border-gray-150 py-20">
         <div className="container-site flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
           <p className="text-2xl font-semibold tracking-tight md:text-3xl">프로젝트를 함께 논의해 보세요.</p>
           <ArrowLink href="/contact">문의하기</ArrowLink>
         </div>
       </section>
+      <PageBlocks pageKey="business" content={page?.content} at="afterCta" />
     </>
   );
 }

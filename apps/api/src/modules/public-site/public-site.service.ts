@@ -13,16 +13,16 @@ const CATEGORY_LABEL: Record<string, string> = { PROJECT: '프로젝트', PARTNE
 
 /** 공개 응답에서 내부 필드(관계 메모, 작성자, 조직 ID 등)는 제외한다 */
 const brandPublic = {
-  id: true, slug: true, name: true, tagline: true, description: true, logoUrl: true, imageUrl: true, websiteUrl: true,
+  id: true, slug: true, name: true, tagline: true, description: true, logoUrl: true, imageUrl: true, images: true, websiteUrl: true,
   category: true, sortOrder: true, publishedAt: true, updatedAt: true, seoTitle: true, seoDescription: true,
 } satisfies Prisma.BrandSelect;
 const brandRefPublic = { id: true, slug: true, name: true } satisfies Prisma.BrandSelect;
 const portfolioPublic = {
-  id: true, slug: true, title: true, summary: true, body: true, client: true, year: true, imageUrl: true, tags: true, featured: true,
+  id: true, slug: true, title: true, summary: true, body: true, client: true, year: true, imageUrl: true, images: true, tags: true, featured: true,
   sortOrder: true, publishedAt: true, updatedAt: true, brandId: true,
 } satisfies Prisma.PortfolioItemSelect;
 const areaPublic = {
-  id: true, slug: true, title: true, subtitle: true, summary: true, imageUrl: true, highlights: true, ctaLabel: true, ctaHref: true,
+  id: true, slug: true, title: true, subtitle: true, summary: true, imageUrl: true, images: true, highlights: true, ctaLabel: true, ctaHref: true,
   seoTitle: true, seoDescription: true, sortOrder: true, publishedAt: true, updatedAt: true,
 } satisfies Prisma.BusinessAreaSelect;
 const postListPublic = {
@@ -145,10 +145,10 @@ export class PublicSiteService {
         where: opts?.preview ? { organizationId: orgId } : { organizationId: orgId, status: 'PUBLISHED' },
         select: { publishedContent: true, content: !!opts?.preview, ogImageUrl: true },
       }),
-      this.prisma.brand.findMany({ where: live, select: { logoUrl: true, imageUrl: true } }),
-      this.prisma.portfolioItem.findMany({ where: live, select: { imageUrl: true } }),
-      this.prisma.websitePost.findMany({ where: live, select: { coverImageUrl: true }, take: 5000 }),
-      this.prisma.businessArea.findMany({ where: live, select: { imageUrl: true } }),
+      this.prisma.brand.findMany({ where: live, select: { logoUrl: true, imageUrl: true, images: true } }),
+      this.prisma.portfolioItem.findMany({ where: live, select: { imageUrl: true, images: true } }),
+      this.prisma.websitePost.findMany({ where: live, select: { coverImageUrl: true, images: true }, take: 5000 }),
+      this.prisma.businessArea.findMany({ where: live, select: { imageUrl: true, images: true } }),
     ]);
     const used = new Set<string>();
     const add = (u: string | null | undefined) => u && used.add(u);
@@ -157,10 +157,14 @@ export class PublicSiteService {
       const json = JSON.stringify(opts?.preview ? (p as { content?: unknown }).content ?? null : p.publishedContent ?? null);
       for (const m of json.match(/https?:\/\/[^"\s\\]+/g) ?? []) used.add(m);
     }
-    for (const b of brands) { add(b.logoUrl); add(b.imageUrl); }
-    for (const i of items) add(i.imageUrl);
-    for (const p of posts) add(p.coverImageUrl);
-    for (const a of areas) add(a.imageUrl);
+    // 추가 이미지(갤러리) [{ url, … }]
+    const addImages = (v: unknown) => {
+      if (Array.isArray(v)) for (const x of v) if (x && typeof x === 'object' && typeof (x as { url?: unknown }).url === 'string') add((x as { url: string }).url);
+    };
+    for (const b of brands) { add(b.logoUrl); add(b.imageUrl); addImages(b.images); }
+    for (const i of items) { add(i.imageUrl); addImages(i.images); }
+    for (const p of posts) { add(p.coverImageUrl); addImages(p.images); }
+    for (const a of areas) { add(a.imageUrl); addImages(a.images); }
     const out: Record<string, { alt: string | null; width: number; height: number }> = {};
     for (const m of media) if (used.has(m.url)) out[m.url] = { alt: m.alt, width: m.width, height: m.height };
     return out;
@@ -272,7 +276,7 @@ export class PublicSiteService {
     const org = await this.org();
     const post = await this.prisma.websitePost.findFirst({
       where: { ...this.live(org.id, opts), type, slug },
-      select: { ...postListPublic, body: true, seoTitle: true, seoDescription: true },
+      select: { ...postListPublic, body: true, images: true, seoTitle: true, seoDescription: true },
     });
     if (!post) throw new NotFoundException('게시물을 찾을 수 없습니다.');
     return post;
@@ -280,13 +284,14 @@ export class PublicSiteService {
 
   async sitemap() {
     const org = await this.org();
-    const [pages, brands, businessAreas, posts] = await Promise.all([
+    const [pages, brands, businessAreas, posts, portfolio] = await Promise.all([
       this.prisma.websitePage.findMany({ where: { organizationId: org.id, status: 'PUBLISHED', key: { not: 'site' } }, select: { key: true, updatedAt: true } }),
       this.prisma.brand.findMany({ where: this.live(org.id), select: { slug: true, updatedAt: true } }),
       this.prisma.businessArea.findMany({ where: this.live(org.id), select: { slug: true, updatedAt: true } }),
       this.prisma.websitePost.findMany({ where: this.live(org.id), select: { type: true, slug: true, updatedAt: true }, take: 5000 }),
+      this.prisma.portfolioItem.findMany({ where: this.live(org.id), select: { slug: true, updatedAt: true }, take: 200 }),
     ]);
-    return { pages, brands, businessAreas, posts };
+    return { pages, brands, businessAreas, posts, portfolio };
   }
 
   /** 문의 양식 정보: 서명 토큰(작성 시간 검사용)과 현재 개인정보 안내문 버전 */

@@ -116,6 +116,13 @@ export class CmsPortfolioController {
     return r;
   }
 
+  /** 정렬 순서 일괄 변경 (ids 순서대로 sortOrder = 0..n) */
+  @RequirePermissions('cms.read', 'cms.write')
+  @Put('order')
+  reorder(@CurrentUser() u: AuthContext, @Body() dto: ReorderDto) {
+    return this.portfolio.reorder(u, dto);
+  }
+
   @Get(':id')
   get(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.portfolio.get(u, id);

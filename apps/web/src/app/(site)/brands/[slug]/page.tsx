@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ItemGallerySection } from '@/components/site/blocks';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getBrand, seoMetadata } from '@/components/site/data';
@@ -69,6 +70,7 @@ export default async function BrandPage({ params }: Props) {
           </div>
         </section>
       )}
+      <ItemGallerySection images={brand.images} title={brand.name} />
       {brand.portfolio.length > 0 && (
         <section className="border-t border-gray-150 py-20 md:py-28">
           <div className="container-site">

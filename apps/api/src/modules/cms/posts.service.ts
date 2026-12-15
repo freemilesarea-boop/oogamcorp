@@ -4,7 +4,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { assertEditable, assertTransition, deletedSlug, nullableDate, resolveSlug, transitionAction, validatePostMetadata } from './cms.shared';
+import { assertEditable, normalizeImages, assertTransition, deletedSlug, nullableDate, resolveSlug, transitionAction, validatePostMetadata } from './cms.shared';
 import { CreatePostDto, PostQueryDto, StatusChangeDto, UpdatePostDto } from './dto/cms.dto';
 
 @Injectable()
@@ -67,6 +67,7 @@ export class PostsService {
         excerpt: dto.excerpt,
         body: dto.body ?? '',
         coverImageUrl: dto.coverImageUrl,
+        images: normalizeImages(dto.images),
         metadata: validatePostMetadata(dto.type, dto.metadata) ?? {},
         publishedAt: nullableDate(dto.publishedAt),
         seoTitle: dto.seoTitle,
@@ -87,6 +88,7 @@ export class PostsService {
       where: { id },
       data: {
         ...dto,
+        images: normalizeImages(dto.images),
         metadata: validatePostMetadata(post.type, dto.metadata),
         publishedAt: nullableDate(dto.publishedAt),
       },

@@ -37,7 +37,10 @@ export interface HomeContent {
   featuredSection?: SectionText;
   newsSection?: SectionText;
   cta?: { label?: string; heading?: string; href?: string };
-  sections?: { key: HomeSectionKey; visible?: boolean }[];
+  /** 기본 섹션 + 'block:<블록 ID>' 순서·표시 */
+  sections?: { key: HomeSectionKey | `block:${string}`; visible?: boolean }[];
+  /** 페이지 빌더 블록 (blocks-model.ts) */
+  blocks?: unknown[];
 }
 
 export interface GenericContent {
@@ -54,6 +57,15 @@ export interface GenericContent {
   phone?: string;
   address?: string;
   effectiveDate?: string;
+  /** 페이지 빌더 블록 (blocks-model.ts) — placement 로 위치 지정 */
+  blocks?: unknown[];
+}
+
+/** 추가 이미지(갤러리) 항목 */
+export interface PublicImage {
+  url: string;
+  alt?: string;
+  caption?: string;
 }
 
 export interface SiteSettings {
@@ -98,6 +110,7 @@ export interface PublicBrand {
   description: string | null;
   logoUrl: string | null;
   imageUrl: string | null;
+  images?: PublicImage[];
   websiteUrl: string | null;
   category: string | null;
   seoTitle: string | null;
@@ -114,6 +127,7 @@ export interface PublicPortfolioItem {
   client: string | null;
   year: number | null;
   imageUrl: string | null;
+  images?: PublicImage[];
   tags: string[];
   featured: boolean;
   brand?: { id: string; slug: string; name: string } | null;
@@ -141,6 +155,7 @@ export interface PublicPost {
   publishedAt: string;
   updatedAt: string;
   body?: string;
+  images?: PublicImage[];
   seoTitle?: string | null;
   seoDescription?: string | null;
 }
@@ -162,6 +177,7 @@ export interface PublicBusinessArea {
   summary: string | null;
   body?: string | null;
   imageUrl: string | null;
+  images?: PublicImage[];
   highlights: string[];
   ctaLabel: string | null;
   ctaHref: string | null;
@@ -182,6 +198,7 @@ export interface SitemapData {
   pages: { key: string; updatedAt: string }[];
   brands: { slug: string; updatedAt: string }[];
   businessAreas?: { slug: string; updatedAt: string }[];
+  portfolio?: { slug: string; updatedAt: string }[];
   posts: { type: PostType; slug: string; updatedAt: string }[];
 }
 

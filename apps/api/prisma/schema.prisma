@@ -1833,6 +1833,8 @@ model Brand {
   description      String?
   logoUrl          String?
   imageUrl         String?
+  /// 추가 이미지(갤러리) [{ url, alt?, caption? }] — 상세 페이지에 순서대로 표시 (14단계)
+  images           Json          @default("[]")
   websiteUrl       String?
   category         String?
   /// 법인 관계 확인 메모 (예: "관계 확인 필요 — 공식 계열사로 표기 금지")
@@ -1865,6 +1867,8 @@ model PortfolioItem {
   client         String?
   year           Int?
   imageUrl       String?
+  /// 추가 이미지(갤러리) [{ url, alt?, caption? }] — 상세 페이지에 순서대로 표시 (14단계)
+  images         Json          @default("[]")
   brandId        String?       @db.Uuid
   tags           String[]
   featured       Boolean       @default(false)
@@ -1914,6 +1918,8 @@ model WebsitePost {
   excerpt        String?
   body           String        @default("")
   coverImageUrl  String?
+  /// 추가 이미지(갤러리) [{ url, alt?, caption? }] — 상세 페이지에 순서대로 표시 (14단계)
+  images         Json          @default("[]")
   /// 채용공고 등 유형별 부가정보 (근무지, 고용형태, 마감일 등)
   metadata       Json          @default("{}")
   status         ContentStatus @default(DRAFT)
@@ -1943,6 +1949,8 @@ model BusinessArea {
   /// 상세 본문 (마크다운. HTML 은 렌더링하지 않음)
   body           String?
   imageUrl       String?
+  /// 추가 이미지(갤러리) [{ url, alt?, caption? }] — 상세 페이지에 순서대로 표시 (14단계)
+  images         Json          @default("[]")
   highlights     String[]
   ctaLabel       String?
   ctaHref        String?

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ItemGallerySection } from '@/components/site/blocks';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getBusinessArea, getBusinessAreas, seoMetadata } from '@/components/site/data';
@@ -68,6 +69,7 @@ export default async function BusinessAreaPage({ params }: Props) {
           </div>
         </section>
       )}
+      <ItemGallerySection images={area.images} title={area.title} />
       {cta && (
         <section className="px-3 pb-3 md:px-5 md:pb-5">
           <div className="rounded-[1.25rem] bg-ink text-white md:rounded-[2rem]">

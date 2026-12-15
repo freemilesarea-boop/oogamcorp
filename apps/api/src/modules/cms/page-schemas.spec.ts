@@ -1,0 +1,104 @@
+import { BadRequestException } from '@nestjs/common';
+import { normalizeImages } from './cms.shared';
+import { MAX_PAGE_CONTENT_CHARS, validatePageContent } from './page-schemas';
+
+const ok = (key: string, content: Record<string, unknown>) => expect(() => validatePageContent(key, content)).not.toThrow();
+const bad = (key: string, content: Record<string, unknown>, msg?: RegExp) => {
+  let err: unknown;
+  try {
+    validatePageContent(key, content);
+  } catch (e) {
+    err = e;
+  }
+  expect(err).toBeInstanceOf(BadRequestException);
+  if (msg) expect((err as Error).message).toMatch(msg);
+};
+
+const IMG = 'https://cdn.example.com/a.webp';
+
+describe('page-schemas — 페이지 빌더 블록', () => {
+  it('기존(블록 없는) 콘텐츠는 그대로 통과한다 (하위 호환)', () => {
+    ok('about', { heading: '회사 소개', imageUrl: IMG, body: '# 안녕', values: [{ title: '정직', body: '…' }] });
+    ok('home', { hero: { title: 'OOGAM', imageUrl: IMG }, sections: [{ key: 'hero', visible: true }, { key: 'cta', visible: false }] });
+    ok('brands', { label: 'Brands', heading: '브랜드' });
+  });
+
+  it('모든 블록 종류를 저장할 수 있다', () => {
+    ok('about', {
+      blocks: [
+        { id: 'b1', type: 'imageText', image: IMG, alt: '사무실', body: '본문', imagePosition: 'right', imageSize: 'md', ratio: '4:3', textAlign: 'left', linkLabel: '더 보기', linkHref: '/contact', placement: 'afterIntro' },
+        { id: 'b2', type: 'gallery', images: [{ url: IMG, alt: '1', caption: '첫 장' }, { url: '/api/v1/public/media/cms/x.webp' }], columns: 3, mobileColumns: 1, ratio: '1:1', gap: 'md', lightbox: true, placement: 'afterBody' },
+        { id: 'b3', type: 'cards', items: [{ image: IMG, title: '카드', body: '설명', href: 'https://example.com', icon: '★' }], columns: 4, mobileColumns: 2, cardStyle: 'bordered' },
+        { id: 'b4', type: 'text', body: '## 제목', textAlign: 'center', bg: 'light', width: 'narrow', padding: 'lg', anchor: 'story' },
+        { id: 'b5', type: 'stats', items: [{ value: '120+', label: '프로젝트' }], columns: 3 },
+        { id: 'b6', type: 'quote', quote: '좋은 아이디어는 실행으로 완성됩니다.', author: '대표', size: 'lg' },
+        { id: 'b7', type: 'cta', heading: '문의', buttons: [{ label: '문의하기', href: '/contact', style: 'primary' }] },
+        { id: 'b8', type: 'logos', items: [{ url: IMG, alt: 'A사', href: 'https://a.example.com' }], columns: 6, grayscale: true },
+        { id: 'b9', type: 'video', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', caption: '소개 영상', ratio: '16:9' },
+        { id: 'b10', type: 'spacer', size: 'md', divider: true, visible: false },
+      ],
+    });
+  });
+
+  it('종류에 없는 필드·잘못된 종류·ID 누락·중복 ID 는 거부한다', () => {
+    bad('about', { blocks: [{ id: 'a', type: 'html', body: '<script>' }] }, /type/);
+    bad('about', { blocks: [{ id: 'a', type: 'text', html: '<b>x</b>' }] }, /허용되지 않은 필드/);
+    bad('about', { blocks: [{ id: 'a', type: 'text', images: [] }] }, /허용되지 않은 필드/);
+    bad('about', { blocks: [{ type: 'text' }] }, /ID/);
+    bad('about', { blocks: [{ id: 'a', type: 'text' }, { id: 'a', type: 'spacer' }] }, /중복/);
+    bad('about', { blocks: [{ id: 'A B', type: 'text' }] }, /블록 ID/);
+    bad('about', { blocks: {} }, /배열/);
+  });
+
+  it('위치는 페이지별로 허용된 값만 받는다', () => {
+    ok('brands', { blocks: [{ id: 'a', type: 'text', placement: 'afterList' }] });
+    bad('brands', { blocks: [{ id: 'a', type: 'text', placement: 'afterValues' }] }, /허용 값/);
+    // 홈은 sections 순서 목록으로 배치 — placement 필드 없음
+    bad('home', { blocks: [{ id: 'a', type: 'text', placement: 'afterIntro' }] }, /허용되지 않은 필드/);
+    ok('home', { blocks: [{ id: 'promo', type: 'text', body: 'x' }], sections: [{ key: 'hero', visible: true }, { key: 'block:promo', visible: true }, { key: 'intro', visible: true }] });
+    bad('home', { sections: [{ key: 'block:Bad Id', visible: true }] }, /허용 값/);
+    bad('home', { sections: [{ key: 'footer', visible: true }] }, /허용 값/);
+    // 사이트 설정 페이지에는 블록이 없다
+    bad('site', { blocks: [] }, /허용되지 않은 필드/);
+  });
+
+  it('링크·이미지·영상 주소를 검사한다', () => {
+    bad('about', { blocks: [{ id: 'a', type: 'cta', buttons: [{ label: 'x', href: 'javascript:alert(1)' }] }] }, /링크/);
+    bad('about', { blocks: [{ id: 'a', type: 'gallery', images: [{ url: 'javascript:alert(1)' }] }] }, /이미지/);
+    bad('about', { blocks: [{ id: 'a', type: 'gallery', images: [{ url: 'data:image/png;base64,AAAA' }] }] }, /이미지/);
+    bad('about', { blocks: [{ id: 'a', type: 'imageText', image: '//evil.example.com/x.png' }] }, /이미지/);
+    bad('about', { blocks: [{ id: 'a', type: 'video', url: 'https://evil.example.com/embed' }] }, /YouTube 또는 Vimeo/);
+    bad('about', { blocks: [{ id: 'a', type: 'video', url: '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>' }] }, /YouTube 또는 Vimeo/);
+    ok('about', { blocks: [{ id: 'a', type: 'video', url: 'https://vimeo.com/123456789' }] });
+    ok('about', { blocks: [{ id: 'a', type: 'video', url: 'https://youtu.be/dQw4w9WgXcQ?t=30' }] });
+    bad('about', { blocks: [{ id: 'a', type: 'text', anchor: '1bad' }] }, /앵커/);
+  });
+
+  it('개수·범위 한도를 넘기면 거부한다', () => {
+    const many = Array.from({ length: 41 }, (_, i) => ({ id: `b${i}`, type: 'spacer' }));
+    bad('about', { blocks: many }, /최대 40개/);
+    ok('about', { blocks: many.slice(0, 40) });
+    const imgs = Array.from({ length: 61 }, () => ({ url: IMG }));
+    bad('about', { blocks: [{ id: 'g', type: 'gallery', images: imgs }] }, /최대 60개/);
+    ok('about', { blocks: [{ id: 'g', type: 'gallery', images: imgs.slice(0, 60) }] });
+    bad('about', { blocks: [{ id: 'g', type: 'gallery', columns: 7 }] }, /1~6/);
+    bad('about', { blocks: [{ id: 'g', type: 'gallery', columns: 2.5 }] }, /정수/);
+    bad('about', { blocks: [{ id: 'g', type: 'gallery', mobileColumns: 4 }] }, /1~3/);
+    bad('about', { blocks: [{ id: 'g', type: 'gallery', ratio: '5:4' }] }, /허용 값/);
+    bad('about', { blocks: [{ id: 't', type: 'text', body: 'x'.repeat(MAX_PAGE_CONTENT_CHARS) }] }, /너무 큽니다/);
+  });
+});
+
+describe('normalizeImages — 컬렉션 추가 이미지', () => {
+  it('정상 항목을 정리하고 빈 값은 뺀다', () => {
+    expect(normalizeImages(undefined)).toBeUndefined();
+    expect(normalizeImages([{ url: IMG, alt: '', caption: '설명' }])).toEqual([{ url: IMG, caption: '설명' }]);
+  });
+  it('잘못된 항목은 거부한다', () => {
+    expect(() => normalizeImages([{ url: 'javascript:alert(1)' }])).toThrow(BadRequestException);
+    expect(() => normalizeImages([{ url: IMG, onclick: 'x' }])).toThrow(/허용되지 않은 필드/);
+    expect(() => normalizeImages([{ alt: 'x' }])).toThrow(BadRequestException);
+    expect(() => normalizeImages(['x'])).toThrow(BadRequestException);
+    expect(() => normalizeImages(Array.from({ length: 31 }, () => ({ url: IMG })))).toThrow(/30장/);
+  });
+});

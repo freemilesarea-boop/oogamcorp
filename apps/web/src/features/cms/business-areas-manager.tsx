@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, Textarea } from '@/components/ui/input';
 import { Field } from '@/components/ui/label';
 import { ImageField, PreviewButton, RevisionHistory } from './cms-widgets';
+import { cleanImages, GalleryField, type GalleryItem } from './gallery-field';
 import { PublishedLockNotice, StatusBadge, useCmsMutation, useCmsPerms, WorkflowActions, nn } from './shared';
 import type { BusinessArea } from './types';
 
@@ -23,9 +24,12 @@ const toForm = (a: BusinessArea): Form => ({
 
 function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; open: boolean; onOpenChange: (v: boolean) => void }) {
   const [form, setForm] = useState<Form>(empty);
+  const [images, setImages] = useState<GalleryItem[]>([]);
   const { canPublish } = useCmsPerms();
   useEffect(() => {
-    if (open) setForm(area ? toForm(area) : empty());
+    if (!open) return;
+    setForm(area ? toForm(area) : empty());
+    setImages(area?.images ?? []);
   }, [open, area]);
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const save = useCmsMutation(
@@ -36,6 +40,7 @@ function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; o
         subtitle: nn(form.subtitle), summary: nn(form.summary), body: nn(form.body), imageUrl: nn(form.imageUrl),
         highlights: form.highlights.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 12),
         ctaLabel: nn(form.ctaLabel), ctaHref: nn(form.ctaHref), seoTitle: nn(form.seoTitle), seoDescription: nn(form.seoDescription),
+        images: cleanImages(images),
       };
       return area ? apiPatch(`/cms/business-areas/${area.id}`, body) : apiPost('/cms/business-areas', body);
     },
@@ -77,6 +82,13 @@ function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; o
           </div>
           <div className="sm:col-span-2">
             <ImageField id="a-img" label="대표 이미지" value={form.imageUrl} onChange={(v) => setForm((f) => ({ ...f, imageUrl: v }))} disabled={locked} />
+          </div>
+          <div className="sm:col-span-2">
+            <GalleryField
+              id="a-gallery" label="추가 이미지 (상세 페이지 갤러리)" max={30} value={images} onChange={setImages} disabled={locked}
+              hint="여러 장을 한 번에 올리고 순서를 바꿀 수 있습니다. ★ 를 누르면 카드·상단 대표 이미지로 사용합니다."
+              coverUrl={form.imageUrl} onMakeCover={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
+            />
           </div>
           <Field label="버튼 문구" htmlFor="a-ctal" hint="비우면 문의 버튼 영역 숨김"><Input id="a-ctal" maxLength={60} value={form.ctaLabel} onChange={set('ctaLabel')} disabled={locked} /></Field>
           <Field label="버튼 링크" htmlFor="a-ctah" hint="/로 시작하는 내부 경로 또는 https:// 주소"><Input id="a-ctah" maxLength={1000} value={form.ctaHref} onChange={set('ctaHref')} disabled={locked} /></Field>

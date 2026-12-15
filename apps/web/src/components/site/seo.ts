@@ -148,6 +148,7 @@ export function buildSitemap(data: SitemapData | null, base: string): MetadataRo
   for (const p of data.pages) if (PAGE_PATHS[p.key]) push({ url: url(PAGE_PATHS[p.key]), lastModified: p.updatedAt, changeFrequency: 'monthly', priority: 0.6 });
   for (const a of data.businessAreas ?? []) push({ url: url(`/business/${seg(a.slug)}`), lastModified: a.updatedAt, changeFrequency: 'monthly', priority: 0.7 });
   for (const b of data.brands) push({ url: url(`/brands/${seg(b.slug)}`), lastModified: b.updatedAt, changeFrequency: 'monthly', priority: 0.6 });
+  for (const p of data.portfolio ?? []) push({ url: url(`/portfolio/${seg(p.slug)}`), lastModified: p.updatedAt, changeFrequency: 'monthly', priority: 0.5 });
   for (const p of data.posts) push({ url: url(postPath(p)), lastModified: p.updatedAt, changeFrequency: 'monthly', priority: 0.5 });
   // 목록 페이지의 최종 수정일 = 하위 항목 중 최신
   const latest = (xs: { updatedAt: string }[]) => xs.map((x) => x.updatedAt).sort().at(-1);

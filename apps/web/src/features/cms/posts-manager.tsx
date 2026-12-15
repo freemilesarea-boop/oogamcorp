@@ -14,6 +14,7 @@ import { Field } from '@/components/ui/label';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ImageField, PreviewButton, RevisionHistory } from './cms-widgets';
+import { cleanImages, GalleryField, type GalleryItem } from './gallery-field';
 import { fmtDateTime, nn, PublishedLockNotice, StatusBadge, useCmsMutation, useCmsPerms, WorkflowActions } from './shared';
 import { EMPLOYMENT_TYPES, POST_TYPE_LABELS, type Post, type PostType } from './types';
 
@@ -40,6 +41,7 @@ const toLocal = (iso: string | null) => {
 function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; postId: string | null; open: boolean; onOpenChange: (v: boolean) => void }) {
   const { canPublish } = useCmsPerms();
   const [f, setF] = useState<FormState>(empty);
+  const [images, setImages] = useState<GalleryItem[]>([]);
   const [savedId, setSavedId] = useState<string | null>(null);
   const id = postId ?? savedId;
   const detail = useQuery({ queryKey: ['cms', 'post', id], queryFn: () => apiGet<Post>(`/cms/posts/${id}`), enabled: open && !!id });
@@ -50,7 +52,10 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
       setSavedId(null);
       return;
     }
-    if (!postId) setF(empty());
+    if (!postId) {
+      setF(empty());
+      setImages([]);
+    }
   }, [open, postId]);
   useEffect(() => {
     if (!post || post.id !== postId) return;
@@ -59,6 +64,7 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
       publishedAt: toLocal(post.publishedAt), seoTitle: post.seoTitle ?? '', seoDescription: post.seoDescription ?? '',
       ...Object.fromEntries(CAREER_KEYS.map((k) => [k, post.metadata?.[k] ?? ''])),
     } as FormState);
+    setImages(post.images ?? []);
   }, [post, postId]);
 
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
@@ -73,6 +79,7 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
       excerpt: nn(f.excerpt), body: f.body, coverImageUrl: nn(f.coverImageUrl),
       publishedAt: f.publishedAt ? new Date(f.publishedAt).toISOString() : null,
       seoTitle: nn(f.seoTitle), seoDescription: nn(f.seoDescription),
+      images: cleanImages(images),
       ...(metadata ? { metadata } : {}),
     };
     return id ? apiPatch<Post>(`/cms/posts/${id}`, body) : apiPost<Post>('/cms/posts', { type, ...body });
@@ -126,6 +133,11 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
               <Textarea id="po-body" rows={16} maxLength={50000} className="font-mono text-[13px] leading-relaxed" value={f.body} onChange={set('body')} />
             </Field>
             <ImageField id="po-cover" label="커버 이미지" value={f.coverImageUrl} onChange={(v) => setF((x) => ({ ...x, coverImageUrl: v }))} />
+            <GalleryField
+              id="po-gallery" label="추가 이미지 (본문 아래 갤러리)" max={30} value={images} onChange={setImages}
+              hint="여러 장을 한 번에 올리고 순서를 바꿀 수 있습니다. ★ 를 누르면 커버 이미지로 사용합니다."
+              coverUrl={f.coverImageUrl} onMakeCover={(url) => setF((x) => ({ ...x, coverImageUrl: url }))}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="SEO 제목" htmlFor="po-seot"><Input id="po-seot" maxLength={200} value={f.seoTitle} onChange={set('seoTitle')} /></Field>
               <Field label="SEO 설명" htmlFor="po-seod"><Input id="po-seod" maxLength={500} value={f.seoDescription} onChange={set('seoDescription')} /></Field>

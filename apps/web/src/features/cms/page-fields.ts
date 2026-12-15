@@ -47,7 +47,7 @@ export const PAGE_FIELDS: Record<string, FieldDef[]> = {
         { name: 'imageUrl', label: '배경 이미지 (선택)', type: 'image', hint: '어둡게 처리되어 헤드라인 뒤에 표시됩니다' },
       ],
     },
-    { name: 'sections', label: '섹션 표시·순서', type: 'sections', hint: '숨긴 섹션은 공개 사이트에 표시되지 않습니다' },
+    // 섹션 표시·순서는 '페이지 구성' 편집기(blocks-editor.tsx)에서 블록과 함께 관리한다
     {
       name: 'intro', label: '회사 소개', type: 'group', fields: [
         label, heading, { name: 'body', label: '본문', type: 'textarea', max: 3000 },
