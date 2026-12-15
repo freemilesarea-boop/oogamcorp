@@ -9,6 +9,7 @@ import { dummyHash, verifyPassword } from '../auth/password';
 import { DocumentAccessService, PAGE_LITE_SELECT, type PageLite } from './document-access.service';
 import { linkActive } from './document-public-link.service';
 import { collectFileIds, internalFileId, plainExcerpt, renderHtml } from './page-render';
+import { inlineSyncedBlocks } from './synced-blocks';
 
 export const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{20,100}$/;
 /** 비밀번호 확인 후 발급하는 열람 증명 유효 시간 */
@@ -110,7 +111,7 @@ export class SharePublicService {
       select: { id: true, title: true, icon: true, coverUrl: true, content: true, fullWidth: true, smallText: true, updatedAt: true, parentId: true },
     });
     const pageHref = (id: string) => (ids.has(id) ? (id === root.id ? `/s/${l.token}` : `/s/${l.token}/${id}`) : null);
-    const html = renderHtml(page.content, { fileUrl: (fid) => this.fileUrl(l, fid), pageHref });
+    const html = renderHtml(await inlineSyncedBlocks(this.prisma, l.organizationId, page.content), { fileUrl: (fid) => this.fileUrl(l, fid), pageHref });
     const coverFile = internalFileId(page.coverUrl);
     const coverUrl = coverFile ? this.fileUrl(l, coverFile) : page.coverUrl && /^https:/i.test(page.coverUrl) ? page.coverUrl : null;
     // 같은 링크로 볼 수 있는 하위 문서 (탐색용)

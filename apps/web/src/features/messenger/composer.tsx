@@ -34,6 +34,7 @@ export function Composer({
   const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState(0);
+  const [progress, setProgress] = useState<Record<string, number>>({});
   const [sending, setSending] = useState(false);
   const [mq, setMq] = useState<{ start: number; query: string } | null>(null);
   const [sel, setSel] = useState(0);
@@ -97,12 +98,14 @@ export function Composer({
     }
     for (const f of arr) {
       setUploading((n) => n + 1);
+      const key = `${f.name}:${f.size}:${f.lastModified}`;
       try {
-        const a = await uploadAttachment(roomId, f);
+        const a = await uploadAttachment(roomId, f, (loaded, total) => setProgress((p) => ({ ...p, [key]: Math.floor((loaded / total) * 100) })));
         setFiles((cur) => [...cur, a]);
       } catch (e) {
         toast.error(`${f.name}: ${(e as Error).message}`);
       } finally {
+        setProgress((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== key)));
         setUploading((n) => n - 1);
       }
     }
@@ -163,7 +166,7 @@ export function Composer({
               <button type="button" onClick={() => setFiles((cur) => cur.filter((x) => x.id !== f.id))} aria-label={`${f.originalName} 빼기`}><X className="size-3" /></button>
             </span>
           ))}
-          {uploading > 0 && <span className="inline-flex items-center gap-1.5 px-2 text-xs text-muted-foreground"><Spinner className="size-3" />올리는 중…</span>}
+          {uploading > 0 && <span className="inline-flex items-center gap-1.5 px-2 text-xs text-muted-foreground"><Spinner className="size-3" />올리는 중…{Object.values(progress).length > 0 && ` ${Math.min(...Object.values(progress))}%`}</span>}
         </div>
       )}
       <div className="flex items-end gap-1 p-1.5">

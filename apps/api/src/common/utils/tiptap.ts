@@ -6,6 +6,7 @@ const ATOM_TEXT_ATTRS: Record<string, string[]> = {
   embed: ['url'],
   pageLink: ['title'],
   fileAttachment: ['name'],
+  buttonBlock: ['label'],
 };
 
 /** Tiptap(ProseMirror) JSON 에서 검색용 평문을 추출한다 */

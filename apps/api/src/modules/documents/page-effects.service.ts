@@ -5,6 +5,7 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { NotifyService } from '../../common/notify/notify.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { EntityAccessService } from '../access/entity-access.service';
+import { PageRemindersService } from './page-reminders';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** 한 문서에서 처리하는 멘션·링크 최대 개수 */
@@ -49,6 +50,7 @@ export class PageEffectsService {
     private readonly access: AccessService,
     private readonly entityAccess: EntityAccessService,
     private readonly notify: NotifyService,
+    private readonly reminders: PageRemindersService,
   ) {}
 
   async apply(
@@ -57,6 +59,8 @@ export class PageEffectsService {
     page: { id: string; title: string },
     content: unknown,
   ): Promise<void> {
+    // 15단계: 날짜 리마인더 갱신 + 구독자 알림
+    await this.reminders.syncPage(tx, actor, page, content);
     const refs = collectRefs(content);
 
     // 백링크: 같은 조직의 살아있는 문서만

@@ -246,6 +246,9 @@ export function renderHtml(doc: unknown, opts: RenderOptions = {}): string {
         }
         return `<span class="mention">@${label}</span>`;
       }
+      // 15단계: 날짜 멘션은 표기만, 버튼 블록은 편집기 전용이라 내보내지 않는다
+      case 'dateMention': return `<time class="date-mention">${escapeHtml(typeof a.label === 'string' ? a.label : typeof a.date === 'string' ? a.date : '')}</time>`;
+      case 'buttonBlock': return '';
       default:
         // 허용 목록에 없는 블록(인라인 데이터베이스·임베드 등)은 공개·내보내기에서 내용을 노출하지 않는다
         return placeholderHtml();
@@ -291,6 +294,7 @@ export function renderMarkdown(doc: unknown, opts: RenderOptions = {}): string {
           return href ? `[📄 ${label}](${href})` : `📄 ${label}`;
         }
         if (c.type === 'image') return block(c, '').trim();
+        if (c.type === 'dateMention') return String(c.attrs?.label ?? c.attrs?.date ?? '');
         return inline(c);
       })
       .join('');
@@ -352,8 +356,9 @@ export function renderMarkdown(doc: unknown, opts: RenderOptions = {}): string {
         const name = mdEscape(String(a.name ?? '파일'));
         return href ? `📎 [${name}](${href.replace(/[()\s]/g, encodeURIComponent)})\n\n` : `📎 ${name}\n\n`;
       }
+      case 'buttonBlock': return '';
       default:
-        if (n.type === 'text' || n.type === 'mention') return inline({ content: [n] });
+        if (n.type === 'text' || n.type === 'mention' || n.type === 'dateMention') return inline({ content: [n] });
         return `*(${PLACEHOLDER_TEXT})*\n\n`;
     }
   };

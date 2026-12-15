@@ -17,6 +17,9 @@ import { FileAttachment } from './file-attachment';
 import { InlineComment } from './inline-comment';
 import { InlineDatabase } from './inline-database';
 import { buildMention, MentionView, type MentionOptionsExtra } from './mention';
+import { ButtonBlock } from './button-block';
+import { DateMention } from './date-mention';
+import { SyncedBlock } from './synced-block';
 import { SlashCommand, type SlashItem } from './slash-command';
 import { DocTableCell, DocTableHeader } from './table';
 import { Toggle, ToggleContent, ToggleSummary } from './toggle';
@@ -39,6 +42,12 @@ export interface BuildOptions {
   placeholder?: string;
   /** 편집기 고도화: 블록 메뉴·링크 페이지 이동 */
   blocks?: EditorBlockOptions;
+  /** 15단계: 지금 문서 (동기화 블록 권한·버튼의 하위 문서) */
+  pageId?: string;
+  /** 15단계: 현재 사용자 (날짜 리마인더·버튼 {{나}}) */
+  currentUser?: { id: string; name: string } | null;
+  /** 동기화 블록 안쪽 편집기: 동기화 블록·인라인 DB 를 넣지 않는다 */
+  nested?: boolean;
 }
 
 /** 에디터/미리보기에서 공통으로 사용하는 Tiptap 확장 구성 (서버 저장 JSON 스키마와 동일해야 함) */
@@ -73,11 +82,19 @@ export function buildExtensions(opts: BuildOptions = {}): Extensions {
     ToggleContent,
     Callout,
     FileAttachment,
-    InlineDatabase,
     opts.mention ? buildMention(opts.mention) : MentionView,
+    DateMention.configure({ currentUserId: opts.currentUser?.id ?? null }),
+    ButtonBlock.configure({ pageId: opts.pageId ?? null, currentUserName: opts.currentUser?.name ?? null, onOpenPage: opts.mention?.onOpenPage ?? opts.blocks?.onOpenPage }),
     InlineComment,
     ...editorBlockExtensions(opts.blocks),
   ];
+  if (!opts.nested) {
+    exts.push(InlineDatabase);
+    exts.push(SyncedBlock.configure({
+      pageId: opts.pageId ?? null,
+      nestedExtensions: () => buildExtensions({ nested: true, pageId: opts.pageId, currentUser: opts.currentUser, mention: opts.mention, blocks: { onOpenPage: opts.blocks?.onOpenPage }, placeholder: '동기화 블록 내용을 입력하세요' }),
+    }));
+  }
   if (opts.getSlashItems) exts.push(SlashCommand.configure({ getItems: opts.getSlashItems }));
   if (opts.collab) {
     exts.push(Collaboration.configure({ document: opts.collab.provider.document, field: 'default' }));

@@ -7,7 +7,7 @@ import { orderByArg, pageArgs, paginated, PaginationQueryDto } from '../../commo
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { extractText, sanitizeDoc } from '../../common/utils/tiptap';
 import { EntityAccessService } from '../access/entity-access.service';
-import { DocumentAccessService, LEVEL_RANK, type PageLite } from './document-access.service';
+import { DocumentAccessService, LEVEL_RANK, PAGE_LITE_SELECT, type PageLite } from './document-access.service';
 import {
   CreateDocumentDto, DocumentQueryDto, DuplicateDocumentDto, MoveDocumentDto, SaveContentDto, TreeQueryDto, UpdateDocumentDto,
 } from './dto/document.dto';
@@ -317,6 +317,45 @@ export class DocumentsService {
         await this.activity.record({ organizationId: auth.organizationId, entityType: EntityType.PAGE, entityId: id, action: 'page.moved', actorId: auth.userId, changes: { parentId: { from: page.parentId, to: parentId } } }, tx);
       }
       return updated;
+    });
+  }
+
+  /**
+   * 다른 팀스페이스(워크스페이스)로 옮기기: 하위 문서·소속 데이터베이스(행 본문 포함)를 함께 옮기고 대상 최상위 맨 끝에 둔다.
+   * 원래 팀스페이스 구성원이 볼 수 없게 될 수 있으므로 전체 권한(FULL) + 대상 팀스페이스 작성 권한이 필요하다.
+   */
+  async moveToWorkspace(auth: AuthContext, id: string, workspaceId: string) {
+    const { page } = await this.docAccess.require(auth, id, 'full');
+    if (page.databaseRowId) throw new BadRequestException('데이터베이스 항목 페이지는 옮길 수 없습니다.');
+    if (page.workspaceId === workspaceId) throw new BadRequestException('이미 이 팀스페이스에 있습니다.');
+    const target = await this.docAccess.requireWorkspace(auth, workspaceId, true);
+    const all = await this.prisma.page.findMany({
+      where: { organizationId: auth.organizationId, workspaceId: page.workspaceId, databaseRowId: null },
+      select: PAGE_LITE_SELECT,
+    });
+    const map = new Map(all.map((p) => [p.id, p as PageLite]));
+    const pageIds = [id, ...DocumentAccessService.descendants(map, id)];
+    return this.prisma.$transaction(async (tx) => {
+      const dbs = await tx.database.findMany({ where: { organizationId: auth.organizationId, parentPageId: { in: pageIds } }, select: { id: true } });
+      const dbIds = dbs.map((d) => d.id);
+      const last = await tx.page.findFirst({
+        where: { organizationId: auth.organizationId, workspaceId: target.id, parentId: null, deletedAt: null },
+        orderBy: { position: 'desc' }, select: { position: true },
+      });
+      await tx.page.update({ where: { id }, data: { parentId: null, position: (last?.position ?? 0) + POSITION_STEP } });
+      await tx.page.updateMany({ where: { id: { in: pageIds } }, data: { workspaceId: target.id } });
+      if (dbIds.length) {
+        await tx.database.updateMany({ where: { id: { in: dbIds } }, data: { workspaceId: target.id } });
+        await tx.page.updateMany({ where: { databaseRow: { databaseId: { in: dbIds } } }, data: { workspaceId: target.id } });
+      }
+      await this.activity.record({
+        organizationId: auth.organizationId, entityType: EntityType.PAGE, entityId: id, action: 'page.moved',
+        actorId: auth.userId, changes: { workspaceId: { from: page.workspaceId, to: target.id } },
+      }, tx);
+      await this.audit.forUser(auth, 'page.workspace_moved', {
+        entityType: 'page', entityId: id, metadata: { from: page.workspaceId, to: target.id, pages: pageIds.length, databases: dbIds.length },
+      }, tx);
+      return { id, workspaceId: target.id, pages: pageIds.length, databases: dbIds.length };
     });
   }
 

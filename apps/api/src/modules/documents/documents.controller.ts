@@ -11,7 +11,7 @@ import { DocumentSharingService } from './document-sharing.service';
 import { DocumentVersionsService } from './document-versions.service';
 import { DocumentsService } from './documents.service';
 import {
-  CreateDocumentDto, DocumentQueryDto, DuplicateDocumentDto, GrantDto, MoveDocumentDto, SaveContentDto, TreeQueryDto, UpdateDocumentDto, VisibilityDto,
+  CreateDocumentDto, DocumentQueryDto, DuplicateDocumentDto, GrantDto, MoveDocumentDto, MoveToWorkspaceDto, SaveContentDto, TreeQueryDto, UpdateDocumentDto, VisibilityDto,
 } from './dto/document.dto';
 
 @ApiTags('Documents')
@@ -76,6 +76,14 @@ export class DocumentsController {
   @Post(':id/move')
   move(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: MoveDocumentDto) {
     return this.docs.move(u, id, dto);
+  }
+
+  /** 다른 팀스페이스로 옮기기 (하위 문서·소속 데이터베이스 포함) */
+  @RequirePermissions('docs.read', 'docs.write')
+  @HttpCode(200)
+  @Post(':id/move-workspace')
+  moveWorkspace(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: MoveToWorkspaceDto) {
+    return this.docs.moveToWorkspace(u, id, dto.workspaceId);
   }
 
   @RequirePermissions('docs.read', 'docs.write')

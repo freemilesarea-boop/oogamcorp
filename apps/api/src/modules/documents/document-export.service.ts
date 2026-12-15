@@ -5,6 +5,7 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { StorageService } from '../../common/storage/storage.service';
 import { EntityAccessService } from '../access/entity-access.service';
+import { inlineSyncedBlocks } from './synced-blocks';
 import { DocumentAccessService } from './document-access.service';
 import { collectFileIds, renderHtml, renderMarkdown, standaloneHtml, type RenderOptions } from './page-render';
 
@@ -52,7 +53,8 @@ export class DocumentExportService {
   }
 
   async export(auth: AuthContext, pageId: string, format: 'md' | 'html' | 'zip', subpages: boolean, meta: Meta): Promise<ExportResult> {
-    const { page } = await this.docAccess.require(auth, pageId, 'view');
+    const { page: raw } = await this.docAccess.require(auth, pageId, 'view');
+    const page = { ...raw, content: await inlineSyncedBlocks(this.prisma, auth.organizationId, raw.content) };
     const base = safeName(page.title);
     if (format === 'md') {
       const md = `# ${page.icon ? `${page.icon} ` : ''}${page.title || '제목 없음'}\n\n${renderMarkdown(page.content, this.linkOpts())}`;
@@ -71,7 +73,8 @@ export class DocumentExportService {
     const { pages, level } = await this.docAccess.accessMap(auth);
     const ids = [rootId, ...(subpages ? DocumentAccessService.descendants(pages, rootId, (p) => !p.deletedAt && !p.isTemplate && !!level(p.id)) : [])];
     if (ids.length > MAX_EXPORT_PAGES) throw new BadRequestException(`한 번에 최대 ${MAX_EXPORT_PAGES}개 문서까지 내보낼 수 있습니다.`);
-    const rows = await this.prisma.page.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, icon: true, content: true, parentId: true } });
+    const rows = await Promise.all((await this.prisma.page.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, icon: true, content: true, parentId: true } }))
+      .map(async (r) => ({ ...r, content: await inlineSyncedBlocks(this.prisma, auth.organizationId, r.content) })));
     const byId = new Map(rows.map((r) => [r.id, r]));
     // 파일 이름 (같은 제목은 번호를 붙여 구분)
     const names = new Map<string, string>();
@@ -142,7 +145,7 @@ export class DocumentExportService {
       title: page.title || '제목 없음',
       icon: page.icon,
       coverUrl: page.coverUrl,
-      html: renderHtml(page.content, { fileUrl: (id) => `/api/v1/files/${id}/download` }),
+      html: renderHtml(await inlineSyncedBlocks(this.prisma, auth.organizationId, page.content), { fileUrl: (id) => `/api/v1/files/${id}/download` }),
       fullWidth: page.fullWidth,
       smallText: page.smallText,
       updatedAt: page.updatedAt,

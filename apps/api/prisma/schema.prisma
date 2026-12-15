@@ -650,18 +650,21 @@ model Page {
   /// 데이터베이스 행 본문 페이지면 그 행 ID (접근 권한은 데이터베이스 기준, 문서 트리에는 나오지 않음)
   databaseRowId  String?        @unique @db.Uuid
 
-  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  parent      Page?          @relation("PageTree", fields: [parentId], references: [id], onDelete: SetNull)
-  databaseRow DatabaseRow?   @relation(fields: [databaseRowId], references: [id], onDelete: Cascade)
+  workspace     Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parent        Page?              @relation("PageTree", fields: [parentId], references: [id], onDelete: SetNull)
+  databaseRow   DatabaseRow?       @relation(fields: [databaseRowId], references: [id], onDelete: Cascade)
   /// 이 문서 아래에 속한 데이터베이스 (인라인·전체 페이지)
-  databases   Database[]     @relation("DatabaseParentPage")
-  children    Page[]         @relation("PageTree")
-  snapshots   PageSnapshot[]
-  updates     PageUpdate[]
-  favorites   PageFavorite[]
-  visits      PageVisit[]
-  mentions    PageMention[]
-  links       PageLink[]     @relation("PageLinkSource")
+  databases     Database[]         @relation("DatabaseParentPage")
+  children      Page[]             @relation("PageTree")
+  snapshots     PageSnapshot[]
+  updates       PageUpdate[]
+  favorites     PageFavorite[]
+  visits        PageVisit[]
+  mentions      PageMention[]
+  links         PageLink[]         @relation("PageLinkSource")
+  syncedBlocks  SyncedBlock[]
+  reminders     PageReminder[]
+  subscriptions PageSubscription[]
 
   @@index([organizationId, workspaceId, parentId, position])
   @@index([organizationId, deletedAt])
@@ -765,6 +768,66 @@ model PageLink {
   @@unique([sourceId, targetId])
   @@index([targetId])
   @@map("page_links")
+}
+
+/// 15단계: 동기화 블록 — 내용은 여기 한 곳에 두고 여러 문서의 syncedBlock 노드(syncId)가 같은 내용을 보여 준다
+model SyncedBlock {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  /// 원본(처음 만든) 문서
+  sourcePageId   String   @db.Uuid
+  /// Tiptap(ProseMirror) JSON 문서
+  content        Json
+  contentText    String   @default("")
+  version        Int      @default(1)
+  createdById    String   @db.Uuid
+  updatedById    String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  sourcePage Page @relation(fields: [sourcePageId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([sourcePageId])
+  @@map("synced_blocks")
+}
+
+/// 15단계: 본문 날짜 멘션 리마인더 (본문 저장 시 갱신, 크론이 시각이 되면 알림)
+model PageReminder {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  pageId         String    @db.Uuid
+  /// 본문 dateMention 노드의 reminderId (노드별 1건)
+  nodeId         String
+  /// 알림 받을 사람 (리마인더를 건 사람)
+  userId         String    @db.Uuid
+  remindAt       DateTime
+  /// 알림에 보여 줄 날짜 표기 (예: 2026-12-20 14:00)
+  label          String
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, nodeId])
+  @@index([remindAt, sentAt])
+  @@map("page_reminders")
+}
+
+/// 15단계: 문서 변경 구독 (다른 사람이 고치면 알림, 문서당 30분에 한 번)
+model PageSubscription {
+  id             String    @id @default(uuid()) @db.Uuid
+  pageId         String    @db.Uuid
+  userId         String    @db.Uuid
+  lastNotifiedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, userId])
+  @@index([userId])
+  @@map("page_subscriptions")
 }
 
 model Comment {

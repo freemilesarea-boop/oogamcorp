@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import { useEffect, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { api, apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
+import { uploadDirect } from '@/features/docs/media/upload-client';
 import { connectSignals, type RealtimeConfig, type Signal, type SignalStatus } from './realtime';
 
 export type RoomType = 'CHANNEL' | 'DM' | 'GROUP' | 'BOT';
@@ -334,7 +335,13 @@ export function useMessengerMutations() {
 }
 
 /** 대화방 첨부 업로드 (대화방에 연결된 비공개 파일 — 참여자만 내려받기 가능) */
-export async function uploadAttachment(roomId: string, file: File): Promise<Attachment> {
+/** 이보다 큰 파일은 서버리스 요청 본문 한도(약 4.5MB)를 피해 스토리지로 직접 올린다 (최대 MAX_LARGE_UPLOAD_MB) */
+const DIRECT_UPLOAD_FROM = 3.5 * 1024 * 1024;
+
+export async function uploadAttachment(roomId: string, file: File, onProgress?: (loaded: number, total: number) => void): Promise<Attachment> {
+  if (file.size > DIRECT_UPLOAD_FROM) {
+    return uploadDirect(file, { target: { targetType: 'CHAT_ROOM', targetId: roomId }, onProgress });
+  }
   const fd = new FormData();
   fd.append('targetType', 'CHAT_ROOM');
   fd.append('targetId', roomId);

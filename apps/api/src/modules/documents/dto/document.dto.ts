@@ -42,6 +42,10 @@ export class MoveDocumentDto {
   @IsOptional() @IsUUID() afterId?: string;
 }
 
+export class MoveToWorkspaceDto {
+  @IsUUID() workspaceId!: string;
+}
+
 export class DuplicateDocumentDto {
   @IsOptional() @IsBoolean() includeChildren?: boolean;
 }

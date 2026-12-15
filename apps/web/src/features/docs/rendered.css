@@ -27,6 +27,7 @@
 .rendered-doc details.toggle summary { cursor: pointer; font-weight: 500; }
 .rendered-doc .toggle-content { padding-left: 1.3em; }
 .rendered-doc .mention { background: rgb(0 0 0 / 0.06); border-radius: 4px; padding: 0 0.25em; }
+.rendered-doc .date-mention { color: var(--primary, #2563eb); white-space: nowrap; }
 .rendered-doc .doc-placeholder { border: 1px dashed rgb(0 0 0 / 0.25); border-radius: 6px; padding: 0.7em 1em; color: #6b7280; font-size: 0.875em; }
 .rendered-doc .file-attachment a { font-weight: 500; }
 @media print {
