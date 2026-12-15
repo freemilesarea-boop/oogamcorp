@@ -14,7 +14,7 @@ export default async function BrandsPage() {
   const c = page?.content;
   return (
     <>
-      <PageIntro label={c?.label || 'Brands'} title={c?.heading || 'OOGAM과 함께하는 브랜드'} lead={c?.lead ?? 'AI 교육, AI 음악 미디어, AI 기술의 관점에서 함께 성장하는 브랜드를 소개합니다.'} />
+      <PageIntro label={c?.label || 'Brands'} title={c?.heading || 'OOGAM과 함께하는 브랜드'} lead={c?.lead ?? 'AI 교육, AI 음악 미디어, AI 기술의 관점에서 함께 성장하는 브랜드를 소개합니다.'} layout={c} />
       <PageBlocks pageKey="brands" content={c} at="afterIntro" />
       <section className="py-16 md:py-24">
         <div className="container-site">

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { CmsImage } from './cms-image';
-import { EMPLOYMENT_TYPE_LABELS, POST_TYPE_LABELS, type CareerMeta, type PublicBrand, type PublicPortfolioItem, type PublicPost } from './types';
+import { EMPLOYMENT_TYPE_LABELS, POST_TYPE_LABELS, type CareerMeta, type IntroLayout, type LeadWidth, type PublicBrand, type PublicPortfolioItem, type PublicPost } from './types';
 
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '';
@@ -22,18 +22,45 @@ export function SectionLabel({ index, children, className, invert }: { index?: s
 }
 
 /** 하위 페이지 상단 타이틀 */
-export function PageIntro({ label, title, lead, children }: { label: string; title: string; lead?: string | null; children?: React.ReactNode }) {
+/** 상단 설명글 칸 (12칸 그리드 기준). split 은 오른쪽 끝에 붙인다 */
+const LEAD_COLS: Record<IntroLayout, Record<LeadWidth, string>> = {
+  split: {
+    narrow: 'md:col-span-7 md:col-start-6 lg:col-span-4 lg:col-start-9',
+    normal: 'md:col-span-8 md:col-start-5 lg:col-span-6 lg:col-start-7',
+    wide: 'md:col-span-10 md:col-start-3 lg:col-span-8 lg:col-start-5',
+  },
+  left: {
+    narrow: 'md:col-span-7 lg:col-span-5',
+    normal: 'md:col-span-9 lg:col-span-7',
+    wide: 'md:col-span-11 lg:col-span-9',
+  },
+  center: {
+    narrow: 'md:col-span-8 md:col-start-3 lg:col-span-6 lg:col-start-4',
+    normal: 'md:col-span-10 md:col-start-2 lg:col-span-8 lg:col-start-3',
+    wide: 'md:col-span-12 lg:col-span-10 lg:col-start-2',
+  },
+};
+
+export function PageIntro({
+  label, title, lead, layout, children,
+}: { label: string; title: string; lead?: string | null; layout?: { introLayout?: IntroLayout; leadWidth?: LeadWidth } | null; children?: React.ReactNode }) {
+  const mode: IntroLayout = layout?.introLayout && layout.introLayout in LEAD_COLS ? layout.introLayout : 'split';
+  const width: LeadWidth = layout?.leadWidth && layout.leadWidth in LEAD_COLS.split ? layout.leadWidth : 'normal';
+  const center = mode === 'center';
   return (
-    <section className="border-b border-gray-150 pb-14 pt-32 md:pb-20 md:pt-44">
-      <div className="container-site grid grid-cols-12 gap-x-6 gap-y-8">
-        <div className="col-span-12 animate-fade-up">
+    <section className="border-b border-gray-150 pb-14 pt-32 md:pb-20 md:pt-44" data-intro-layout={mode}>
+      <div className={cn('container-site grid grid-cols-12 gap-x-6 gap-y-8', center && 'text-center')}>
+        <div className={cn('col-span-12 animate-fade-up', center && 'flex justify-center')}>
           <SectionLabel>{label}</SectionLabel>
         </div>
-        <h1 className="col-span-12 animate-fade-up text-[clamp(2.5rem,7vw,6.5rem)] font-semibold leading-[0.95] tracking-[-0.045em] text-ink lg:col-span-10" style={{ animationDelay: '80ms' }}>
+        <h1
+          className={cn('col-span-12 animate-fade-up text-[clamp(2.5rem,7vw,6.5rem)] font-semibold leading-[0.95] tracking-[-0.045em] text-ink', center ? 'lg:col-span-10 lg:col-start-2' : 'lg:col-span-10')}
+          style={{ animationDelay: '80ms' }}
+        >
           {title}
         </h1>
         {lead && (
-          <p className="col-span-12 animate-fade-up whitespace-pre-line text-lg leading-relaxed text-gray-600 md:col-span-8 md:text-xl lg:col-span-6 lg:col-start-7" style={{ animationDelay: '160ms' }}>
+          <p className={cn('col-span-12 animate-fade-up whitespace-pre-line text-lg leading-relaxed text-gray-600 md:text-xl', LEAD_COLS[mode][width])} style={{ animationDelay: '160ms' }}>
             {lead}
           </p>
         )}

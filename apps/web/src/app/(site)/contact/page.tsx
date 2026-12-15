@@ -21,7 +21,7 @@ export default async function ContactPage() {
   const shown = contacts.filter(([, v]) => v);
   return (
     <>
-      <PageIntro label={c?.label || 'Contact'} title={c?.heading || 'Contact'} lead={c?.lead || c?.body} />
+      <PageIntro label={c?.label || 'Contact'} title={c?.heading || 'Contact'} lead={c?.lead || c?.body} layout={c} />
       <PageBlocks pageKey="contact" content={c} at="afterIntro" />
       <section className="py-16 md:py-28">
         <div className="container-site grid grid-cols-12 gap-x-6 gap-y-16">

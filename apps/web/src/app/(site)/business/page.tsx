@@ -28,7 +28,7 @@ export default async function BusinessPage() {
   }
   return (
     <>
-      <PageIntro label={page?.content.label || 'Business'} title={page?.content.heading || page?.title || 'Business'} lead={page?.content.lead} />
+      <PageIntro label={page?.content.label || 'Business'} title={page?.content.heading || page?.title || 'Business'} lead={page?.content.lead} layout={page?.content} />
       <PageBlocks pageKey="business" content={page?.content} at="afterIntro" />
       {page?.content.body && (
         <section className="py-20 md:py-28">
