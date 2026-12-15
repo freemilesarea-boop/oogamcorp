@@ -115,15 +115,29 @@ export function Composer({
     const body = text.trim();
     if ((!body && files.length === 0) || sending || uploading) return;
     setSending(true);
-    try {
-      const { mentionIds, mentionAll } = collectMentions(body, picked);
-      await onSubmit({ body, mentionIds, mentionAll: allowAll && mentionAll, fileIds: files.map((f) => f.id) });
+    const { mentionIds, mentionAll } = collectMentions(body, picked);
+    const sent = { text, files, picked };
+    // 새 메시지는 입력창을 바로 비운다 (메시지는 화면에 먼저 나타나고, 실패하면 입력 내용을 되돌린다)
+    if (!initial) {
       setText('');
       setFiles([]);
       setPicked([]);
-      if (!initial) sessionStorage.removeItem(draftKey);
+      sessionStorage.removeItem(draftKey);
+    }
+    try {
+      await onSubmit({ body, mentionIds, mentionAll: allowAll && mentionAll, fileIds: sent.files.map((f) => f.id) });
+      if (initial) {
+        setText('');
+        setFiles([]);
+        setPicked([]);
+      }
     } catch {
       /* 오류 토스트는 mutation 에서 */
+      if (!initial) {
+        setText((cur) => (cur ? cur : sent.text));
+        setFiles((cur) => (cur.length ? cur : sent.files));
+        setPicked((cur) => (cur.length ? cur : sent.picked));
+      }
     } finally {
       setSending(false);
       ref.current?.focus();

@@ -275,7 +275,7 @@ function RoomIntro({ room }: { room: RoomDetail }) {
 
 function RoomComposer({ room }: { room: RoomDetail }) {
   const me = useMe();
-  const { send, join } = useMessengerMutations();
+  const { send, join } = useMessengerMutations({ id: me.user.id, name: me.user.name, avatarUrl: me.user.avatarUrl });
   if (room.type === 'BOT') return <p className="border-t border-border p-3 text-center text-xs text-muted-foreground">알림함에는 답장할 수 없습니다.</p>;
   if (room.archived) return <p className="border-t border-border p-3 text-center text-xs text-muted-foreground">보관된 채널입니다. 기록만 볼 수 있습니다.</p>;
   if (!room.joined) {

@@ -89,12 +89,12 @@ export function MessageItem({
   canModerate: boolean;
 }) {
   const [picker, setPicker] = useState(false);
-  const canAct = room.canPost && !m.deleted && !m.system;
+  const canAct = room.canPost && !m.deleted && !m.system && !m.pending;
   const copyLink = () => {
     navigator.clipboard?.writeText(`${window.location.origin}/admin/messenger?room=${m.roomId}&msg=${m.id}`).then(() => toast.success('메시지 링크를 복사했습니다.'), () => undefined);
   };
   return (
-    <div id={`msg-${m.id}`} className={cn('group relative flex gap-2.5 px-4 py-0.5 hover:bg-muted/40', !compact && 'mt-2.5 pt-1', highlight && 'bg-accent/10')}>
+    <div id={`msg-${m.id}`} data-pending={m.pending ? '' : undefined} className={cn('group relative flex gap-2.5 px-4 py-0.5 hover:bg-muted/40', !compact && 'mt-2.5 pt-1', highlight && 'bg-accent/10', m.pending && 'opacity-60')}>
       <div className="w-8 shrink-0">
         {!compact && (m.system ? (
           <span className="flex size-8 items-center justify-center rounded-full bg-ink text-white dark:bg-white dark:text-ink"><Bell className="size-4" /></span>
@@ -136,7 +136,8 @@ export function MessageItem({
               <MessageSquare className="size-3.5" />답글 {m.replyCount}개
             </button>
           )}
-          {m.mine && readCount != null && !m.deleted && (
+          {m.pending && <span className="ml-auto mt-1 text-[11px] text-muted-foreground">보내는 중…</span>}
+          {m.mine && !m.pending && readCount != null && !m.deleted && (
             <span className="ml-auto mt-1 text-[11px] text-muted-foreground">{readCount === 0 ? '읽음' : `안 읽음 ${readCount}`}</span>
           )}
         </div>

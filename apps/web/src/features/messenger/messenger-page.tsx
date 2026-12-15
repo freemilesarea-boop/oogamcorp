@@ -4,6 +4,7 @@ import { Compass, Hash, MessageSquarePlus, Plus, Search, Users, Wifi, WifiOff, X
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState } from 'react';
 import { ErrorState } from '@/components/admin/states';
+import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar, Spinner } from '@/components/ui/misc';
 import { useMe } from '@/lib/auth';
@@ -83,8 +84,11 @@ export function MessengerPage() {
         <div className="flex-1 overflow-y-auto py-2">
           {searchQ ? (
             <GlobalSearch q={searchQ} onOpen={(r, m) => { open(r, m); }} />
-          ) : rooms.error ? (
-            <div className="p-3"><ErrorState error={rooms.error} /></div>
+          ) : rooms.error && !rooms.data ? (
+            <div className="space-y-2 p-3">
+              <ErrorState error={rooms.error} />
+              <Button size="sm" variant="outline" className="w-full" loading={rooms.isFetching} onClick={() => rooms.refetch()}>다시 불러오기</Button>
+            </div>
           ) : !rooms.data ? (
             <div className="flex justify-center p-6"><Spinner /></div>
           ) : (
