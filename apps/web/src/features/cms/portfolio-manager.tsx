@@ -16,6 +16,7 @@ import { ImageField, RevisionHistory } from './cms-widgets';
 import { cleanImages, GalleryField, type GalleryItem } from './gallery-field';
 import { PublishedLockNotice, StatusBadge, useCmsMutation, useCmsPerms, WorkflowActions, nn } from './shared';
 import type { Brand, PortfolioItem } from './types';
+import { MarkdownEditor } from './markdown-editor';
 
 interface FormState {
   title: string; slug: string; summary: string; body: string; client: string; year: string; imageUrl: string;
@@ -86,7 +87,7 @@ function PortfolioDialog({ item, open, onOpenChange }: { item: PortfolioItem | n
             <Field label="요약" htmlFor="p-summary"><Textarea id="p-summary" rows={2} maxLength={500} value={f.summary} onChange={set('summary')} /></Field>
           </div>
           <div className="sm:col-span-2">
-            <Field label="상세 (마크다운)" htmlFor="p-body"><Textarea id="p-body" rows={5} maxLength={20000} value={f.body} onChange={set('body')} /></Field>
+            <Field label="상세 (마크다운)" htmlFor="p-body"><MarkdownEditor id="p-body" rows={8} maxLength={20000} value={f.body} onChange={(v) => setF((x) => ({ ...x, body: v }))} /></Field>
           </div>
           <div className="sm:col-span-2">
             <GalleryField

@@ -3,7 +3,7 @@ import { PageBlocks } from '@/components/site/blocks';
 import Link from 'next/link';
 import { getPage, getPosts, seoMetadata } from '@/components/site/data';
 import { Markdown } from '@/components/site/markdown';
-import { CareerMetaList, EmptyBlock, isClosed, PageIntro, postHref, SectionLabel, Unavailable } from '@/components/site/ui';
+import { bodyCols, CareerMetaList, EmptyBlock, isClosed, PageIntro, postHref, SectionLabel, Unavailable } from '@/components/site/ui';
 
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,7 +20,7 @@ export default async function CareersPage() {
       {page?.content.body && (
         <section className="py-16 md:py-24">
           <div className="container-site grid grid-cols-12 gap-x-6">
-            <Markdown source={page.content.body} size="lg" className="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />
+            <Markdown source={page.content.body} size="lg" align={page.content.bodyAlign} className={bodyCols(page.content.bodyLayout, 'col-span-12 max-w-3xl md:col-span-8 md:col-start-4')} />
           </div>
         </section>
       )}

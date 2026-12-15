@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { CmsImage } from './cms-image';
-import { EMPLOYMENT_TYPE_LABELS, POST_TYPE_LABELS, type CareerMeta, type IntroLayout, type LeadWidth, type PublicBrand, type PublicPortfolioItem, type PublicPost } from './types';
+import { EMPLOYMENT_TYPE_LABELS, POST_TYPE_LABELS, type BodyLayout, type CareerMeta, type IntroLayout, type LeadWidth, type PublicBrand, type PublicPortfolioItem, type PublicPost } from './types';
 
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '';
@@ -71,6 +71,16 @@ export function PageIntro({
 }
 
 /** 콘텐츠 없음 — 가짜 데이터 대신 정돈된 빈 상태 */
+/** 본문 위치 → 12칸 그리드 클래스. default 면 페이지 원래 클래스 */
+export function bodyCols(layout: BodyLayout | undefined, fallback: string): string {
+  switch (layout) {
+    case 'left': return 'col-span-12 max-w-3xl md:col-span-9';
+    case 'center': return 'col-span-12 mx-auto w-full max-w-3xl md:col-span-10 md:col-start-2';
+    case 'wide': return 'col-span-12';
+    default: return fallback;
+  }
+}
+
 export function EmptyBlock({ title, body, invert, className }: { title: string; body?: string; invert?: boolean; className?: string }) {
   return (
     <div className={cn('flex flex-col items-start gap-3 border-t py-14 md:py-20', invert ? 'border-white/15' : 'border-gray-200', className)}>

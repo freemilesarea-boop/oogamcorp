@@ -17,6 +17,7 @@ import { ImageField, PreviewButton, RevisionHistory } from './cms-widgets';
 import { cleanImages, GalleryField, type GalleryItem } from './gallery-field';
 import { fmtDateTime, nn, PublishedLockNotice, StatusBadge, useCmsMutation, useCmsPerms, WorkflowActions } from './shared';
 import { EMPLOYMENT_TYPES, POST_TYPE_LABELS, type Post, type PostType } from './types';
+import { MarkdownEditor } from './markdown-editor';
 
 const TYPES: PostType[] = ['NEWS', 'INSIGHT', 'CAREER'];
 
@@ -130,7 +131,7 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
               </fieldset>
             )}
             <Field label="본문 (마크다운)" htmlFor="po-body">
-              <Textarea id="po-body" rows={16} maxLength={50000} className="font-mono text-[13px] leading-relaxed" value={f.body} onChange={set('body')} />
+              <MarkdownEditor id="po-body" rows={16} maxLength={50000} value={f.body} onChange={(v) => setF((x) => ({ ...x, body: v }))} />
             </Field>
             <ImageField id="po-cover" label="커버 이미지" value={f.coverImageUrl} onChange={(v) => setF((x) => ({ ...x, coverImageUrl: v }))} />
             <GalleryField

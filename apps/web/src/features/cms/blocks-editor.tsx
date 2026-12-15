@@ -16,6 +16,7 @@ import {
 } from './block-defs';
 import { ImageField } from './cms-widgets';
 import { GalleryField, type GalleryItem } from './gallery-field';
+import { MarkdownEditor } from './markdown-editor';
 
 type Obj = Record<string, unknown>;
 
@@ -72,7 +73,9 @@ function BlockFieldEditor({ f, value, onChange, path, disabled }: { f: BlockFiel
     case 'markdown':
       return (
         <Field label={f.label} htmlFor={id} hint={f.hint ?? (f.kind === 'markdown' ? '# 제목, - 목록, **굵게**, [링크](https://...) 지원' : undefined)}>
-          <Textarea id={id} disabled={disabled} rows={f.kind === 'markdown' ? 6 : 3} maxLength={f.max} className={f.kind === 'markdown' ? 'font-mono text-[13px]' : undefined} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />
+          {f.kind === 'markdown'
+            ? <MarkdownEditor id={id} disabled={disabled} rows={8} maxLength={f.max} value={(value as string) ?? ''} onChange={onChange} />
+            : <Textarea id={id} disabled={disabled} rows={3} maxLength={f.max} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />}
         </Field>
       );
     case 'items': {

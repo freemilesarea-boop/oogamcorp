@@ -113,3 +113,14 @@ describe('page-schemas — 페이지 상단 배치', () => {
     }
   });
 });
+
+describe('page-schemas — 본문 위치·정렬', () => {
+  it('본문 위치·글 정렬은 정해진 값만 받는다', () => {
+    for (const key of ['about', 'business', 'careers', 'contact', 'privacy', 'terms']) {
+      expect(() => validatePageContent(key, { body: '![사진](https://example.com/a.webp) {오른쪽}\n\n::: 가운데\n글\n:::', bodyLayout: 'center', bodyAlign: 'justify' })).not.toThrow();
+      expect(() => validatePageContent(key, { bodyLayout: 'left', bodyAlign: 'right' })).not.toThrow();
+      expect(() => validatePageContent(key, { bodyLayout: 'top' })).toThrow(BadRequestException);
+      expect(() => validatePageContent(key, { bodyAlign: 'middle' })).toThrow(BadRequestException);
+    }
+  });
+});

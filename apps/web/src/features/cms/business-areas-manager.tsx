@@ -13,6 +13,7 @@ import { ImageField, PreviewButton, RevisionHistory } from './cms-widgets';
 import { cleanImages, GalleryField, type GalleryItem } from './gallery-field';
 import { PublishedLockNotice, StatusBadge, useCmsMutation, useCmsPerms, WorkflowActions, nn } from './shared';
 import type { BusinessArea } from './types';
+import { MarkdownEditor } from './markdown-editor';
 
 const KEYS = ['title', 'slug', 'subtitle', 'summary', 'body', 'imageUrl', 'highlights', 'ctaLabel', 'ctaHref', 'seoTitle', 'seoDescription'] as const;
 type Form = Record<(typeof KEYS)[number], string>;
@@ -77,7 +78,7 @@ function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; o
           </div>
           <div className="sm:col-span-2">
             <Field label="상세 본문 (마크다운)" htmlFor="a-body" hint="# 제목, - 목록, **굵게**, [링크](https://...) 지원. HTML·스크립트는 표시되지 않습니다.">
-              <Textarea id="a-body" rows={10} maxLength={20000} className="font-mono text-[13px]" value={form.body} onChange={set('body')} disabled={locked} />
+              <MarkdownEditor id="a-body" rows={10} maxLength={20000} value={form.body} onChange={(v) => setForm((f) => ({ ...f, body: v }))} disabled={locked} />
             </Field>
           </div>
           <div className="sm:col-span-2">

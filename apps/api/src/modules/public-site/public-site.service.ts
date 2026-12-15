@@ -145,26 +145,30 @@ export class PublicSiteService {
         where: opts?.preview ? { organizationId: orgId } : { organizationId: orgId, status: 'PUBLISHED' },
         select: { publishedContent: true, content: !!opts?.preview, ogImageUrl: true },
       }),
-      this.prisma.brand.findMany({ where: live, select: { logoUrl: true, imageUrl: true, images: true } }),
-      this.prisma.portfolioItem.findMany({ where: live, select: { imageUrl: true, images: true } }),
+      this.prisma.brand.findMany({ where: live, select: { logoUrl: true, imageUrl: true, images: true, description: true } }),
+      this.prisma.portfolioItem.findMany({ where: live, select: { imageUrl: true, images: true, body: true } }),
       this.prisma.websitePost.findMany({ where: live, select: { coverImageUrl: true, images: true }, take: 5000 }),
-      this.prisma.businessArea.findMany({ where: live, select: { imageUrl: true, images: true } }),
+      this.prisma.businessArea.findMany({ where: live, select: { imageUrl: true, images: true, body: true } }),
     ]);
     const used = new Set<string>();
     const add = (u: string | null | undefined) => u && used.add(u);
     for (const p of pages) {
       add(p.ogImageUrl);
       const json = JSON.stringify(opts?.preview ? (p as { content?: unknown }).content ?? null : p.publishedContent ?? null);
-      for (const m of json.match(/https?:\/\/[^"\s\\]+/g) ?? []) used.add(m);
+      for (const m of json.match(/https?:\/\/[^"\s\\)]+/g) ?? []) used.add(m);
     }
     // 추가 이미지(갤러리) [{ url, … }]
     const addImages = (v: unknown) => {
       if (Array.isArray(v)) for (const x of v) if (x && typeof x === 'object' && typeof (x as { url?: unknown }).url === 'string') add((x as { url: string }).url);
     };
-    for (const b of brands) { add(b.logoUrl); add(b.imageUrl); addImages(b.images); }
-    for (const i of items) { add(i.imageUrl); addImages(i.images); }
+    // 본문(마크다운) 속 그림 ![설명](주소)
+    const addText = (t: string | null | undefined) => {
+      for (const m of t?.match(/https?:\/\/[^"\s\\)]+/g) ?? []) used.add(m);
+    };
+    for (const b of brands) { add(b.logoUrl); add(b.imageUrl); addImages(b.images); addText(b.description); }
+    for (const i of items) { add(i.imageUrl); addImages(i.images); addText(i.body); }
     for (const p of posts) { add(p.coverImageUrl); addImages(p.images); }
-    for (const a of areas) { add(a.imageUrl); addImages(a.images); }
+    for (const a of areas) { add(a.imageUrl); addImages(a.images); addText(a.body); }
     const out: Record<string, { alt: string | null; width: number; height: number }> = {};
     for (const m of media) if (used.has(m.url)) out[m.url] = { alt: m.alt, width: m.width, height: m.height };
     return out;

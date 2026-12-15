@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { PageBlocks } from '@/components/site/blocks';
 import { getPage, seoMetadata } from '@/components/site/data';
 import { Markdown } from '@/components/site/markdown';
-import { CmsImage, PageIntro, SectionLabel, Unavailable } from '@/components/site/ui';
+import { bodyCols, CmsImage, PageIntro, SectionLabel, Unavailable } from '@/components/site/ui';
 
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -33,8 +33,8 @@ export default async function AboutPage() {
       {page.content.body && (
         <section className="py-20 md:py-32">
           <div className="container-site grid grid-cols-12 gap-x-6">
-            <div className="col-span-12 mb-10 md:col-span-3 md:mb-0"><SectionLabel index="01">Who we are</SectionLabel></div>
-            <Markdown source={page.content.body} size="lg" className="col-span-12 max-w-3xl md:col-span-8" />
+            <div className={page.content.bodyLayout && page.content.bodyLayout !== 'default' ? 'col-span-12 mb-10' : 'col-span-12 mb-10 md:col-span-3 md:mb-0'}><SectionLabel index="01">Who we are</SectionLabel></div>
+            <Markdown source={page.content.body} size="lg" align={page.content.bodyAlign} className={bodyCols(page.content.bodyLayout, 'col-span-12 max-w-3xl md:col-span-8')} />
           </div>
         </section>
       )}

@@ -66,7 +66,13 @@ export const BLOCK_FIELDS: Record<(typeof CMS_BLOCK_TYPES)[number], Fields> = {
   spacer: { size: en(CMS_SPACER_SIZES), divider: bool },
 };
 const blocks = (key: string): Spec => ({ t: 'blocks', placements: CMS_PAGE_PLACEMENTS[key] ?? [] });
-const generic: Fields = { heading: s(200), body: s(20_000) };
+const generic: Fields = {
+  heading: s(200), body: s(20_000),
+  /** 본문 위치: default(페이지 기본) · left(왼쪽부터) · center(가운데) · wide(넓게) */
+  bodyLayout: en(['default', 'left', 'center', 'wide']),
+  /** 본문 글 정렬 */
+  bodyAlign: en(['left', 'center', 'right', 'justify']),
+};
 const area: Fields = { key: s(40), title: s(120), body: s(1000) };
 /** 페이지 상단(라벨·제목·리드 문구) */
 const intro: Fields = {
