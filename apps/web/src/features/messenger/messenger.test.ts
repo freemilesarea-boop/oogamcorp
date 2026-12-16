@@ -85,3 +85,20 @@ describe('messenger optimistic send cache', () => {
     expect(removeFromPages(withTemp, 'tmp-2')!.pages[0].items.map((m) => m.id)).toEqual(['a', 'b']);
   });
 });
+
+describe('메신저 사진 보기 목록', async () => {
+  const { collectImages } = await import('./image-viewer');
+  const base = { roomId: 'r', parentId: null, body: '', mentions: [], mentionAll: false, editedAt: null, mine: false, reactions: [], replyCount: 0, pinned: false, system: false, link: null } as unknown as import('./api').ChatMessage;
+  const att = (id: string, mime: string, downloadable = true) => ({ id, originalName: `${id}.x`, mimeType: mime, detectedMime: null, size: 1, downloadable, url: `/api/v1/files/${id}/download` });
+  it('보낸 순서대로 사진만 모은다 (삭제·보내는 중·문서·SVG·검사 대기 제외)', () => {
+    const list = collectImages([
+      { ...base, id: 'm1', createdAt: '2026-12-16T01:00:00Z', author: { id: 'u', name: '김대표', avatarUrl: null }, attachments: [att('a', 'image/png'), att('doc', 'application/pdf'), att('b', 'image/jpeg')] },
+      { ...base, id: 'm2', createdAt: '2026-12-16T02:00:00Z', author: null, deleted: true, attachments: [att('c', 'image/png')] },
+      { ...base, id: 'm3', createdAt: '2026-12-16T03:00:00Z', author: null, pending: true, attachments: [att('d', 'image/png')] },
+      { ...base, id: 'm4', createdAt: '2026-12-16T04:00:00Z', author: null, attachments: [att('svg', 'image/svg+xml'), att('wait', 'image/png', false), att('e', 'image/webp')] },
+    ] as never);
+    expect(list.map((x) => x.id)).toEqual(['a', 'b', 'e']);
+    expect(list[0].caption).toMatch(/^김대표 · /);
+    expect(list[2].caption).toMatch(/^알 수 없음 · /);
+  });
+});
