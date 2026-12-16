@@ -82,8 +82,19 @@ const intro: Fields = {
   /** 설명글 너비 */
   leadWidth: en(['narrow', 'normal', 'wide']),
 };
-/** 홈 섹션 공통 문구 */
-const section: Spec = { t: 'obj', fields: { label: s(80), heading: s(200), linkLabel: s(60), emptyTitle: s(200), emptyBody: s(500) } };
+/** 섹션 공통 문구·표시 설정 (홈 섹션, 하위 페이지 고정 섹션) */
+const section: Spec = {
+  t: 'obj',
+  fields: {
+    label: s(80), heading: s(200), description: s(1000), linkLabel: s(60), linkHref: link, emptyTitle: s(200), emptyBody: s(500),
+    /** 섹션 번호(01, 02…) 숨기기 */
+    hideIndex: bool,
+    /** 전체 보기 링크 숨기기 */
+    hideLink: bool,
+    /** 섹션 숨기기 (하위 페이지 고정 섹션) */
+    hidden: bool,
+  },
+};
 
 /** 홈 섹션 (표시 여부·순서 관리 대상) */
 export const HOME_SECTION_KEYS = ['hero', 'intro', 'business', 'brands', 'featured', 'news', 'cta'] as const;
@@ -93,14 +104,14 @@ const HOME_SECTION_KEY_RE = new RegExp(`^(${HOME_SECTION_KEYS.join('|')}|${HOME_
 export const PAGE_SCHEMAS: Record<string, Fields> = {
   home: {
     hero: { t: 'obj', fields: { eyebrow: s(80), title: s(200), lines: { t: 'strs', max: 120, maxItems: 6 }, ctaLabel: s(60), ctaHref: link, imageUrl: link } },
-    intro: { t: 'obj', fields: { label: s(80), heading: s(200), body: s(3000), linkLabel: s(60), linkHref: link, imageUrl: link } },
+    intro: { t: 'obj', fields: { label: s(80), heading: s(200), body: s(3000), linkLabel: s(60), linkHref: link, imageUrl: link, hideIndex: bool } },
     /** (구) 사업 영역 목록 — 사업 영역 관리(business_areas)에 게시된 항목이 있으면 그것을 우선 사용 */
     business: { t: 'list', maxItems: 6, item: area },
     businessSection: section,
     brandsSection: section,
     featuredSection: section,
     newsSection: section,
-    cta: { t: 'obj', fields: { label: s(80), heading: s(200), href: link } },
+    cta: { t: 'obj', fields: { label: s(80), heading: s(200), buttonLabel: s(60), href: link, hideIndex: bool } },
     /** 섹션 표시 여부와 순서 (없으면 기본 순서로 모두 표시) */
     sections: {
       t: 'list', maxItems: HOME_SECTION_KEYS.length + CMS_MAX_BLOCKS,
@@ -109,12 +120,12 @@ export const PAGE_SCHEMAS: Record<string, Fields> = {
     /** 페이지 빌더 블록 — 위치는 sections 목록의 'block:<id>' 로 정한다 (목록에 없으면 맨 아래) */
     blocks: blocks('home'),
   },
-  about: { ...generic, ...intro, imageUrl: link, values: { t: 'list', maxItems: 12, item: { title: s(120), body: s(1000) } }, blocks: blocks('about') },
-  business: { ...generic, ...intro, areas: { t: 'list', maxItems: 12, item: area }, blocks: blocks('business') },
+  about: { ...generic, ...intro, bodySection: section, valuesSection: section, imageUrl: link, values: { t: 'list', maxItems: 12, item: { title: s(120), body: s(1000) } }, blocks: blocks('about') },
+  business: { ...generic, ...intro, bodySection: section, areasSection: section, ctaSection: section, areas: { t: 'list', maxItems: 12, item: area }, blocks: blocks('business') },
   brands: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('brands') },
   portfolio: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('portfolio') },
   news: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('news') },
-  careers: { ...generic, ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('careers') },
+  careers: { ...generic, ...intro, bodySection: section, listSection: section, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('careers') },
   contact: { ...generic, ...intro, email: s(254), phone: s(40), address: s(300), blocks: blocks('contact') },
   privacy: { ...generic, effectiveDate: s(40), blocks: blocks('privacy') },
   terms: { ...generic, effectiveDate: s(40), blocks: blocks('terms') },

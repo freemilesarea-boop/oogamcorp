@@ -124,3 +124,29 @@ describe('page-schemas — 본문 위치·정렬', () => {
     }
   });
 });
+
+describe('page-schemas — 섹션 문구·표시 설정', () => {
+  it('홈 섹션 설명글·링크·번호/링크 숨기기를 저장할 수 있다', () => {
+    ok('home', {
+      brandsSection: { label: 'Our Work', heading: 'OOGAM이 하는 일', description: '설명', linkLabel: '전체', linkHref: '/brands', hideIndex: true, hideLink: false },
+      intro: { label: 'Story', hideIndex: true },
+      cta: { label: 'Partnership', buttonLabel: '파트너십 문의', href: '/contact', hideIndex: true },
+    });
+  });
+
+  it('하위 페이지 고정 섹션(본문 라벨·카드 목록·문의 띠·가치·공고) 문구를 저장할 수 있다', () => {
+    ok('business', {
+      bodySection: { label: 'Business Areas', hideIndex: false },
+      areasSection: { label: 'What We Do', heading: '사업 영역', description: '설명' },
+      ctaSection: { heading: '함께해요', linkLabel: '문의', linkHref: '/contact', hidden: false },
+    });
+    ok('about', { bodySection: { label: 'Who we are' }, valuesSection: { label: 'Values', hidden: true } });
+    ok('careers', { bodySection: { label: 'Culture' }, listSection: { label: 'Open Positions' } });
+  });
+
+  it('잘못된 링크와 정의되지 않은 필드는 거부한다', () => {
+    bad('business', { ctaSection: { linkHref: 'javascript:alert(1)' } }, /./);
+    bad('business', { bodySection: { color: 'red' } }, /./);
+    bad('brands', { bodySection: { label: 'x' } }, /./);
+  });
+});

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost, apiPut } from '@/lib/api';
 import { ErrorState, LoadingRows, PageHeader } from '@/components/admin/states';
 import { BusinessGrid, HomeSections, toAreaCards } from '@/components/site/home-sections';
+import { LabeledBody } from '@/components/site/labeled-body';
 import { Markdown } from '@/components/site/markdown';
 import { SiteFooter } from '@/components/site/site-footer';
 import type { GenericContent, HomeContent, SiteSettings } from '@/components/site/types';
@@ -88,7 +89,7 @@ function FieldEditor({ def, value, onChange, path, disabled }: { def: FieldDef; 
     case 'bool':
       return (
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="size-4 accent-foreground" disabled={disabled} checked={value !== false} onChange={(e) => onChange(e.target.checked)} />
+          <input type="checkbox" className="size-4 accent-foreground" disabled={disabled} checked={typeof value === 'boolean' ? value : (def.defaultValue ?? true)} onChange={(e) => onChange(e.target.checked)} />
           {def.label}
         </label>
       );
@@ -112,7 +113,7 @@ function FieldEditor({ def, value, onChange, path, disabled }: { def: FieldDef; 
     case 'link':
       return (
         <Field label={def.label} htmlFor={id} hint={def.type === 'link' ? (def.hint ?? '/로 시작하는 내부 경로 또는 https:// 주소') : def.hint}>
-          <Input id={id} disabled={disabled} maxLength={def.type === 'text' ? def.max : 1000} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />
+          <Input id={id} disabled={disabled} placeholder={def.placeholder} maxLength={def.type === 'text' ? def.max : 1000} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />
         </Field>
       );
     case 'textarea':
@@ -121,7 +122,7 @@ function FieldEditor({ def, value, onChange, path, disabled }: { def: FieldDef; 
         <Field label={def.label} htmlFor={id} hint={def.hint ?? (def.type === 'markdown' ? '# 제목, - 목록, **굵게**, [링크](https://...) 지원' : undefined)}>
           {def.type === 'markdown'
             ? <MarkdownEditor id={id} disabled={disabled} rows={12} maxLength={def.max} value={(value as string) ?? ''} onChange={onChange} />
-            : <Textarea id={id} disabled={disabled} rows={3} maxLength={def.max} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />}
+            : <Textarea id={id} disabled={disabled} rows={3} placeholder={def.placeholder} maxLength={def.max} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />}
         </Field>
       );
     case 'lines':
@@ -178,6 +179,9 @@ function FieldEditor({ def, value, onChange, path, disabled }: { def: FieldDef; 
   }
 }
 
+/** 본문 왼쪽 기본 라벨 (공개 페이지와 동일) */
+const BODY_LABELS: Record<string, string | undefined> = { about: 'Who we are', business: 'Business Areas' };
+
 /** 미리보기에서 데이터로 채워지는 기본 구성 요소 자리 */
 function PartPlaceholder({ label }: { label: string }) {
   return (
@@ -210,12 +214,21 @@ function DraftPreview({ pageKey, content, title }: { pageKey: string; content: O
             </>
           );
         case 'body':
-          return c.body ? <div className="container-site py-16"><Markdown source={c.body} /></div> : null;
+          // 공개 페이지와 같이 본문 왼쪽 라벨 포함
+          return c.body ? (
+            <LabeledBody
+              content={c}
+              defaultLabel={BODY_LABELS[pageKey]}
+              index={c.bodySection?.hideIndex ? undefined : '01'}
+              noLabelCols="col-span-12 max-w-3xl md:col-span-8 md:col-start-4"
+            />
+          ) : null;
         case 'values':
         case 'list':
           if (pageKey === 'about' || pageKey === 'business') {
             const cards = toAreaCards(c.areas ?? c.values);
-            if (cards.length) return <BusinessGrid areas={cards} withLink={false} />;
+            const text = pageKey === 'business' ? c.areasSection : c.valuesSection;
+            if (cards.length && !text?.hidden) return <BusinessGrid areas={cards} withLink={false} text={text} index={c.body ? '02' : '01'} defaultLabel={pageKey === 'about' ? 'Values' : c.body ? 'What We Do' : 'Business Areas'} />;
           }
           return <PartPlaceholder label={label} />;
         default:

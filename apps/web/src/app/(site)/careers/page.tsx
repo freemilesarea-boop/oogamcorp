@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { PageBlocks } from '@/components/site/blocks';
 import Link from 'next/link';
 import { getPage, getPosts, seoMetadata } from '@/components/site/data';
-import { Markdown } from '@/components/site/markdown';
-import { bodyCols, CareerMetaList, EmptyBlock, isClosed, PageIntro, postHref, SectionLabel, Unavailable } from '@/components/site/ui';
+import { counter, LabeledBody } from '@/components/site/labeled-body';
+import { CareerMetaList, EmptyBlock, isClosed, PageIntro, postHref, SectionLabel, Unavailable } from '@/components/site/ui';
 
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -13,21 +13,22 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CareersPage() {
   const [page, jobs] = await Promise.all([getPage('careers'), getPosts('CAREER', 1, 50)]);
+  const c = page?.content;
+  const idx = counter();
+  // 채용 본문은 기본 라벨 없음 — CMS '본문 왼쪽 라벨'을 적으면 번호와 함께 표시
+  const bodyIndex = c?.body && c.bodySection?.label && !c.bodySection.hidden ? idx(c.bodySection.hideIndex) : undefined;
+  const list = c?.listSection;
   return (
     <>
       <PageIntro label={page?.content.label || 'Careers'} title={page?.content.heading || 'Careers'} lead={page?.content.lead} layout={page?.content} />
       <PageBlocks pageKey="careers" content={page?.content} at="afterIntro" />
-      {page?.content.body && (
-        <section className="py-16 md:py-24">
-          <div className="container-site grid grid-cols-12 gap-x-6">
-            <Markdown source={page.content.body} size="lg" align={page.content.bodyAlign} className={bodyCols(page.content.bodyLayout, 'col-span-12 max-w-3xl md:col-span-8 md:col-start-4')} />
-          </div>
-        </section>
-      )}
+      <LabeledBody content={page?.content} index={bodyIndex} className="py-16 md:py-24" noLabelCols="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />
       <PageBlocks pageKey="careers" content={page?.content} at="afterBody" />
       <section className="border-t border-gray-150 py-16 md:py-24">
         <div className="container-site">
-          <SectionLabel index="01" className="mb-10">Open Positions</SectionLabel>
+          <SectionLabel index={idx(list?.hideIndex)} className={list?.heading || list?.description ? 'mb-6' : 'mb-10'}>{list?.label || 'Open Positions'}</SectionLabel>
+          {list?.heading && <h2 className="mb-6 text-[clamp(1.75rem,3.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.04em]">{list.heading}</h2>}
+          {list?.description && <p className="mb-10 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600">{list.description}</p>}
           {jobs === null ? (
             <Unavailable />
           ) : jobs.items.length === 0 ? (

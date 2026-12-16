@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { PageBlocks } from '@/components/site/blocks';
 import { getPage, seoMetadata } from '@/components/site/data';
-import { Markdown } from '@/components/site/markdown';
-import { bodyCols, CmsImage, PageIntro, SectionLabel, Unavailable } from '@/components/site/ui';
+import { counter, LabeledBody } from '@/components/site/labeled-body';
+import { CmsImage, PageIntro, SectionLabel, Unavailable } from '@/components/site/ui';
 
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -21,6 +21,10 @@ export default async function AboutPage() {
     );
   }
   const values = (page.content.values ?? []).filter((v) => v.title);
+  const c = page.content;
+  const idx = counter();
+  const bodyIndex = c.body && !c.bodySection?.hidden ? idx(c.bodySection?.hideIndex) : undefined;
+  const vs = c.valuesSection;
   return (
     <>
       <PageIntro label={page.content.label || 'About'} title={page.content.heading || page.title} lead={page.content.lead} layout={page.content} />
@@ -30,19 +34,14 @@ export default async function AboutPage() {
         </div>
       )}
       <PageBlocks pageKey="about" content={page.content} at="afterIntro" />
-      {page.content.body && (
-        <section className="py-20 md:py-32">
-          <div className="container-site grid grid-cols-12 gap-x-6">
-            <div className={page.content.bodyLayout && page.content.bodyLayout !== 'default' ? 'col-span-12 mb-10' : 'col-span-12 mb-10 md:col-span-3 md:mb-0'}><SectionLabel index="01">Who we are</SectionLabel></div>
-            <Markdown source={page.content.body} size="lg" align={page.content.bodyAlign} className={bodyCols(page.content.bodyLayout, 'col-span-12 max-w-3xl md:col-span-8')} />
-          </div>
-        </section>
-      )}
+      <LabeledBody content={page.content} defaultLabel="Who we are" index={bodyIndex} className="py-20 md:py-32" noLabelCols="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />
       <PageBlocks pageKey="about" content={page.content} at="afterBody" />
-      {values.length > 0 && (
+      {values.length > 0 && !vs?.hidden && (
         <section className="border-t border-gray-150 py-20 md:py-32">
           <div className="container-site">
-            <SectionLabel index="02" className="mb-14">Values</SectionLabel>
+            <SectionLabel index={idx(vs?.hideIndex)} className={vs?.heading || vs?.description ? 'mb-6' : 'mb-14'}>{vs?.label || 'Values'}</SectionLabel>
+            {vs?.heading && <h2 className="mb-6 text-[clamp(1.75rem,3.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.04em]">{vs.heading}</h2>}
+            {vs?.description && <p className="mb-14 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600">{vs.description}</p>}
             <ol className="grid grid-cols-1 gap-px bg-gray-200 md:grid-cols-2 lg:grid-cols-3">
               {values.map((v, i) => (
                 <li key={i} className="bg-paper p-8 md:p-10">
