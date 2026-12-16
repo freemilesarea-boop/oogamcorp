@@ -130,6 +130,7 @@ const WORKSPACE_ADMIN_PATHS = [
   // 11단계: 목표·성과 관리(OKR)
   /^\/admin\/goals(\/|$)/,
   /^\/admin\/work-reports(\/|$)/,
+  /^\/admin\/meetings(\/|$)/,
   // 11단계: 회의실·장비 예약
   /^\/admin\/reservations(\/|$)/,
   // 11단계: 사내 설문·투표
@@ -141,6 +142,7 @@ const WORKSPACE_API_PATHS = [
   /^\/api\/v1\/(announcements|audit-logs|calendar|comments|dashboard|databases|departments|directory|documents|employees|files|integrations|messenger|projects|reports|search|settings|tasks|workspaces)(\/|$)/,
   /^\/api\/v1\/goals(\/|$)/,
   /^\/api\/v1\/work-reports(\/|$)/,
+  /^\/api\/v1\/meeting-notes(\/|$)/,
   // 11단계: 회의실·장비 예약
   /^\/api\/v1\/reservations(\/|$)/,
   // 11단계: 사내 설문·투표 (크론 /api/v1/surveys/cron 포함)

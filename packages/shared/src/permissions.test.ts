@@ -41,6 +41,12 @@ describe('default role permissions', () => {
     for (const role of ['OWNER', 'EXECUTIVE', 'MANAGER'] as const) expect(DEFAULT_ROLE_PERMISSIONS[role]).toContain('workreports.read_all');
     expect(DEFAULT_ROLE_PERMISSIONS.EMPLOYEE).not.toContain('workreports.read_all');
   });
+  it('meetings: staff write; only OWNER reads attendee-only minutes of others', () => {
+    for (const role of ['OWNER', 'EXECUTIVE', 'MANAGER', 'EMPLOYEE'] as const) expect(DEFAULT_ROLE_PERMISSIONS[role]).toContain('meetings.write');
+    expect(DEFAULT_ROLE_PERMISSIONS.GUEST).not.toContain('meetings.write');
+    expect(DEFAULT_ROLE_PERMISSIONS.OWNER).toContain('meetings.read_all');
+    expect(DEFAULT_ROLE_PERMISSIONS.EXECUTIVE).not.toContain('meetings.read_all');
+  });
   it('only references defined permission keys', () => {
     for (const perms of Object.values(DEFAULT_ROLE_PERMISSIONS)) {
       for (const p of perms) expect(PERMISSION_KEYS).toContain(p);
