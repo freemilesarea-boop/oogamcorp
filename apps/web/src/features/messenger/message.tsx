@@ -1,12 +1,12 @@
 'use client';
 import { Bell, CheckSquare, Copy, Download, FileText, Link2, MessageSquare, MoreHorizontal, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/ui/misc';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import type { ChatMessage, RoomDetail } from './api';
+import type { Attachment, ChatMessage, RoomDetail } from './api';
 import { formatBytes, internalLinkLabel, timeLabel, tokenize } from './format';
 
 export const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '🙏', '✅'];
@@ -52,26 +52,57 @@ export function MessageBody({ m, members }: { m: ChatMessage; members: { id: str
   );
 }
 
+/** 사진 보기 열기 — 방(또는 스레드)에 있는 사진을 모아 넘겨 볼 수 있게 MessageList 가 제공한다 */
+export const ImageViewerContext = createContext<((attachmentId: string) => void) | null>(null);
+
+export function isImageAttachment(a: Attachment): boolean {
+  const mime = a.detectedMime ?? a.mimeType;
+  return mime.startsWith('image/') && mime !== 'image/svg+xml' && a.downloadable;
+}
+
 function Attachments({ m }: { m: ChatMessage }) {
+  const openViewer = useContext(ImageViewerContext);
   if (!m.attachments.length) return null;
+  const images = m.attachments.filter(isImageAttachment);
+  const files = m.attachments.filter((a) => !isImageAttachment(a));
+  const multi = images.length > 1;
   return (
-    <div className="mt-1.5 flex flex-wrap gap-2">
-      {m.attachments.map((a) => {
-        const image = (a.detectedMime ?? a.mimeType).startsWith('image/') && a.downloadable;
-        return image ? (
-          <a key={a.id} href={a.url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-md border border-border">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={a.url} alt={a.originalName} className="max-h-56 max-w-[min(320px,70vw)] object-contain" loading="lazy" />
-          </a>
-        ) : (
-          <a key={a.id} href={a.downloadable ? a.url : undefined} className={cn('flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm', a.downloadable ? 'hover:bg-muted' : 'opacity-60')} download={a.originalName}>
-            <FileText className="size-4 shrink-0 text-muted-foreground" />
-            <span className="max-w-[220px] truncate">{a.originalName}</span>
-            <span className="text-xs text-muted-foreground">{formatBytes(a.size)}</span>
-            {a.downloadable ? <Download className="size-3.5 text-muted-foreground" /> : <span className="text-xs">검사 대기</span>}
-          </a>
-        );
-      })}
+    <div className="mt-1.5 space-y-2">
+      {images.length > 0 && (
+        <div className={cn(multi ? 'grid max-w-[min(360px,80vw)] gap-1' : 'flex', multi && (images.length === 2 || images.length === 4 ? 'grid-cols-2' : 'grid-cols-3'))}>
+          {images.map((a) => {
+            const img = (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={a.url}
+                alt={a.originalName}
+                loading="lazy"
+                className={multi ? 'aspect-square size-full object-cover' : 'max-h-56 max-w-[min(320px,70vw)] object-contain'}
+              />
+            );
+            const cls = 'block overflow-hidden rounded-md border border-border transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent';
+            return openViewer ? (
+              <button key={a.id} type="button" className={cls} onClick={() => openViewer(a.id)} aria-label={`사진 크게 보기: ${a.originalName}`} data-chat-image={a.id}>
+                {img}
+              </button>
+            ) : (
+              <a key={a.id} href={a.url} target="_blank" rel="noopener noreferrer" className={cls}>{img}</a>
+            );
+          })}
+        </div>
+      )}
+      {files.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {files.map((a) => (
+            <a key={a.id} href={a.downloadable ? a.url : undefined} className={cn('flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm', a.downloadable ? 'hover:bg-muted' : 'opacity-60')} download={a.originalName}>
+              <FileText className="size-4 shrink-0 text-muted-foreground" />
+              <span className="max-w-[220px] truncate">{a.originalName}</span>
+              <span className="text-xs text-muted-foreground">{formatBytes(a.size)}</span>
+              {a.downloadable ? <Download className="size-3.5 text-muted-foreground" /> : <span className="text-xs">검사 대기</span>}
+            </a>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

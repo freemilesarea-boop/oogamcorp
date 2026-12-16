@@ -17,6 +17,7 @@ import {
 import { Composer, type ComposerSubmit } from './composer';
 import { RoomSettingsDialog, TaskDialog } from './dialogs';
 import { dayLabel, timeLabel } from './format';
+import { ImageViewerProvider } from './image-viewer';
 import { MessageItem, type MessageActions } from './message';
 
 type Panel = { kind: 'thread'; id: string } | { kind: 'members' } | { kind: 'pins' } | { kind: 'search' } | null;
@@ -210,6 +211,7 @@ function MessageList({ room, focusMessageId, onThread }: { room: RoomDetail; foc
 
   if (q.error) return <div className="flex-1 p-6"><ErrorState error={q.error} /></div>;
   return (
+    <ImageViewerProvider messages={messages}>
     <div ref={scroller} onScroll={onScroll} className="flex-1 overflow-y-auto pb-3" role="log" aria-live="polite" aria-label="메시지 목록">
       {q.isLoading && <div className="flex justify-center p-8"><Spinner /></div>}
       {q.isFetchingNextPage && <div className="flex justify-center p-2"><Spinner className="size-3" /></div>}
@@ -255,6 +257,7 @@ function MessageList({ room, focusMessageId, onThread }: { room: RoomDetail; foc
       })}
       {taskDialog}
     </div>
+    </ImageViewerProvider>
   );
 }
 
@@ -329,7 +332,7 @@ function ThreadPanel({ room, messageId, onClose }: { room: RoomDetail; messageId
         {t.error && <div className="p-4"><ErrorState error={t.error} /></div>}
         {!t.data && !t.error && <div className="flex justify-center p-6"><Spinner /></div>}
         {t.data && (
-          <>
+          <ImageViewerProvider messages={[t.data.parent, ...t.data.replies]}>
             <MessageItem m={{ ...t.data.parent, replyCount: 0 }} room={room} compact={false} actions={{ ...actions, onPin: undefined }} canModerate={canModerate} />
             <div className="my-2 flex items-center gap-2 px-4 text-xs text-muted-foreground"><span>답글 {t.data.replies.length}개</span><span className="h-px flex-1 bg-border" /></div>
             {t.data.replies.map((m, i) => editing?.id === m.id ? (
@@ -341,7 +344,7 @@ function ThreadPanel({ room, messageId, onClose }: { room: RoomDetail; messageId
               <MessageItem key={m.id} m={m} room={room} compact={isCompact(t.data!.replies[i - 1], m)} actions={{ ...actions, onPin: undefined }} canModerate={canModerate} />
             ))}
             <div ref={endRef} />
-          </>
+          </ImageViewerProvider>
         )}
       </div>
       {room.canPost && t.data && !t.data.parent.deleted && (
