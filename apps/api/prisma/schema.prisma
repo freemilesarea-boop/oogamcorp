@@ -102,6 +102,7 @@ enum EntityType {
   CHAT_ROOM
   CONTRACT
   ASSET
+  WORK_REPORT
 }
 
 enum DbPropertyType {
@@ -334,34 +335,36 @@ model User {
   updatedAt           DateTime   @updatedAt
   deletedAt           DateTime?
 
-  memberships       Membership[]
-  sessions          Session[]
-  mfaRecoveryCodes  MfaRecoveryCode[]
-  notifications     Notification[]
-  taskAssignments   TaskAssignee[]
-  projectMembers    ProjectMember[]
-  workspaceMembers  WorkspaceMember[]
-  grants            ResourceGrant[]          @relation("GrantUser")
-  eventAttendees    EventAttendee[]
-  calendarFeed      CalendarFeed?
-  externalCalendars ExternalCalendar[]
-  googleCalendar    GoogleCalendarLink?
-  googleEventLinks  GoogleEventLink[]
-  approvalSteps     ApprovalStep[]
-  chatMemberships   ChatMember[]
-  chatMessages      ChatMessage[]
-  chatReactions     ChatReaction[]
-  chatPresence      ChatPresence?
-  pushSubscriptions PushSubscription[]
-  notificationPrefs NotificationPreference[]
-  leaveRequests     LeaveRequest[]
-  leaveLedger       LeaveLedger[]
-  attendance        AttendanceRecord[]
-  attendanceFixes   AttendanceCorrection[]
-  leavePromotions   LeavePromotion[]
-  assignedReports   InboundReport[]          @relation("InboundReportAssignee")
-  bookingsOrganized Booking[]                @relation("BookingOrganizer")
-  bookingAttendance BookingAttendee[]
+  memberships        Membership[]
+  sessions           Session[]
+  mfaRecoveryCodes   MfaRecoveryCode[]
+  notifications      Notification[]
+  taskAssignments    TaskAssignee[]
+  projectMembers     ProjectMember[]
+  workspaceMembers   WorkspaceMember[]
+  grants             ResourceGrant[]          @relation("GrantUser")
+  eventAttendees     EventAttendee[]
+  calendarFeed       CalendarFeed?
+  externalCalendars  ExternalCalendar[]
+  googleCalendar     GoogleCalendarLink?
+  googleEventLinks   GoogleEventLink[]
+  approvalSteps      ApprovalStep[]
+  chatMemberships    ChatMember[]
+  chatMessages       ChatMessage[]
+  chatReactions      ChatReaction[]
+  chatPresence       ChatPresence?
+  pushSubscriptions  PushSubscription[]
+  notificationPrefs  NotificationPreference[]
+  leaveRequests      LeaveRequest[]
+  leaveLedger        LeaveLedger[]
+  attendance         AttendanceRecord[]
+  attendanceFixes    AttendanceCorrection[]
+  leavePromotions    LeavePromotion[]
+  assignedReports    InboundReport[]          @relation("InboundReportAssignee")
+  bookingsOrganized  Booking[]                @relation("BookingOrganizer")
+  bookingAttendance  BookingAttendee[]
+  workReports        WorkReport[]             @relation("WorkReportAuthor")
+  workReportComments WorkReportComment[]      @relation("WorkReportCommentAuthor")
 
   @@index([status])
   // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
@@ -3954,4 +3957,84 @@ model AutomationRun {
   @@index([status, nextAttemptAt])
   @@index([createdAt])
   @@map("automation_runs")
+}
+
+// ─── 업무 보고 (주간·월간) ───────────────────────────────────────────
+enum WorkReportPeriod {
+  WEEKLY
+  MONTHLY
+}
+
+enum WorkReportStatus {
+  DRAFT
+  SUBMITTED
+}
+
+enum WorkMetricDirection {
+  HIGHER
+  LOWER
+}
+
+model WorkReport {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  authorId       String           @db.Uuid
+  period         WorkReportPeriod
+  /// 주간은 월요일, 월간은 1일 (KST 기준 날짜)
+  periodStart    DateTime         @db.Date
+  status         WorkReportStatus @default(DRAFT)
+  title          String?
+  summary        String           @default("")
+  issues         String           @default("")
+  nextPlan       String           @default("")
+  /// [{label,url}]
+  links          Json             @default("[]")
+  submittedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  deletedAt      DateTime?
+
+  author   User                @relation("WorkReportAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  items    WorkReportItem[]
+  comments WorkReportComment[]
+
+  @@unique([authorId, period, periodStart])
+  @@index([organizationId, period, periodStart])
+  @@map("work_reports")
+}
+
+model WorkReportItem {
+  id         String              @id @default(uuid()) @db.Uuid
+  reportId   String              @db.Uuid
+  position   Int                 @default(0)
+  title      String
+  body       String              @default("")
+  metricName String?
+  unit       String?
+  value      Decimal?            @db.Decimal(18, 4)
+  prevValue  Decimal?            @db.Decimal(18, 4)
+  /// 직접 입력한 변화율(%) — 값이 둘 다 있으면 자동 계산값이 우선
+  changePct  Decimal?            @db.Decimal(9, 2)
+  direction  WorkMetricDirection @default(HIGHER)
+  links      Json                @default("[]")
+
+  report WorkReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, position])
+  @@map("work_report_items")
+}
+
+model WorkReportComment {
+  id        String    @id @default(uuid()) @db.Uuid
+  reportId  String    @db.Uuid
+  authorId  String    @db.Uuid
+  body      String
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+
+  report WorkReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  author User       @relation("WorkReportCommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, createdAt])
+  @@map("work_report_comments")
 }

@@ -9,3 +9,4 @@ export * from './goal-progress';
 export * from './depreciation';
 export * from './automations';
 export * from './cms-blocks';
+export * from './work-report';

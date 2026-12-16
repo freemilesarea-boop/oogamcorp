@@ -25,6 +25,7 @@ export const UPLOAD_NEED: Partial<Record<EntityType, Need>> = {
   TRANSACTION: 'edit',
   CONTRACT: 'edit',
   ASSET: 'edit',
+  WORK_REPORT: 'edit',
   BUDGET: 'edit',
   CMS: 'edit',
   USER: 'edit',

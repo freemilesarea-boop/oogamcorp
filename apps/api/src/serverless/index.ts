@@ -66,6 +66,7 @@ import { PublicSiteModule } from '../modules/public-site/public-site.module';
 import { PublicSiteService, type ReadOpts } from '../modules/public-site/public-site.service';
 import { MonitoringModule } from '../modules/monitoring/monitoring.module';
 import { GoalsModule } from '../modules/goals/goals.module';
+import { WorkReportsModule } from '../modules/work-reports/work-reports.module';
 import { ReservationsModule } from '../modules/reservations/reservations.module';
 import { SurveysModule } from '../modules/surveys/surveys.module';
 import { AssetsModule } from '../modules/assets/assets.module';
@@ -135,6 +136,7 @@ class NoQueueModule {}
     MonitoringModule,
     // 11단계: 목표·성과 관리(OKR) — 워크스페이스 기능 (백오피스 여부와 무관)
     GoalsModule,
+    WorkReportsModule,
     // 11단계: 회의실·장비 예약 (워크스페이스 기능)
     ReservationsModule,
     // 11단계: 사내 설문·투표 (워크스페이스 기능)

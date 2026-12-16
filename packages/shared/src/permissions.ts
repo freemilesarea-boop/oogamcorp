@@ -69,6 +69,9 @@ export const PERMISSIONS = {
   // 12단계: 업무 자동화 규칙
   'automations.read': { module: 'automations', label: '업무 자동화 규칙·실행 기록 열람', sensitive: false },
   'automations.manage': { module: 'automations', label: '업무 자동화 규칙 만들기·편집', sensitive: false },
+  // 16단계: 주간·월간 업무 보고
+  'workreports.write': { module: 'workreports', label: '업무 보고(주간·월간) 작성', sensitive: false },
+  'workreports.read_all': { module: 'workreports', label: '전체 업무 보고 열람·코멘트', sensitive: false },
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -78,7 +81,7 @@ const COLLAB: PermissionKey[] = [
   'workspace.access', 'docs.read', 'docs.write', 'databases.read', 'databases.write',
   'projects.read', 'tasks.write', 'calendar.read', 'calendar.write', 'approvals.request',
   'employees.read', 'announcements.read', 'files.read', 'files.write', 'attendance.use',
-  'reservations.read',
+  'reservations.read', 'workreports.write',
 ];
 
 /** 시스템 역할 기본 권한 (시드 시 role_permissions 로 저장되며 이후 관리자 화면에서 변경 가능) */
@@ -98,8 +101,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     'assets.read', 'assets.manage', 'assets.cost',
     'reviews.read', 'reviews.manage', 'reviews.results',
     'automations.read', 'automations.manage',
+    'workreports.read_all',
   ],
-  MANAGER: [...COLLAB, 'docs.share_public', 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read', 'reservations.manage', 'surveys.read', 'surveys.create', 'assets.read', 'reviews.read', 'automations.read'],
+  MANAGER: [...COLLAB, 'docs.share_public', 'projects.write', 'announcements.write', 'cms.read', 'cms.write', 'crm.read', 'crm.write', 'goals.read', 'reservations.manage', 'surveys.read', 'surveys.create', 'assets.read', 'reviews.read', 'automations.read', 'workreports.read_all'],
   EMPLOYEE: [...COLLAB, 'goals.read', 'surveys.read', 'reviews.read'],
   GUEST: ['workspace.access', 'docs.read', 'projects.read', 'announcements.read', 'files.read', 'goals.read', 'reservations.read', 'surveys.read'],
 };

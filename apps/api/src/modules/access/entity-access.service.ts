@@ -215,6 +215,17 @@ export class EntityAccessService {
         if (need === 'edit') return auth.permissions.has('assets.manage');
         return auth.permissions.has('assets.read') || asset.assigneeId === auth.userId;
       }
+      case 'WORK_REPORT': {
+        // 업무 보고 사진·첨부: 작성자 본인은 편집, 전체 열람 권한자는 열람만
+        const r = await this.prisma.workReport.findFirst({
+          where: { id, organizationId: auth.organizationId, deletedAt: null },
+          select: { authorId: true, status: true },
+        });
+        if (!r) return false;
+        if (r.authorId === auth.userId) return auth.permissions.has('workreports.write');
+        // 임시저장(DRAFT)은 작성자만 본다
+        return need === 'view' && r.status === 'SUBMITTED' && auth.permissions.has('workreports.read_all');
+      }
       case 'USER':
       case 'DEPARTMENT':
         return need === 'view' ? auth.permissions.has('employees.read') : auth.permissions.has('employees.manage');
