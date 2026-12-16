@@ -51,6 +51,8 @@ export interface HomeContent {
   sections?: { key: HomeSectionKey | `block:${string}`; visible?: boolean }[];
   /** 페이지 빌더 블록 (blocks-model.ts) */
   blocks?: unknown[];
+  /** 글씨 크기 { 위치 키: 배율 } */
+  textSizes?: Record<string, number>;
 }
 
 export type IntroLayout = 'split' | 'left' | 'center';
@@ -92,6 +94,8 @@ export interface GenericContent {
   listSection?: SectionText;
   /** 페이지 빌더 블록 (blocks-model.ts) — placement 로 위치 지정 */
   blocks?: unknown[];
+  /** 글씨 크기 { 위치 키: 배율 } */
+  textSizes?: Record<string, number>;
 }
 
 /** 추가 이미지(갤러리) 항목 */

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { PageBlocks } from './blocks';
 import { getPage, seoMetadata } from './data';
+import { scaleVar } from './text-size';
 import { Markdown } from './markdown';
 import { bodyCols, formatDate, PageIntro, Unavailable } from './ui';
 
@@ -14,7 +15,7 @@ export async function LegalPage({ pageKey, label, fallbackTitle }: { pageKey: st
   const page = await getPage(pageKey);
   return (
     <>
-      <PageIntro label={label} title={page?.content.heading || page?.title || fallbackTitle} />
+      <PageIntro label={label} title={page?.content.heading || page?.title || fallbackTitle} sizes={page?.content.textSizes} />
       <PageBlocks pageKey={pageKey} content={page?.content} at="afterIntro" />
       <section className="py-16 md:py-24">
         <div className="container-site grid grid-cols-12 gap-x-6">
@@ -23,7 +24,7 @@ export async function LegalPage({ pageKey, label, fallbackTitle }: { pageKey: st
             {page?.publishedAt && <p className="mt-1">최종 게시 {formatDate(page.publishedAt)}</p>}
           </aside>
           <div className={bodyCols(page?.content.bodyLayout, 'col-span-12 max-w-3xl md:col-span-8')}>
-            {page ? <Markdown source={page.content.body} align={page.content.bodyAlign} /> : <Unavailable />}
+            {page ? <Markdown source={page.content.body} align={page.content.bodyAlign} slot="body" style={scaleVar(page.content.textSizes, 'body')} /> : <Unavailable />}
           </div>
         </div>
       </section>

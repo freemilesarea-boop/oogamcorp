@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import {
   CMS_ANCHOR_RE, CMS_BACKGROUNDS, CMS_BLOCK_ID_RE, CMS_BLOCK_TYPES, CMS_BUTTON_STYLES, CMS_CARD_STYLES, CMS_GAPS, CMS_IMAGE_POSITIONS, CMS_IMAGE_SIZES,
-  CMS_MAX_BLOCKS, CMS_MAX_GALLERY_IMAGES, CMS_PADDINGS, CMS_PAGE_PLACEMENTS, CMS_QUOTE_SIZES, CMS_RATIOS, CMS_SPACER_SIZES, CMS_TEXT_ALIGNS, CMS_WIDTHS,
+  CMS_MAX_BLOCKS, CMS_MAX_GALLERY_IMAGES, CMS_MAX_TEXT_SIZES, CMS_TEXT_SIZE_MAX, CMS_TEXT_SIZE_MIN, CMS_TEXT_SLOT_RE, CMS_PADDINGS, CMS_PAGE_PLACEMENTS, CMS_QUOTE_SIZES, CMS_RATIOS, CMS_SPACER_SIZES, CMS_TEXT_ALIGNS, CMS_WIDTHS,
   HOME_BLOCK_KEY_PREFIX, isCmsImageUrl, resolveCmsVideo,
 } from '@oogam/shared';
 
@@ -19,7 +19,9 @@ type Spec =
   | { t: 'obj'; fields: Fields }
   | { t: 'list'; maxItems: number; item: Fields }
   /** 페이지 빌더 블록 목록 (placements: 페이지별 허용 위치, 홈은 빈 배열 = sections 로 배치) */
-  | { t: 'blocks'; placements: readonly string[] };
+  | { t: 'blocks'; placements: readonly string[] }
+  /** 글씨 크기: { 위치 키: 배율 } */
+  | { t: 'textSizes' };
 type Fields = Record<string, Spec>;
 
 const s = (max: number): Spec => ({ t: 'str', max });
@@ -66,6 +68,8 @@ export const BLOCK_FIELDS: Record<(typeof CMS_BLOCK_TYPES)[number], Fields> = {
   spacer: { size: en(CMS_SPACER_SIZES), divider: bool },
 };
 const blocks = (key: string): Spec => ({ t: 'blocks', placements: CMS_PAGE_PLACEMENTS[key] ?? [] });
+/** 글씨 크기 (미리보기에서 끌어 조절) */
+const textSizes: Spec = { t: 'textSizes' };
 const generic: Fields = {
   heading: s(200), body: s(20_000),
   /** 본문 위치: default(페이지 기본) · left(왼쪽부터) · center(가운데) · wide(넓게) */
@@ -119,16 +123,17 @@ export const PAGE_SCHEMAS: Record<string, Fields> = {
     },
     /** 페이지 빌더 블록 — 위치는 sections 목록의 'block:<id>' 로 정한다 (목록에 없으면 맨 아래) */
     blocks: blocks('home'),
+    textSizes,
   },
-  about: { ...generic, ...intro, bodySection: section, valuesSection: section, imageUrl: link, values: { t: 'list', maxItems: 12, item: { title: s(120), body: s(1000) } }, blocks: blocks('about') },
-  business: { ...generic, ...intro, bodySection: section, areasSection: section, ctaSection: section, areas: { t: 'list', maxItems: 12, item: area }, blocks: blocks('business') },
-  brands: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('brands') },
-  portfolio: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('portfolio') },
-  news: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('news') },
-  careers: { ...generic, ...intro, bodySection: section, listSection: section, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('careers') },
-  contact: { ...generic, ...intro, email: s(254), phone: s(40), address: s(300), blocks: blocks('contact') },
-  privacy: { ...generic, effectiveDate: s(40), blocks: blocks('privacy') },
-  terms: { ...generic, effectiveDate: s(40), blocks: blocks('terms') },
+  about: { ...generic, ...intro, bodySection: section, valuesSection: section, imageUrl: link, values: { t: 'list', maxItems: 12, item: { title: s(120), body: s(1000) } }, blocks: blocks('about'), textSizes },
+  business: { ...generic, ...intro, bodySection: section, areasSection: section, ctaSection: section, areas: { t: 'list', maxItems: 12, item: area }, blocks: blocks('business'), textSizes },
+  brands: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('brands'), textSizes },
+  portfolio: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('portfolio'), textSizes },
+  news: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('news'), textSizes },
+  careers: { ...generic, ...intro, bodySection: section, listSection: section, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('careers'), textSizes },
+  contact: { ...generic, ...intro, email: s(254), phone: s(40), address: s(300), blocks: blocks('contact'), textSizes },
+  privacy: { ...generic, effectiveDate: s(40), blocks: blocks('privacy'), textSizes },
+  terms: { ...generic, effectiveDate: s(40), blocks: blocks('terms'), textSizes },
   /** 사이트 공통 정보 (푸터 회사 정보·SNS 링크) */
   site: {
     companyName: s(120), ceo: s(80), businessNumber: s(40), address: s(300), email: s(254), phone: s(40),
@@ -169,6 +174,18 @@ function check(path: string, spec: Spec, v: unknown): void {
     case 'blocks':
       checkBlocks(path, spec.placements, v);
       return;
+    case 'textSizes': {
+      if (typeof v !== 'object' || Array.isArray(v)) fail('객체여야 합니다.');
+      const entries = Object.entries(v as Record<string, unknown>);
+      if (entries.length > CMS_MAX_TEXT_SIZES) fail(`글씨 크기는 최대 ${CMS_MAX_TEXT_SIZES}곳까지 저장할 수 있습니다.`);
+      for (const [k, x] of entries) {
+        if (!CMS_TEXT_SLOT_RE.test(k)) throw new BadRequestException(`content.${path}.${k}: 글씨 위치 이름이 올바르지 않습니다.`);
+        if (typeof x !== 'number' || !Number.isFinite(x) || x < CMS_TEXT_SIZE_MIN || x > CMS_TEXT_SIZE_MAX) {
+          throw new BadRequestException(`content.${path}.${k}: 글씨 크기는 ${CMS_TEXT_SIZE_MIN * 100}%~${CMS_TEXT_SIZE_MAX * 100}% 사이여야 합니다.`);
+        }
+      }
+      return;
+    }
     case 'bool':
       if (typeof v !== 'boolean') fail('true/false 값이어야 합니다.');
       return;

@@ -150,3 +150,17 @@ describe('page-schemas — 섹션 문구·표시 설정', () => {
     bad('brands', { bodySection: { label: 'x' } }, /./);
   });
 });
+
+describe('page-schemas — 글씨 크기', () => {
+  it('위치별 배율을 저장할 수 있다', () => {
+    ok('home', { textSizes: { 'hero.title': 0.8, 'brandsSection.heading': 1.25 } });
+    ok('business', { textSizes: { title: 0.6, lead: 1.2, body: 1.1, 'areasSection.heading': 2 } });
+  });
+  it('범위 밖 배율·잘못된 위치 이름·사이트 설정은 거부한다', () => {
+    bad('home', { textSizes: { 'hero.title': 5 } }, /글씨 크기는/);
+    bad('home', { textSizes: { 'hero.title': '1.2' } }, /글씨 크기는/);
+    bad('home', { textSizes: { 'Hero<script>': 1 } }, /위치 이름/);
+    bad('home', { textSizes: [1] }, /객체여야/);
+    bad('site', { textSizes: { title: 1 } }, /허용되지 않은/);
+  });
+});

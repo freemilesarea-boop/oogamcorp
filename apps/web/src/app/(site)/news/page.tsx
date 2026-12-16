@@ -35,7 +35,7 @@ export default async function NewsPage({ searchParams }: Props) {
 
   return (
     <>
-      <PageIntro label={c?.label || 'Newsroom'} title={c?.heading || 'News & Insights'} lead={c?.lead} layout={c} />
+      <PageIntro label={c?.label || 'Newsroom'} title={c?.heading || 'News & Insights'} lead={c?.lead} layout={c} sizes={c?.textSizes} />
       <PageBlocks pageKey="news" content={c} at="afterIntro" />
       <section className="py-14 md:py-20">
         <div className="container-site">
