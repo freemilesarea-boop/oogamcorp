@@ -402,6 +402,7 @@ export class SearchService {
           case 'ANNOUNCEMENT': return `/admin/announcements?id=${id}`;
           case 'CONTRACT': return `/admin/crm/contracts/${id}`;
           case 'ASSET': return `/admin/assets/${id}`;
+          case 'WORK_REPORT': return `/admin/work-reports/${id}`;
           case 'EVENT': return `/admin/calendar?event=${id}`;
           default: return download;
         }
@@ -577,7 +578,7 @@ const RESOURCE_TYPE: Record<string, string> = { ROOM: '회의실', EQUIPMENT: '�
 const TARGET_LABEL: Partial<Record<EntityType, string>> = {
   PAGE: '문서 첨부', TASK: '업무 첨부', PROJECT: '프로젝트 첨부', DATABASE: '데이터베이스 첨부', DATABASE_ROW: '데이터베이스 항목 첨부',
   ANNOUNCEMENT: '공지 첨부', CONTRACT: '계약 첨부', EVENT: '일정 첨부', CHAT_ROOM: '메신저 첨부', APPROVAL: '결재 첨부',
-  ASSET: '자산 첨부',
+  ASSET: '자산 첨부', WORK_REPORT: '업무 보고 첨부',
 };
 
 function formatSize(n: number): string {
