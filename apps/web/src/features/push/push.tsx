@@ -72,6 +72,39 @@ async function subscribe(publicKey: string): Promise<void> {
   await sendSubscription(sub);
 }
 
+/** 이 기기가 푸시를 받고 있는지 (알림 허용 + 구독 있음) */
+export async function hasPushSubscription(): Promise<boolean> {
+  if (!pushSupported() || Notification.permission !== 'granted') return false;
+  const reg = await navigator.serviceWorker.getRegistration(SW_SCOPE);
+  return !!(await reg?.pushManager.getSubscription());
+}
+
+/** 알림 권한 요청 → 이 기기 푸시 구독 (메신저 알림 설정에서도 사용). 결과를 사용자에게 안내한다. */
+export async function enablePushOnThisDevice(): Promise<boolean> {
+  if (!pushSupported()) {
+    toast.error(iosNeedsInstall() ? '아이폰은 Safari 공유 버튼 → 홈 화면에 추가 후, 홈 화면의 오감 앱에서 알림을 켜 주세요.' : '이 브라우저는 알림을 지원하지 않습니다.');
+    return false;
+  }
+  const s = await apiGet<PushStatus>('/notifications/push/key').catch(() => null);
+  if (!s?.enabled || !s.publicKey) {
+    toast.error('서버에 휴대폰·PC 알림이 설정되어 있지 않습니다.');
+    return false;
+  }
+  const p = await Notification.requestPermission();
+  if (p !== 'granted') {
+    toast.error('알림 권한이 허용되지 않았습니다. 브라우저(또는 휴대폰) 설정에서 오감 알림을 허용해 주세요.');
+    return false;
+  }
+  try {
+    await subscribe(s.publicKey);
+    toast.success('이 기기에서 새 메시지 알림을 받습니다.');
+    return true;
+  } catch (e) {
+    toast.error((e as Error).message || '알림을 켜지 못했습니다.');
+    return false;
+  }
+}
+
 /** 관리자 화면 공통: 알림 허용된 기기는 구독을 서버와 동기화하고, 서비스 워커 메시지로 알림 목록을 갱신 */
 export function PushBridge() {
   const qc = useQueryClient();
@@ -92,8 +125,7 @@ export function PushBridge() {
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     void sync();
-    // 앱을 열면 아이콘 배지를 지운다
-    (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => undefined);
+    // 앱 아이콘 숫자는 메신저 안 읽은 개수로 맞춘다 (MessengerAlerts)
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);
   }, [qc]);
   return null;

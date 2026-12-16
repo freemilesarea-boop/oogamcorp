@@ -250,9 +250,9 @@ export function useUnread(enabled = true) {
   });
 }
 
-export function useRooms() {
+export function useRooms(enabled = true) {
   const interval = usePollInterval(10_000);
-  return useQuery({ queryKey: ['messenger', 'rooms'], queryFn: () => apiGet<RoomListItem[]>('/messenger/rooms'), refetchInterval: interval });
+  return useQuery({ queryKey: ['messenger', 'rooms'], queryFn: () => apiGet<RoomListItem[]>('/messenger/rooms'), refetchInterval: interval, enabled });
 }
 
 export function useRoom(id: string | null) {

@@ -1,15 +1,16 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ChatMember, ChatRoom, Prisma } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { NotifyService } from '../../common/notify/notify.service';
+import { PushService } from '../../common/notify/push.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { RealtimeService } from '../../common/realtime/realtime.service';
 import { StorageService } from '../../common/storage/storage.service';
 import { presentFile } from '../files/files.service';
 import { TasksService } from '../projects/tasks.service';
 import {
-  CHANNEL_CREATE_RANK, canViewRoom, defaultChannelKey, dmKey, excerpt, isGuest, isOrgChannelAdmin, presenceStatus,
+  CHANNEL_CREATE_RANK, canViewRoom, defaultChannelKey, dmKey, excerpt, isGuest, isOrgChannelAdmin, isWatching, presenceStatus,
 } from './messenger-access';
 import {
   AddMembersDto, CreateRoomDto, EditMessageDto, MessageToTaskDto, MessagesQueryDto, SendMessageDto, UpdateMyMembershipDto, UpdateRoomDto,
@@ -41,6 +42,7 @@ export class MessengerService {
     private readonly storage: StorageService,
     private readonly audit: AuditService,
     private readonly tasks: TasksService,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   // ───────────── 공통 ─────────────
@@ -569,7 +571,7 @@ export class MessengerService {
     // 저장 직후 바로 "새 메시지" 신호 → 받는 사람 화면이 알림 처리를 기다리지 않고 곧바로 갱신
     const [, , [presented]] = await Promise.all([
       this.realtime.signal(memberIds, { kind: 'message', roomId, ...(parent ? {} : { op: 'new' as const }) }),
-      this.notifyMessage(auth, ctx.room, msg.id, body, { mentions, mentionAll, parentAuthorId: parent?.authorId ?? null, memberIds }),
+      this.notifyMessage(auth, ctx.room, msg.id, body, { mentions, mentionAll, parentAuthorId: parent?.authorId ?? null, memberIds, isReply: !!parent, hasFiles: fileIds.length > 0 }),
       this.presentMessages(auth, [msg]),
     ]);
     return presented;
@@ -578,7 +580,7 @@ export class MessengerService {
   /** 알림 센터: @멘션, @채널(알림 끈 사람 제외), 내 메시지에 달린 스레드 답글 */
   private async notifyMessage(
     auth: AuthContext, room: ChatRoom, messageId: string, body: string,
-    o: { mentions: string[]; mentionAll: boolean; parentAuthorId: string | null; memberIds: string[] },
+    o: { mentions: string[]; mentionAll: boolean; parentAuthorId: string | null; memberIds: string[]; isReply?: boolean; hasFiles?: boolean },
   ) {
     const me = await this.prisma.user.findUnique({ where: { id: auth.userId }, select: { name: true } });
     const where = room.type === 'CHANNEL' ? `#${room.name}` : room.type === 'GROUP' ? '그룹 대화' : '1:1 대화';
@@ -602,6 +604,56 @@ export class MessengerService {
         title: `${me?.name ?? '누군가'}님이 ${where}에서 회원님의 메시지에 답글을 남겼습니다`, body: preview, link, entityType: 'CHAT_ROOM', entityId: room.id,
       });
     }
+    // 일반 새 메시지: 알림 센터에는 쌓지 않고 휴대폰·PC 푸시만 (위에서 이미 알림을 받은 사람·스레드 답글 제외)
+    if (!o.isReply) {
+      const already = new Set([...targets, ...(o.parentAuthorId ? [o.parentAuthorId] : [])]);
+      await this.pushNewMessage(auth, room, {
+        recipients: o.memberIds.filter((id) => id !== auth.userId && !already.has(id)),
+        senderName: me?.name ?? '새 메시지',
+        preview: excerpt(body, 100) || (o.hasFiles ? '파일을 보냈습니다' : ''),
+        link,
+      });
+    }
+  }
+
+  /**
+   * 새 메시지 푸시. 받지 않는 경우:
+   * - 그 대화방 알림을 끈 사람
+   * - 지금 오감 화면을 보고 있는 사람 (화면에서 소리·팝업으로 알림 — 중복 방지)
+   * 앱 아이콘 숫자는 받는 사람별 안 읽은 메시지 수(알림 끈 대화 제외).
+   */
+  private async pushNewMessage(auth: AuthContext, room: ChatRoom, m: { recipients: string[]; senderName: string; preview: string; link: string }) {
+    if (!this.push?.enabled || m.recipients.length === 0) return;
+    const [muted, presence] = await Promise.all([
+      this.prisma.chatMember.findMany({ where: { roomId: room.id, userId: { in: m.recipients }, leftAt: null, muted: true }, select: { userId: true } }),
+      this.prisma.chatPresence.findMany({ where: { userId: { in: m.recipients } }, select: { userId: true, away: true, lastSeenAt: true } }),
+    ]);
+    const skip = new Set(muted.map((r) => r.userId));
+    const now = Date.now();
+    for (const p of presence) if (isWatching(p, now)) skip.add(p.userId);
+    const to = m.recipients.filter((id) => !skip.has(id));
+    if (!to.length) return;
+    const badges = await this.unreadTotals(auth.organizationId, to);
+    const title = room.type === 'CHANNEL' ? `${m.senderName} · #${room.name}` : room.type === 'GROUP' ? `${m.senderName} · ${room.name || '그룹 대화'}` : m.senderName;
+    this.push.dispatchEach(
+      to.map((userId) => ({ userId, payload: { title, body: m.preview, link: m.link, tag: `chat-${room.id}`, badge: badges.get(userId) ?? 0 } })),
+    );
+  }
+
+  /** 여러 사람의 안 읽은 메시지 합계 (알림 끈 대화 제외) — 한 번의 쿼리 */
+  private async unreadTotals(organizationId: string, userIds: string[]): Promise<Map<string, number>> {
+    const rows = await this.prisma.$queryRaw<{ userId: string; unread: bigint }[]>`
+      SELECT m."userId" AS "userId", COUNT(msg.id) AS unread
+      FROM chat_members m
+      JOIN chat_rooms r ON r.id = m."roomId" AND r."organizationId" = ${organizationId}::uuid
+      JOIN chat_messages msg ON msg."roomId" = m."roomId"
+        AND msg."parentId" IS NULL
+        AND msg."deletedAt" IS NULL
+        AND msg."createdAt" > COALESCE(m."lastReadAt", m."joinedAt")
+        AND msg."authorId" IS DISTINCT FROM m."userId"
+      WHERE m."userId" = ANY(${userIds}::uuid[]) AND m."leftAt" IS NULL AND m.muted = false
+      GROUP BY m."userId"`;
+    return new Map(rows.map((r) => [r.userId, Number(r.unread)]));
   }
 
   private async requireMessage(auth: AuthContext, messageId: string) {

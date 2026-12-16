@@ -47,6 +47,8 @@ export interface PushPayload {
   body?: string;
   link?: string;
   tag?: string;
+  /** 앱 아이콘에 표시할 숫자 (안 읽은 메시지 수). 없으면 점만 표시 */
+  badge?: number;
 }
 
 const MAX_SUBSCRIPTIONS_PER_USER = 10;
@@ -96,6 +98,12 @@ export class PushService {
     trackPending(new Promise((r) => setImmediate(r)).then(() => this.sendNow(userIds, payload)));
   }
 
+  /** 받는 사람마다 내용(예: 아이콘 숫자)이 다른 푸시를 백그라운드로 발송 */
+  dispatchEach(items: { userId: string; payload: PushPayload }[]): void {
+    if (!this.enabled || items.length === 0) return;
+    trackPending(new Promise((r) => setImmediate(r)).then(() => Promise.all(items.map((i) => this.sendNow([i.userId], i.payload)))));
+  }
+
   async sendNow(userIds: string[], payload: PushPayload): Promise<{ sent: number; removed: number }> {
     const c = loadConfig().push;
     if (!c.enabled || !c.publicKey || !c.privateKey) return { sent: 0, removed: 0 };
@@ -105,6 +113,7 @@ export class PushService {
       body: payload.body?.slice(0, 300),
       link: payload.link && payload.link.startsWith('/') ? payload.link : '/admin/notifications',
       tag: payload.tag,
+      ...(typeof payload.badge === 'number' ? { badge: Math.max(0, Math.min(9999, Math.floor(payload.badge))) } : {}),
     });
     let sent = 0;
     const dead: string[] = [];

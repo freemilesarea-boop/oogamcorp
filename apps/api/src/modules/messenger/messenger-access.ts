@@ -50,3 +50,8 @@ export function presenceStatus(p: { away: boolean; lastSeenAt: Date } | undefine
   if (age < 10 * 60_000) return 'away';
   return 'offline';
 }
+
+/** 지금 오감 화면을 보고 있는지 (탭이 보이는 상태로 최근 90초 안에 접속 신호) — 이 경우 푸시 대신 화면 알림 */
+export function isWatching(p: { away: boolean; lastSeenAt: Date }, now = Date.now()): boolean {
+  return !p.away && now - p.lastSeenAt.getTime() < 90_000;
+}
