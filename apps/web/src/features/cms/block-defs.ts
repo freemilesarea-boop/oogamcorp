@@ -23,6 +23,7 @@ export const BLOCK_DESCRIPTIONS: Record<CmsBlockType, string> = {
   cta: '안내 문구와 버튼 (최대 3개)',
   logos: '파트너·고객사 로고 여러 개',
   video: 'YouTube·Vimeo 영상 주소',
+  html: '직접 만든 HTML 파일을 첨부하면 그대로 표시 — 움직이는 화면·애니메이션',
   spacer: '빈 여백 또는 구분선',
 };
 
@@ -82,6 +83,7 @@ const DEFAULTS: Record<CmsBlockType, Obj> = {
   cta: { buttons: [{ label: '문의하기', href: '/contact', style: 'primary' }] },
   logos: { items: [], columns: 6, grayscale: true },
   video: { ratio: '16:9' },
+  html: { width: 'full', padding: 'none', heightMode: 'auto' },
   spacer: { size: 'md', divider: false },
 };
 
@@ -210,6 +212,7 @@ export function blockSummary(block: Obj): string {
       : type === 'cta' ? `버튼 ${count('buttons')}개`
       : type === 'quote' && typeof block.quote === 'string' ? block.quote.slice(0, 30)
       : type === 'text' && typeof block.body === 'string' ? block.body.replace(/\s+/g, ' ').slice(0, 30)
+      : type === 'html' ? (typeof block.html === 'string' && block.html ? `HTML ${(block.html.length / 1000).toFixed(1)}KB` : 'HTML 파일 없음')
       : '';
   return [head, extra].filter(Boolean).join(' · ');
 }
@@ -220,6 +223,8 @@ export type Opt = [value: string, label: string];
 
 export type BlockField =
   | { name: string; label: string; kind: 'text' | 'textarea' | 'markdown' | 'link' | 'image' | 'video'; max?: number; hint?: string }
+  | { name: string; label: string; kind: 'html'; hint?: string }
+  | { name: string; label: string; kind: 'px'; min: number; max: number; hint?: string }
   | { name: string; label: string; kind: 'select'; options: Opt[]; hint?: string }
   | { name: string; label: string; kind: 'number'; min: number; max: number; hint?: string }
   | { name: string; label: string; kind: 'bool'; hint?: string; defaultOn?: boolean }
@@ -311,6 +316,13 @@ export const BLOCK_FIELDS: Record<CmsBlockType, BlockField[]> = {
     { name: 'url', label: '영상 주소', kind: 'video', hint: 'YouTube(youtube.com·youtu.be) 또는 Vimeo 주소만 가능' },
     { name: 'caption', label: '설명', kind: 'text', max: 300 },
     { name: 'ratio', label: '화면 비율', kind: 'select', options: [['16:9', '16:9'], ['4:3', '4:3'], ['1:1', '1:1'], ['9:16', '9:16 세로'], ['21:9', '21:9']] },
+  ],
+  html: [
+    { name: 'html', label: 'HTML 파일', kind: 'html', hint: '.html 파일 하나에 CSS·자바스크립트를 함께 넣어 주세요. 이미지는 https 주소(미디어에 올린 이미지 주소 등)로 넣으면 됩니다.' },
+    { name: 'heightMode', label: '높이', kind: 'select', options: [['auto', '내용에 맞춤'], ['screen', '화면 높이만큼 (꽉 찬 화면)'], ['fixed', '직접 지정']] },
+    { name: 'height', label: '높이 (PC, px)', kind: 'px', min: 80, max: 4000, hint: '높이 "직접 지정"일 때' },
+    { name: 'mobileHeight', label: '높이 (모바일, px)', kind: 'px', min: 80, max: 4000, hint: '비우면 PC 높이' },
+    { name: 'title', label: '화면 설명 (선택)', kind: 'text', max: 120, hint: '화면 읽기 프로그램용 이름' },
   ],
   spacer: [
     { name: 'size', label: '여백 크기', kind: 'select', options: [['sm', '작게'], ['md', '보통'], ['lg', '크게'], ['xl', '아주 크게']] },

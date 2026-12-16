@@ -1,0 +1,76 @@
+'use client';
+
+import { CMS_HTML_FRAME_PATH } from '@oogam/shared';
+import { useEffect, useRef, useState } from 'react';
+import { FRAME_HEIGHT, FRAME_HTML, FRAME_READY, FRAME_SANDBOX, frameHeight } from './html-frame';
+
+/** 내용이 바뀌면 프레임을 새로 띄우기 위한 짧은 지문 */
+function fingerprint(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return `${s.length}-${(h >>> 0).toString(36)}`;
+}
+
+function useMobile(): boolean {
+  const [m, setM] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia('(max-width: 767px)');
+    const on = () => setM(q.matches);
+    on();
+    q.addEventListener('change', on);
+    return () => q.removeEventListener('change', on);
+  }, []);
+  return m;
+}
+
+/**
+ * 직접 만든 화면(HTML) — 격리 프레임에 HTML 을 넘겨 그대로 실행한다.
+ * 편집 중 미리보기에서는 입력이 멈춘 뒤(0.6초) 다시 그린다.
+ */
+export function HtmlBlock({ html, title, heightMode, height, mobileHeight }: { html: string; title?: string; heightMode?: string; height?: number; mobileHeight?: number }) {
+  const [shown, setShown] = useState(html);
+  useEffect(() => {
+    if (html === shown) return;
+    const t = setTimeout(() => setShown(html), 600);
+    return () => clearTimeout(t);
+  }, [html, shown]);
+
+  const ref = useRef<HTMLIFrameElement>(null);
+  const [reported, setReported] = useState(0);
+  const mobile = useMobile();
+  const key = fingerprint(shown);
+  // 서버에서 그린 화면에서는 프레임이 먼저 준비되어 신호를 놓칠 수 있으므로, 화면 스크립트가 준비된 뒤에 프레임을 만든다
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    setReported(0);
+    const onMsg = (e: MessageEvent) => {
+      const win = ref.current?.contentWindow;
+      if (!win || e.source !== win || !e.data || typeof e.data !== 'object') return;
+      const d = e.data as { type?: unknown; h?: unknown };
+      if (d.type === FRAME_READY) win.postMessage({ type: FRAME_HTML, html: shown }, '*');
+      else if (d.type === FRAME_HEIGHT && typeof d.h === 'number' && Number.isFinite(d.h)) setReported(d.h);
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [shown]);
+
+  if (!shown.trim()) return null;
+  const style = { height: frameHeight(heightMode, { reported, height, mobileHeight, mobile }) };
+  if (!mounted) return <div aria-hidden className="w-full" style={style} />;
+  return (
+    <iframe
+      key={key}
+      ref={ref}
+      src={CMS_HTML_FRAME_PATH}
+      title={title || '직접 만든 화면'}
+      sandbox={FRAME_SANDBOX}
+      referrerPolicy="no-referrer"
+      loading="lazy"
+      data-html-block
+      className="block w-full border-0 bg-transparent"
+      style={style}
+    />
+  );
+}

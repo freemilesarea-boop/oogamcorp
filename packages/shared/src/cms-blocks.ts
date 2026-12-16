@@ -1,9 +1,11 @@
 /**
  * 홈페이지 CMS 페이지 빌더 — 블록 종류·위치·선택값 (API 검증과 웹 편집기·공개 렌더러가 함께 쓴다).
- * 블록은 고정 페이지 content.blocks 에 저장된다. 임의 HTML·스크립트·iframe 주소는 저장하지 않는다.
+ * 블록은 고정 페이지 content.blocks 에 저장된다. 임의 iframe 주소는 저장하지 않는다.
+ * 예외: 'html' 블록(직접 만든 화면)은 HTML 코드를 저장하지만, 공개 화면에서는 항상
+ * 사이트와 분리된 격리 프레임(sandbox, 별도 출처)에서만 실행된다 — 로그인 정보·사이트 화면에 접근할 수 없다.
  */
 
-export const CMS_BLOCK_TYPES = ['imageText', 'gallery', 'cards', 'text', 'stats', 'quote', 'cta', 'logos', 'video', 'spacer'] as const;
+export const CMS_BLOCK_TYPES = ['imageText', 'gallery', 'cards', 'text', 'stats', 'quote', 'cta', 'logos', 'video', 'html', 'spacer'] as const;
 export type CmsBlockType = (typeof CMS_BLOCK_TYPES)[number];
 
 export const CMS_BLOCK_LABELS: Record<CmsBlockType, string> = {
@@ -16,8 +18,18 @@ export const CMS_BLOCK_LABELS: Record<CmsBlockType, string> = {
   cta: '버튼 CTA',
   logos: '로고 띠',
   video: '영상',
+  html: '직접 만든 화면 (HTML)',
   spacer: '여백·구분선',
 };
+
+/** HTML 블록 한 개의 최대 크기(문자) */
+export const CMS_HTML_MAX_CHARS = 200_000;
+/** 한 페이지의 HTML 블록 최대 수 */
+export const CMS_MAX_HTML_BLOCKS = 3;
+/** HTML 블록 높이 방식: 내용에 맞춤 · 화면 높이 · 직접 지정(px) */
+export const CMS_HTML_HEIGHT_MODES = ['auto', 'screen', 'fixed'] as const;
+/** 격리 프레임 주소 (같은 사이트의 고정 경로 — 내용은 postMessage 로 전달) */
+export const CMS_HTML_FRAME_PATH = '/api/html-frame';
 
 /** 한 페이지 최대 블록 수 */
 export const CMS_MAX_BLOCKS = 40;
