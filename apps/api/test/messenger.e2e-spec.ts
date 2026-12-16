@@ -246,6 +246,27 @@ describe('Messenger (사내 메신저) — 권한·보안', () => {
     await alice.get('/messenger/presence?ids=<x>').expect(400);
   });
 
+  it('returns only messages from a given time on (for realtime refresh), with the same access checks', async () => {
+    const room = (await alice.post('/messenger/dm', { userId: id.carol }).expect(201)).body.id;
+    const first = (await alice.post(`/messenger/rooms/${room}/messages`, { body: '하나' }).expect(201)).body;
+    await new Promise((r) => setTimeout(r, 5));
+    const second = (await carol.post(`/messenger/rooms/${room}/messages`, { body: '둘' }).expect(201)).body;
+    const third = (await alice.post(`/messenger/rooms/${room}/messages`, { body: '셋' }).expect(201)).body;
+    // 스레드 답글은 대화 흐름에 넣지 않는다
+    await carol.post(`/messenger/rooms/${room}/messages`, { body: '답글', parentId: first.id }).expect(201);
+
+    const page = (await carol.get(`/messenger/rooms/${room}/messages?after=${encodeURIComponent(second.createdAt)}`).expect(200)).body;
+    expect(page.items.map((m: { body: string }) => m.body)).toEqual(['둘', '셋']);
+    expect(page.hasMore).toBe(false);
+    expect(page.items[1].id).toBe(third.id);
+    const capped = (await carol.get(`/messenger/rooms/${room}/messages?after=${encodeURIComponent(first.createdAt)}&limit=1`).expect(200)).body;
+    expect(capped.items).toHaveLength(1);
+    expect(capped.hasMore).toBe(true);
+
+    await bob.get(`/messenger/rooms/${room}/messages?after=${encodeURIComponent(first.createdAt)}`).expect(404);
+    await carol.get(`/messenger/rooms/${room}/messages?after=not-a-date`).expect(400);
+  });
+
   it('does not expose realtime config when not configured', async () => {
     expect((await alice.get('/messenger/realtime').expect(200)).body).toEqual({ disabled: true });
   });

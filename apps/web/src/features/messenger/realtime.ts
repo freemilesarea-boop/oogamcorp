@@ -14,6 +14,8 @@ export interface RealtimeConfig {
 export interface Signal {
   kind: 'message' | 'room' | 'read' | 'notification';
   roomId?: string;
+  /** 'new' = 새 메시지가 추가되었을 뿐 (최근 이후 분량만 받아 오면 된다) */
+  op?: 'new';
 }
 
 export type SignalStatus = 'off' | 'connecting' | 'live' | 'down';
@@ -43,7 +45,7 @@ export function parseSignal(frame: Frame, cfg: RealtimeConfig): Signal | null {
   const kind = inner.kind;
   if (kind !== 'message' && kind !== 'room' && kind !== 'read' && kind !== 'notification') return null;
   const roomId = typeof inner.roomId === 'string' && /^[0-9a-f-]{36}$/i.test(inner.roomId) ? inner.roomId : undefined;
-  return { kind, roomId };
+  return { kind, roomId, ...(inner.op === 'new' ? { op: 'new' as const } : {}) };
 }
 
 export function connectSignals(

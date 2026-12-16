@@ -15,6 +15,8 @@ export interface RealtimeClientConfig {
 export interface RealtimeSignal {
   roomId?: string;
   kind: 'message' | 'room' | 'read' | 'notification';
+  /** 'new' = 새 메시지 추가만 (화면이 최근 이후 분량만 받아 가면 된다) */
+  op?: 'new';
 }
 
 /**
@@ -70,7 +72,7 @@ export class RealtimeService {
     const s = this.settings();
     const ids = [...new Set(userIds)].filter(Boolean);
     if (!s || ids.length === 0) return;
-    const payload = { kind: signal.kind, ...(signal.roomId ? { roomId: signal.roomId } : {}) };
+    const payload = { kind: signal.kind, ...(signal.roomId ? { roomId: signal.roomId } : {}), ...(signal.op ? { op: signal.op } : {}) };
     const messages = ids.map((id) => ({ topic: this.topicFor(id, s.secret), event: 'signal', payload }));
     await this.post(s, messages);
   }
