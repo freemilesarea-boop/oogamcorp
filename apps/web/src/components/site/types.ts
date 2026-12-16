@@ -21,22 +21,32 @@ export interface Area {
 export interface SectionText {
   label?: string;
   heading?: string;
+  /** 제목 아래 설명글 */
+  description?: string;
   linkLabel?: string;
+  /** 전체 보기 링크 주소 (비우면 기본 페이지) */
+  linkHref?: string;
   emptyTitle?: string;
   emptyBody?: string;
+  /** 섹션 번호(01, 02…) 숨기기 */
+  hideIndex?: boolean;
+  /** 전체 보기 링크 숨기기 */
+  hideLink?: boolean;
+  /** 섹션 숨기기 (하위 페이지 고정 섹션) */
+  hidden?: boolean;
 }
 
 export type HomeSectionKey = 'hero' | 'intro' | 'business' | 'brands' | 'featured' | 'news' | 'cta';
 
 export interface HomeContent {
   hero?: { eyebrow?: string; title?: string; lines?: string[]; ctaLabel?: string; ctaHref?: string; imageUrl?: string };
-  intro?: { label?: string; heading?: string; body?: string; linkLabel?: string; linkHref?: string; imageUrl?: string };
+  intro?: { label?: string; heading?: string; body?: string; linkLabel?: string; linkHref?: string; imageUrl?: string; hideIndex?: boolean };
   business?: Area[];
   businessSection?: SectionText;
   brandsSection?: SectionText;
   featuredSection?: SectionText;
   newsSection?: SectionText;
-  cta?: { label?: string; heading?: string; href?: string };
+  cta?: { label?: string; heading?: string; buttonLabel?: string; href?: string; hideIndex?: boolean };
   /** 기본 섹션 + 'block:<블록 ID>' 순서·표시 */
   sections?: { key: HomeSectionKey | `block:${string}`; visible?: boolean }[];
   /** 페이지 빌더 블록 (blocks-model.ts) */
@@ -70,6 +80,16 @@ export interface GenericContent {
   phone?: string;
   address?: string;
   effectiveDate?: string;
+  /** 본문 왼쪽 라벨 (label·hideIndex) */
+  bodySection?: SectionText;
+  /** 사업 영역: 카드 목록 섹션 문구 */
+  areasSection?: SectionText;
+  /** 사업 영역: 하단 문의 띠 (heading·linkLabel·linkHref·hidden) */
+  ctaSection?: SectionText;
+  /** 회사 소개: 핵심 가치 섹션 문구 */
+  valuesSection?: SectionText;
+  /** 채용: 모집 공고 섹션 문구 */
+  listSection?: SectionText;
   /** 페이지 빌더 블록 (blocks-model.ts) — placement 로 위치 지정 */
   blocks?: unknown[];
 }
