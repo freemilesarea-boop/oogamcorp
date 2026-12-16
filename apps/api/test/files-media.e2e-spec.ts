@@ -180,14 +180,13 @@ describe('Large direct uploads, signed downloads, file library (phase 13 media)'
       expect(done.body.message).toContain('선언한 크기');
     });
 
-    it('applies content-risk checks (small: full buffer, large PDF: streamed, large ZIP: tail)', async () => {
+    it('applies content-risk checks (PDF with scripts is accepted, large ZIP: tail)', async () => {
       const small = await directUpload(alice, Buffer.from('%PDF-1.4\n<< /OpenAction << /S /JavaScript /JS (x) >> >>', 'latin1'), 'a.pdf', 'application/pdf');
-      expect(small.done.status).toBe(415);
-      // 큰 PDF: 상한(≈10KB)을 넘고 자바스크립트가 뒤쪽에 숨어 있음
+      expect(small.done.status).toBe(201);
+      // 큰 PDF: 뒤쪽에 자바스크립트가 있어도 정상 업로드 (메일·번역·양식 PDF)
       const bigPdf = Buffer.concat([PDF, Buffer.alloc(40 * 1024, 0x20), Buffer.from('<< /S /JavaScript /JS (app.alert(1)) >>', 'latin1')]);
       const big = await directUpload(alice, bigPdf, 'big.pdf', 'application/pdf');
-      expect(big.done.status).toBe(415);
-      expect(big.done.body.message).toContain('자바스크립트');
+      expect(big.done.status).toBe(201);
       // 큰 ZIP: 중앙 디렉터리(끝부분)에 실행 파일
       const name = 'tools/setup.exe';
       const local = Buffer.alloc(30);
@@ -200,7 +199,7 @@ describe('Large direct uploads, signed downloads, file library (phase 13 media)'
       const z = await directUpload(alice, zip, 'bundle.zip', 'application/zip');
       expect(z.done.status).toBe(415);
       expect(z.done.body.message).toContain('실행 파일');
-      expect(await prisma.auditLog.count({ where: { action: 'file.blocked_content' } })).toBeGreaterThanOrEqual(3);
+      expect(await prisma.auditLog.count({ where: { action: 'file.blocked_content' } })).toBeGreaterThanOrEqual(1);
       // 깨끗한 큰 PDF 는 통과
       expect((await directUpload(alice, Buffer.concat([PDF, Buffer.alloc(40 * 1024, 0x20)]), '설명서.pdf', 'application/pdf')).done.status).toBe(201);
     });

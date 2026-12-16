@@ -8,7 +8,7 @@ import type { Readable } from 'node:stream';
 import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { contentRisk, detectFileType, type DetectedType } from '../../common/storage/file-signature';
+import { contentRisk, detectFileType } from '../../common/storage/file-signature';
 import { UploadTooLargeError } from '../../common/storage/local.driver';
 import { containsEicar, MalwareScanner } from '../../common/storage/malware-scanner';
 import { StorageService } from '../../common/storage/storage.service';
@@ -52,22 +52,6 @@ class Rejection extends Error {
   constructor(readonly http: Error, readonly audit?: { action: string; metadata: Record<string, unknown> }) {
     super(http.message);
   }
-}
-
-/** PDF 위험 구조를 스트림으로 검사 (창 겹침 512바이트) */
-export async function pdfRiskFromStream(stream: AsyncIterable<Buffer | Uint8Array>, detected: DetectedType): Promise<string | null> {
-  let carry = Buffer.alloc(0);
-  for await (const raw of stream) {
-    const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
-    const win = Buffer.concat([carry, chunk]);
-    const r = contentRisk(win, detected);
-    if (r) {
-      (stream as Readable).destroy?.();
-      return r;
-    }
-    carry = win.subarray(Math.max(0, win.length - 512));
-  }
-  return null;
 }
 
 /**
@@ -234,7 +218,6 @@ export class LargeUploadService {
     // 형식별 위험 구조
     let risk: string | null;
     if (full) risk = contentRisk(buf, detected);
-    else if (detected.mime === 'application/pdf') risk = await pdfRiskFromStream(await this.storage.getStream(u.storageKey), detected);
     else if (fileCategory(detected.mime) === 'archive' || OOXML.has(detected.mime)) {
       const tail = await this.storage.getRange(u.storageKey, Math.max(0, size - TAIL_BYTES), size - 1);
       risk = contentRisk(Buffer.concat([buf, tail]), detected);
