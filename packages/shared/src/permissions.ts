@@ -72,6 +72,9 @@ export const PERMISSIONS = {
   // 16단계: 주간·월간 업무 보고
   'workreports.write': { module: 'workreports', label: '업무 보고(주간·월간) 작성', sensitive: false },
   'workreports.read_all': { module: 'workreports', label: '전체 업무 보고 열람·코멘트', sensitive: false },
+  // 17단계: 회의록
+  'meetings.write': { module: 'meetings', label: '회의록 작성·열람(참석했거나 전체 공개된 회의록)', sensitive: false },
+  'meetings.read_all': { module: 'meetings', label: '모든 회의록 열람(참석자 한정 포함)', sensitive: true },
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -81,7 +84,7 @@ const COLLAB: PermissionKey[] = [
   'workspace.access', 'docs.read', 'docs.write', 'databases.read', 'databases.write',
   'projects.read', 'tasks.write', 'calendar.read', 'calendar.write', 'approvals.request',
   'employees.read', 'announcements.read', 'files.read', 'files.write', 'attendance.use',
-  'reservations.read', 'workreports.write',
+  'reservations.read', 'workreports.write', 'meetings.write',
 ];
 
 /** 시스템 역할 기본 권한 (시드 시 role_permissions 로 저장되며 이후 관리자 화면에서 변경 가능) */

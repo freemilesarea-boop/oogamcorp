@@ -103,6 +103,7 @@ enum EntityType {
   CONTRACT
   ASSET
   WORK_REPORT
+  MEETING_NOTE
 }
 
 enum DbPropertyType {
@@ -365,6 +366,9 @@ model User {
   bookingAttendance  BookingAttendee[]
   workReports        WorkReport[]             @relation("WorkReportAuthor")
   workReportComments WorkReportComment[]      @relation("WorkReportCommentAuthor")
+  meetingNotes       MeetingNote[]            @relation("MeetingNoteCreator")
+  meetingAttendance  MeetingAttendee[]
+  meetingActionItems MeetingActionItem[]      @relation("MeetingActionAssignee")
 
   @@index([status])
   // 통합 검색: pg_trgm 부분 일치 인덱스 (확장 pg_trgm 필요)
@@ -4037,4 +4041,82 @@ model WorkReportComment {
 
   @@index([reportId, createdAt])
   @@map("work_report_comments")
+}
+
+// ─── 회의록 ─────────────────────────────────────────────────────────
+enum MeetingNoteStatus {
+  DRAFT
+  SHARED
+}
+
+enum MeetingVisibility {
+  /// 작성자·참석자만
+  ATTENDEES
+  /// 공유 후 워크스페이스 전체
+  COMPANY
+}
+
+model MeetingNote {
+  id                String            @id @default(uuid()) @db.Uuid
+  organizationId    String            @db.Uuid
+  title             String
+  meetingAt         DateTime
+  endAt             DateTime?
+  location          String?
+  /// 불러온 캘린더 일정 (일정이 지워져도 회의록은 남는다)
+  eventId           String?           @db.Uuid
+  visibility        MeetingVisibility @default(ATTENDEES)
+  status            MeetingNoteStatus @default(DRAFT)
+  /// 외부 참석자 (이름·소속 자유 입력)
+  externalAttendees String            @default("")
+  agenda            String            @default("")
+  notes             String            @default("")
+  decisions         String            @default("")
+  /// [{label,url}]
+  links             Json              @default("[]")
+  createdById       String            @db.Uuid
+  sharedAt          DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  deletedAt         DateTime?
+
+  createdBy   User                @relation("MeetingNoteCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  attendees   MeetingAttendee[]
+  actionItems MeetingActionItem[]
+
+  @@index([organizationId, meetingAt])
+  @@index([eventId])
+  @@map("meeting_notes")
+}
+
+model MeetingAttendee {
+  id     String @id @default(uuid()) @db.Uuid
+  noteId String @db.Uuid
+  userId String @db.Uuid
+
+  note MeetingNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([noteId, userId])
+  @@index([userId])
+  @@map("meeting_attendees")
+}
+
+model MeetingActionItem {
+  id         String    @id @default(uuid()) @db.Uuid
+  noteId     String    @db.Uuid
+  position   Int       @default(0)
+  text       String
+  assigneeId String?   @db.Uuid
+  dueDate    DateTime? @db.Date
+  done       Boolean   @default(false)
+  /// '업무로 등록'으로 만든 업무 (업무가 완료되면 할 일도 완료로 본다)
+  taskId     String?   @db.Uuid
+
+  note     MeetingNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  assignee User?       @relation("MeetingActionAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@index([noteId, position])
+  @@index([assigneeId])
+  @@map("meeting_action_items")
 }

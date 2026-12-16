@@ -8,6 +8,7 @@ import {
   MessageSquareHeart,
   Workflow,
   NotebookPen,
+  ScrollText,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -34,6 +35,7 @@ export const NAV: NavItem[] = [
   // 11단계: 목표·성과 관리(OKR)
   { href: '/admin/goals', label: '목표', icon: Target, perm: 'goals.read' },
   { href: '/admin/work-reports', label: '업무 보고', icon: NotebookPen, perm: 'workreports.write' },
+  { href: '/admin/meetings', label: '회의록', icon: ScrollText, perm: 'meetings.write' },
   // 11단계: 회의실·장비 예약
   { href: '/admin/reservations', label: '예약', icon: DoorOpen, perm: 'reservations.read' },
   { href: '/admin/attendance', label: '출퇴근', icon: Clock, perm: 'attendance.use' },
@@ -135,6 +137,7 @@ export const WORKSPACE_NAV: NavItem[] = [
   { ...byHref('/admin/projects'), section: WS },
   { ...byHref('/admin/goals'), section: WS },
   { ...byHref('/admin/work-reports'), section: WS },
+  { ...byHref('/admin/meetings'), section: WS },
   { ...byHref('/admin/announcements'), section: WS },
   { ...byHref('/admin/files'), section: WS },
   { ...byHref('/admin/surveys'), section: WS },
@@ -196,6 +199,7 @@ const LABELS: Record<string, string> = {
   'business-report': '경영 리포트',
   goals: '목표',
   'work-reports': '업무 보고',
+  meetings: '회의록',
   reservations: '예약',
   surveys: '설문', results: '결과', new: '새로 만들기', edit: '수정',
   assets: '자산', categories: '분류 설정', import: 'CSV 가져오기', labels: '라벨 인쇄',

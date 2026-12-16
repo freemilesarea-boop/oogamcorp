@@ -226,6 +226,17 @@ export class EntityAccessService {
         // 임시저장(DRAFT)은 작성자만 본다
         return need === 'view' && r.status === 'SUBMITTED' && auth.permissions.has('workreports.read_all');
       }
+      case 'MEETING_NOTE': {
+        // 회의록 사진·첨부: 작성자·참석자는 편집, 전체 공개로 공유된 회의록은 열람
+        const m = await this.prisma.meetingNote.findFirst({
+          where: { id, organizationId: auth.organizationId, deletedAt: null },
+          select: { createdById: true, status: true, visibility: true, attendees: { where: { userId: auth.userId }, select: { id: true } } },
+        });
+        if (!m || !auth.permissions.has('meetings.write')) return false;
+        const involved = m.createdById === auth.userId || m.attendees.length > 0;
+        if (need === 'edit') return involved;
+        return involved || auth.permissions.has('meetings.read_all') || (m.status === 'SHARED' && m.visibility === 'COMPANY');
+      }
       case 'USER':
       case 'DEPARTMENT':
         return need === 'view' ? auth.permissions.has('employees.read') : auth.permissions.has('employees.manage');
