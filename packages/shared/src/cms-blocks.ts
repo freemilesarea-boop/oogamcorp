@@ -125,3 +125,19 @@ export interface CmsImageItem {
   alt?: string;
   caption?: string;
 }
+
+// ───────────── 글씨 크기 (CMS content.textSizes) ─────────────
+/** 글씨 크기 배율 범위 (1 = 기본) */
+export const CMS_TEXT_SIZE_MIN = 0.4;
+export const CMS_TEXT_SIZE_MAX = 3;
+/** 한 페이지에 저장할 수 있는 글씨 크기 항목 수 */
+export const CMS_MAX_TEXT_SIZES = 80;
+/** 글씨 위치 키 (예: title, hero.title, brandsSection.heading) */
+export const CMS_TEXT_SLOT_RE = /^[a-z][A-Za-z0-9]{0,39}(\.[a-z][A-Za-z0-9]{0,39})?$/;
+
+/** 배율 정리: 범위 안으로, 0.05 단위. 숫자가 아니면 1 */
+export function clampTextSize(v: unknown): number {
+  const n = typeof v === 'number' && Number.isFinite(v) ? v : 1;
+  const c = Math.min(CMS_TEXT_SIZE_MAX, Math.max(CMS_TEXT_SIZE_MIN, n));
+  return Math.round(c * 20) / 20;
+}

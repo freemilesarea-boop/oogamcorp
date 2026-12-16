@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { CmsImage } from './cms-image';
+import { T, type TextSizes } from './text-size';
 import { EMPLOYMENT_TYPE_LABELS, POST_TYPE_LABELS, type BodyLayout, type CareerMeta, type IntroLayout, type LeadWidth, type PublicBrand, type PublicPortfolioItem, type PublicPost } from './types';
 
 export function formatDate(iso: string | null | undefined): string {
@@ -42,8 +43,12 @@ const LEAD_COLS: Record<IntroLayout, Record<LeadWidth, string>> = {
 };
 
 export function PageIntro({
-  label, title, lead, layout, children,
-}: { label: string; title: string; lead?: string | null; layout?: { introLayout?: IntroLayout; leadWidth?: LeadWidth } | null; children?: React.ReactNode }) {
+  label, title, lead, layout, children, sizes,
+}: {
+  label: string; title: string; lead?: string | null; layout?: { introLayout?: IntroLayout; leadWidth?: LeadWidth } | null; children?: React.ReactNode;
+  /** 글씨 크기 (CMS textSizes: label·title·lead) */
+  sizes?: TextSizes;
+}) {
   const mode: IntroLayout = layout?.introLayout && layout.introLayout in LEAD_COLS ? layout.introLayout : 'split';
   const width: LeadWidth = layout?.leadWidth && layout.leadWidth in LEAD_COLS.split ? layout.leadWidth : 'normal';
   const center = mode === 'center';
@@ -51,17 +56,17 @@ export function PageIntro({
     <section className="border-b border-gray-150 pb-14 pt-32 md:pb-20 md:pt-44" data-intro-layout={mode}>
       <div className={cn('container-site grid grid-cols-12 gap-x-6 gap-y-8', center && 'text-center')}>
         <div className={cn('col-span-12 animate-fade-up', center && 'flex justify-center')}>
-          <SectionLabel>{label}</SectionLabel>
+          <SectionLabel><T s={sizes} k="label">{label}</T></SectionLabel>
         </div>
         <h1
           className={cn('col-span-12 animate-fade-up text-[clamp(2.5rem,7vw,6.5rem)] font-semibold leading-[0.95] tracking-[-0.045em] text-ink', center ? 'lg:col-span-10 lg:col-start-2' : 'lg:col-span-10')}
           style={{ animationDelay: '80ms' }}
         >
-          {title}
+          <T s={sizes} k="title">{title}</T>
         </h1>
         {lead && (
           <p className={cn('col-span-12 animate-fade-up whitespace-pre-line text-lg leading-relaxed text-gray-600 md:text-xl', LEAD_COLS[mode][width])} style={{ animationDelay: '160ms' }}>
-            {lead}
+            <T s={sizes} k="lead">{lead}</T>
           </p>
         )}
         {children && <div className="col-span-12">{children}</div>}

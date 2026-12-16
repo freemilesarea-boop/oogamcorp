@@ -4,6 +4,7 @@ import { getBusinessAreas, getPage, seoMetadata } from '@/components/site/data';
 import { BusinessGrid, toAreaCards } from '@/components/site/home-sections';
 import { counter, LabeledBody } from '@/components/site/labeled-body';
 import { safeHref } from '@/components/site/markdown';
+import { T } from '@/components/site/text-size';
 import { ArrowLink, PageIntro, Unavailable } from '@/components/site/ui';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -34,20 +35,20 @@ export default async function BusinessPage() {
   const bodyIndex = c?.body && !c.bodySection?.hidden ? idx(c.bodySection?.hideIndex) : undefined;
   return (
     <>
-      <PageIntro label={page?.content.label || 'Business'} title={page?.content.heading || page?.title || 'Business'} lead={page?.content.lead} layout={page?.content} />
+      <PageIntro label={page?.content.label || 'Business'} title={page?.content.heading || page?.title || 'Business'} lead={page?.content.lead} layout={page?.content} sizes={page?.content.textSizes} />
       <PageBlocks pageKey="business" content={page?.content} at="afterIntro" />
       <LabeledBody content={c} defaultLabel="Business Areas" index={bodyIndex} noLabelCols="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />
       <PageBlocks pageKey="business" content={page?.content} at="afterBody" />
       {!c?.areasSection?.hidden && (
-        <BusinessGrid areas={cards} index={idx(c?.areasSection?.hideIndex)} withLink={false} text={c?.areasSection} defaultLabel={bodyIndex ? 'What We Do' : 'Business Areas'} />
+        <BusinessGrid areas={cards} index={idx(c?.areasSection?.hideIndex)} withLink={false} text={c?.areasSection} defaultLabel={bodyIndex ? 'What We Do' : 'Business Areas'} sizes={c?.textSizes} slot="areasSection" />
       )}
       <PageBlocks pageKey="business" content={page?.content} at="afterList" />
       {!cta?.hidden && (
         <section className="border-t border-gray-150 py-20">
           <div className="container-site flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
             <div className="space-y-3">
-              <p className="text-2xl font-semibold tracking-tight md:text-3xl">{cta?.heading || '프로젝트를 함께 논의해 보세요.'}</p>
-              {cta?.description && <p className="max-w-2xl whitespace-pre-line text-gray-600">{cta.description}</p>}
+              <p className="text-2xl font-semibold tracking-tight md:text-3xl"><T s={c?.textSizes} k="ctaSection.heading">{cta?.heading || '프로젝트를 함께 논의해 보세요.'}</T></p>
+              {cta?.description && <p className="max-w-2xl whitespace-pre-line text-gray-600"><T s={c?.textSizes} k="ctaSection.description">{cta.description}</T></p>}
             </div>
             <ArrowLink href={(cta?.linkHref && safeHref(cta.linkHref)) || '/contact'}>{cta?.linkLabel || '문의하기'}</ArrowLink>
           </div>

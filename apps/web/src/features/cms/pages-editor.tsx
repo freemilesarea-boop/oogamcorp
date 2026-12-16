@@ -1,6 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Trash2, Type as TypeIcon } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost, apiPut } from '@/lib/api';
@@ -25,6 +25,7 @@ import { cleanContent, HOME_SECTIONS, PAGE_FIELDS, type FieldDef } from './page-
 import { fmtDateTime, nn, useCmsMutation, useCmsPerms, WarningBanner } from './shared';
 import type { PageDetail, PageSummary } from './types';
 import { MarkdownEditor } from './markdown-editor';
+import { TextSizeList, TextSizeOverlay, withSize, type TextSizeMap } from './text-size-editor';
 
 type Obj = Record<string, unknown>;
 
@@ -192,7 +193,16 @@ function PartPlaceholder({ label }: { label: string }) {
 }
 
 /** 초안 미리보기 — 공개 사이트 컴포넌트를 그대로 사용해 축소 렌더링 */
-function DraftPreview({ pageKey, content, title }: { pageKey: string; content: Obj; title: string }) {
+function DraftPreview({
+  pageKey, content, title, onTextSize,
+}: {
+  pageKey: string; content: Obj; title: string;
+  /** 글씨 크기 바꾸기 (없으면 조절 모드 없음) */
+  onTextSize?: (slot: string, v: number) => void;
+}) {
+  const [sizeMode, setSizeMode] = useState(false);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const sizes = content.textSizes as TextSizeMap | undefined;
   let inner: React.ReactNode;
   if (pageKey === 'home') {
     const c = content as HomeContent;
@@ -209,7 +219,7 @@ function DraftPreview({ pageKey, content, title }: { pageKey: string; content: O
         case 'intro':
           return (
             <>
-              <PageIntro label={c.label || pageKey} title={c.heading || title} lead={pageKey === 'contact' ? c.lead || c.body : c.lead} layout={c} />
+              <PageIntro label={c.label || pageKey} title={c.heading || title} lead={pageKey === 'contact' ? c.lead || c.body : c.lead} layout={c} sizes={c.textSizes} />
               {c.imageUrl && <div className="container-site pt-12"><CmsImage src={c.imageUrl} alt="" className="aspect-[16/9] w-full bg-gray-100 object-cover" /></div>}
             </>
           );
@@ -228,7 +238,15 @@ function DraftPreview({ pageKey, content, title }: { pageKey: string; content: O
           if (pageKey === 'about' || pageKey === 'business') {
             const cards = toAreaCards(c.areas ?? c.values);
             const text = pageKey === 'business' ? c.areasSection : c.valuesSection;
-            if (cards.length && !text?.hidden) return <BusinessGrid areas={cards} withLink={false} text={text} index={c.body ? '02' : '01'} defaultLabel={pageKey === 'about' ? 'Values' : c.body ? 'What We Do' : 'Business Areas'} />;
+            if (cards.length && !text?.hidden) {
+              return (
+                <BusinessGrid
+                  areas={cards} withLink={false} text={text} index={c.body ? '02' : '01'} sizes={c.textSizes}
+                  slot={pageKey === 'business' ? 'areasSection' : 'valuesSection'}
+                  defaultLabel={pageKey === 'about' ? 'Values' : c.body ? 'What We Do' : 'Business Areas'}
+                />
+              );
+            }
           }
           return <PartPlaceholder label={label} />;
         default:
@@ -245,7 +263,7 @@ function DraftPreview({ pageKey, content, title }: { pageKey: string; content: O
       </>
     ) : (
       <>
-        <PageIntro label={c.label || pageKey} title={c.heading || title} lead={pageKey === 'contact' ? c.body : c.lead} />
+        <PageIntro label={c.label || pageKey} title={c.heading || title} lead={pageKey === 'contact' ? c.body : c.lead} sizes={c.textSizes} />
         {pageKey !== 'contact' && c.body && <div className="container-site py-16"><Markdown source={c.body} /></div>}
         {(c.areas ?? c.values) && <BusinessGrid areas={toAreaCards(c.areas ?? c.values)} withLink={false} />}
       </>
@@ -256,10 +274,24 @@ function DraftPreview({ pageKey, content, title }: { pageKey: string; content: O
       <div className="flex items-center gap-1.5 border-b border-border bg-muted px-3 py-2">
         <span className="size-2.5 rounded-full bg-gray-300" /><span className="size-2.5 rounded-full bg-gray-300" /><span className="size-2.5 rounded-full bg-gray-300" />
         <span className="ml-2 text-xs text-muted-foreground">미리보기 · 저장 전 변경 포함 (공개 사이트에는 게시 후 반영)</span>
+        {onTextSize && (
+          <Button
+            type="button" size="sm" variant={sizeMode ? 'default' : 'outline'} className="ml-auto h-7 gap-1 text-xs"
+            aria-pressed={sizeMode} onClick={() => setSizeMode((v) => !v)}
+          >
+            <TypeIcon className="size-3.5" /> 글씨 크기 조절{sizeMode ? ' 켜짐' : ''}
+          </Button>
+        )}
       </div>
-      <div className="max-h-[75vh] overflow-y-auto bg-paper text-ink">
+      {sizeMode && (
+        <p className="border-b border-border bg-sky-50 px-3 py-1.5 text-xs text-sky-900">
+          바꿀 글씨를 누르고 파란 모서리 손잡이를 끄세요 (오른쪽·아래 = 크게, 왼쪽·위 = 작게). −/+ 로 5%씩, Esc 로 선택 해제.
+        </p>
+      )}
+      <div ref={setScroller} data-testid="draft-preview" className={cn('relative max-h-[75vh] overflow-y-auto bg-paper text-ink', sizeMode && 'cursor-pointer')}>
         {/* 축소 렌더링 (CSS zoom) — 실제 사이트 스타일 그대로 */}
-        <div style={{ zoom: 0.5 }} className="pointer-events-none select-none" aria-hidden>{inner}</div>
+        <div style={{ zoom: 0.5 }} className={sizeMode ? 'select-none' : 'pointer-events-none select-none'} aria-hidden>{inner}</div>
+        {sizeMode && onTextSize && <TextSizeOverlay container={scroller} sizes={sizes} onChange={onTextSize} measureKey={content} />}
       </div>
     </div>
   );
@@ -294,6 +326,14 @@ function PageEditorPanel({ summary }: { summary: PageSummary }) {
 
   const fields = PAGE_FIELDS[key] ?? [];
   const page = q.data;
+  const setTextSize = (slot: string, v: number) => {
+    setContent((c) => {
+      const next = withSize(c.textSizes as TextSizeMap | undefined, slot, v);
+      const { textSizes: _drop, ...rest } = c;
+      return next ? { ...rest, textSizes: next } : rest;
+    });
+    setDirty(true);
+  };
   const disabled = !canWrite;
 
   if (q.isLoading) return <LoadingRows rows={8} />;
@@ -345,6 +385,13 @@ function PageEditorPanel({ summary }: { summary: PageSummary }) {
               onChange={(v) => { setContent((c) => ({ ...c, [f.name]: v })); setDirty(true); }}
             />
           ))}
+          {key !== 'site' && (
+            <TextSizeList
+              sizes={content.textSizes as TextSizeMap | undefined} disabled={disabled}
+              onChange={setTextSize}
+              onReset={() => { setContent((c) => { const { textSizes: _drop, ...rest } = c; return rest; }); setDirty(true); }}
+            />
+          )}
           <fieldset className="space-y-3 rounded-lg border border-border p-4">
             <legend className="px-1 text-sm font-semibold">페이지 · SEO</legend>
             {key === 'site' && <p className="text-xs text-muted-foreground">사이트 기본 SEO — 페이지별 SEO 가 비어 있을 때 사용됩니다.</p>}
@@ -360,7 +407,7 @@ function PageEditorPanel({ summary }: { summary: PageSummary }) {
           </fieldset>
         </div>
         <div className="xl:sticky xl:top-4 xl:self-start">
-          <DraftPreview pageKey={key} content={(cleanContent(content) as Obj) ?? {}} title={page.title} />
+          <DraftPreview pageKey={key} content={(cleanContent(content) as Obj) ?? {}} title={page.title} onTextSize={key !== 'site' && !disabled ? setTextSize : undefined} />
         </div>
       </div>
     </div>

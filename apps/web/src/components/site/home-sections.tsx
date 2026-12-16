@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import { Block } from './blocks';
 import { homeOrder } from './blocks-model';
 import { safeHref } from './markdown';
+import { T, type TextSizes } from './text-size';
 import type { Area, HomeContent, HomeSectionKey, PublicBrand, PublicPortfolioItem, PublicPost, SectionText } from './types';
 import { ArrowLink, BrandCard, CmsImage, EmptyBlock, PortfolioCard, PostRow, SectionLabel } from './ui';
 
@@ -11,9 +12,9 @@ function linkOr(href: string | undefined, fallback: string) {
 }
 
 /** 섹션 설명글 (CMS SectionText.description) */
-function SectionDescription({ text, className }: { text?: string; className?: string }) {
+function SectionDescription({ text, className, sizes, slot }: { text?: string; className?: string; sizes?: TextSizes; slot: string }) {
   if (!text) return null;
-  return <p className={cn('max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600', className)}>{text}</p>;
+  return <p className={cn('max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600', className)}><T s={sizes} k={slot}>{text}</T></p>;
 }
 
 /** 전체 보기 링크 — 숨김 설정·주소 변경 반영 */
@@ -23,7 +24,7 @@ function sectionLink(text: SectionText | undefined, fallbackHref: string, fallba
 }
 
 /** Hero — 카피는 CMS(home.hero)에서. 게시본이 없으면 워드마크만 표시 */
-export function Hero({ hero, name }: { hero: HomeContent['hero'] | undefined; name: string }) {
+export function Hero({ hero, name, sizes }: { hero: HomeContent['hero'] | undefined; name: string; sizes?: TextSizes }) {
   const lines = hero?.lines?.filter(Boolean) ?? [];
   const Wordmark = hero?.title ? 'p' : 'h1';
   return (
@@ -39,7 +40,7 @@ export function Hero({ hero, name }: { hero: HomeContent['hero'] | undefined; na
         <div className="grid grid-cols-12 gap-x-6">
           {hero?.title && (
             <h1 className="col-span-12 animate-fade-up text-[clamp(3rem,9.5vw,9.75rem)] font-semibold leading-[0.92] tracking-[-0.055em] lg:col-span-11">
-              {hero.title}
+              <T s={sizes} k="hero.title">{hero.title}</T>
             </h1>
           )}
           {lines.length > 0 && (
@@ -47,7 +48,7 @@ export function Hero({ hero, name }: { hero: HomeContent['hero'] | undefined; na
               {lines.map((l, i) => (
                 <li key={i} className="flex items-center gap-6">
                   {i > 0 && <span aria-hidden className="hidden h-px w-8 bg-white/25 md:block" />}
-                  {l}
+                  <T s={sizes} k="hero.lines">{l}</T>
                 </li>
               ))}
             </ul>
@@ -72,7 +73,7 @@ export function Hero({ hero, name }: { hero: HomeContent['hero'] | undefined; na
           className="animate-fade-up select-none whitespace-nowrap text-[clamp(5rem,24vw,24rem)] font-bold leading-[0.78] tracking-[-0.07em] text-white"
           style={{ animationDelay: '220ms' }}
         >
-          {hero?.eyebrow || name}
+          <T s={sizes} k="hero.eyebrow">{hero?.eyebrow || name}</T>
         </Wordmark>
       </div>
       <div className="h-6 md:h-10" />
@@ -80,15 +81,15 @@ export function Hero({ hero, name }: { hero: HomeContent['hero'] | undefined; na
   );
 }
 
-export function Intro({ intro, index = '01' }: { intro: HomeContent['intro']; index?: string }) {
+export function Intro({ intro, index = '01', sizes }: { intro: HomeContent['intro']; index?: string; sizes?: TextSizes }) {
   if (!intro?.heading && !intro?.body) return null;
   return (
     <section className="py-24 md:py-40">
       <div className="container-site grid grid-cols-12 gap-x-6 gap-y-10">
-        <div className="col-span-12 md:col-span-3"><SectionLabel index={intro.hideIndex ? undefined : index}>{intro.label || 'Company'}</SectionLabel></div>
+        <div className="col-span-12 md:col-span-3"><SectionLabel index={intro.hideIndex ? undefined : index}><T s={sizes} k="intro.label">{intro.label || 'Company'}</T></SectionLabel></div>
         <div className="col-span-12 md:col-span-9">
-          {intro.heading && <h2 className="text-[clamp(2rem,4.6vw,4.25rem)] font-semibold leading-[1.08] tracking-[-0.04em]">{intro.heading}</h2>}
-          {intro.body && <p className="mt-10 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600 md:text-xl">{intro.body}</p>}
+          {intro.heading && <h2 className="text-[clamp(2rem,4.6vw,4.25rem)] font-semibold leading-[1.08] tracking-[-0.04em]"><T s={sizes} k="intro.heading">{intro.heading}</T></h2>}
+          {intro.body && <p className="mt-10 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600 md:text-xl"><T s={sizes} k="intro.body">{intro.body}</T></p>}
           <ArrowLink href={linkOr(intro.linkHref, '/about')} className="mt-12">{intro.linkLabel || '회사 소개'}</ArrowLink>
           {intro.imageUrl && safeHref(intro.imageUrl) && (
             <CmsImage src={intro.imageUrl} alt="" sizes="(min-width: 768px) 75vw, 100vw" className="mt-16 aspect-[16/9] w-full bg-gray-100 object-cover" />
@@ -123,7 +124,14 @@ export function toAreaCards(areas: Area[] | undefined): AreaCard[] {
   return (areas ?? []).map((a) => ({ key: a.key, title: a.title, summary: a.body }));
 }
 
-export function BusinessGrid({ areas, index = '02', withLink = true, text, defaultLabel = 'Business Areas' }: { areas: AreaCard[] | undefined; index?: string; withLink?: boolean; text?: SectionText; defaultLabel?: string }) {
+export function BusinessGrid({
+  areas, index = '02', withLink = true, text, defaultLabel = 'Business Areas', sizes, slot = 'businessSection',
+}: {
+  areas: AreaCard[] | undefined; index?: string; withLink?: boolean; text?: SectionText; defaultLabel?: string;
+  sizes?: TextSizes;
+  /** 글씨 크기 위치 접두어 (홈 businessSection, 사업 영역 areasSection, 회사 소개 valuesSection) */
+  slot?: string;
+}) {
   const list = (areas ?? []).filter((a) => a.title);
   if (!list.length) return null;
   const link = withLink ? sectionLink(text, '/business', '사업 영역 전체') : null;
@@ -132,11 +140,11 @@ export function BusinessGrid({ areas, index = '02', withLink = true, text, defau
       <div className="container-site">
         <div className="mb-14 flex items-end justify-between gap-6 md:mb-20">
           <div className="space-y-6">
-            <SectionLabel index={text?.hideIndex ? undefined : index}>{text?.label || defaultLabel}</SectionLabel>
+            <SectionLabel index={text?.hideIndex ? undefined : index}><T s={sizes} k={`${slot}.label`}>{text?.label || defaultLabel}</T></SectionLabel>
             {text?.heading
-              ? <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-[1.1] tracking-[-0.04em]">{text.heading}</h2>
+              ? <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-[1.1] tracking-[-0.04em]"><T s={sizes} k={`${slot}.heading`}>{text.heading}</T></h2>
               : <h2 className="sr-only">사업 영역</h2>}
-            <SectionDescription text={text?.description} />
+            <SectionDescription text={text?.description} sizes={sizes} slot={`${slot}.description`} />
           </div>
           {link && <ArrowLink href={link.href} className="hidden md:inline-flex">{link.label}</ArrowLink>}
         </div>
@@ -156,8 +164,8 @@ export function BusinessGrid({ areas, index = '02', withLink = true, text, defau
                 )}
                 <div className={img ? 'mt-8' : undefined}>
                   {a.subtitle && <p className="mb-3 text-sm font-medium text-gray-500">{a.subtitle}</p>}
-                  <h3 className="text-3xl font-semibold tracking-[-0.035em] md:text-4xl">{a.title}</h3>
-                  {(a.summary ?? a.body) && <p className="mt-4 max-w-xs whitespace-pre-line text-[15px] leading-relaxed text-gray-600">{a.summary ?? a.body}</p>}
+                  <h3 className="text-3xl font-semibold leading-[1.15] tracking-[-0.035em] md:text-4xl"><T s={sizes} k={`${slot}.cardTitle`}>{a.title}</T></h3>
+                  {(a.summary ?? a.body) && <p className="mt-4 max-w-xs whitespace-pre-line text-[15px] leading-relaxed text-gray-600"><T s={sizes} k={`${slot}.cardBody`}>{a.summary ?? a.body}</T></p>}
                 </div>
               </>
             );
@@ -180,16 +188,16 @@ export function BusinessGrid({ areas, index = '02', withLink = true, text, defau
   );
 }
 
-export function BrandsSection({ brands, index = '03', text }: { brands: PublicBrand[]; index?: string; text?: SectionText }) {
+export function BrandsSection({ brands, index = '03', text, sizes }: { brands: PublicBrand[]; index?: string; text?: SectionText; sizes?: TextSizes }) {
   const link = sectionLink(text, '/brands', '브랜드 전체');
   return (
     <section className="border-t border-gray-150 py-24 md:py-36">
       <div className="container-site">
         <div className="mb-14 grid grid-cols-12 items-end gap-x-6 gap-y-6 md:mb-20">
-          <div className="col-span-12 md:col-span-3"><SectionLabel index={text?.hideIndex ? undefined : index}>{text?.label || 'Brands'}</SectionLabel></div>
+          <div className="col-span-12 md:col-span-3"><SectionLabel index={text?.hideIndex ? undefined : index}><T s={sizes} k="brandsSection.label">{text?.label || 'Brands'}</T></SectionLabel></div>
           <div className="col-span-12 space-y-6 md:col-span-6">
-            <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-[1.1] tracking-[-0.04em]">{text?.heading || 'OOGAM과 함께하는 브랜드'}</h2>
-            <SectionDescription text={text?.description} />
+            <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-[1.1] tracking-[-0.04em]"><T s={sizes} k="brandsSection.heading">{text?.heading || 'OOGAM과 함께하는 브랜드'}</T></h2>
+            <SectionDescription text={text?.description} sizes={sizes} slot="brandsSection.description" />
           </div>
           {brands.length > 0 && link && <div className="col-span-12 md:col-span-3 md:text-right"><ArrowLink href={link.href}>{link.label}</ArrowLink></div>}
         </div>
@@ -205,16 +213,16 @@ export function BrandsSection({ brands, index = '03', text }: { brands: PublicBr
   );
 }
 
-export function FeaturedSection({ items, index = '04', text }: { items: PublicPortfolioItem[]; index?: string; text?: SectionText }) {
+export function FeaturedSection({ items, index = '04', text, sizes }: { items: PublicPortfolioItem[]; index?: string; text?: SectionText; sizes?: TextSizes }) {
   const link = sectionLink(text, '/portfolio', '포트폴리오 전체');
   return (
     <section className="border-t border-gray-150 py-24 md:py-36">
       <div className="container-site">
         <div className="mb-14 flex items-end justify-between gap-6 md:mb-20">
           <div className="space-y-6">
-            <SectionLabel index={text?.hideIndex ? undefined : index}>{text?.label || 'Featured Projects'}</SectionLabel>
-            <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-[1.1] tracking-[-0.04em]">{text?.heading || 'Selected Work'}</h2>
-            <SectionDescription text={text?.description} />
+            <SectionLabel index={text?.hideIndex ? undefined : index}><T s={sizes} k="featuredSection.label">{text?.label || 'Featured Projects'}</T></SectionLabel>
+            <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-[1.1] tracking-[-0.04em]"><T s={sizes} k="featuredSection.heading">{text?.heading || 'Selected Work'}</T></h2>
+            <SectionDescription text={text?.description} sizes={sizes} slot="featuredSection.description" />
           </div>
           {items.length > 0 && link && <ArrowLink href={link.href} className="hidden md:inline-flex">{link.label}</ArrowLink>}
         </div>
@@ -232,15 +240,15 @@ export function FeaturedSection({ items, index = '04', text }: { items: PublicPo
   );
 }
 
-export function NewsSection({ posts, index = '05', text }: { posts: PublicPost[]; index?: string; text?: SectionText }) {
+export function NewsSection({ posts, index = '05', text, sizes }: { posts: PublicPost[]; index?: string; text?: SectionText; sizes?: TextSizes }) {
   const link = sectionLink(text, '/news', '전체 보기');
   return (
     <section className="border-t border-gray-150 py-24 md:py-36">
       <div className="container-site grid grid-cols-12 gap-x-6 gap-y-10">
         <div className="col-span-12 space-y-6 md:col-span-4">
-          <SectionLabel index={text?.hideIndex ? undefined : index}>{text?.label || 'News & Insights'}</SectionLabel>
-          <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-[1.1] tracking-[-0.04em]">{text?.heading || 'Latest'}</h2>
-          <SectionDescription text={text?.description} className="text-base md:text-lg" />
+          <SectionLabel index={text?.hideIndex ? undefined : index}><T s={sizes} k="newsSection.label">{text?.label || 'News & Insights'}</T></SectionLabel>
+          <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-[1.1] tracking-[-0.04em]"><T s={sizes} k="newsSection.heading">{text?.heading || 'Latest'}</T></h2>
+          <SectionDescription text={text?.description} className="text-base md:text-lg" sizes={sizes} slot="newsSection.description" />
           {posts.length > 0 && link && <ArrowLink href={link.href}>{link.label}</ArrowLink>}
         </div>
         <div className="col-span-12 md:col-span-8">
@@ -255,14 +263,14 @@ export function NewsSection({ posts, index = '05', text }: { posts: PublicPost[]
   );
 }
 
-export function CtaSection({ cta, index = '06' }: { cta: HomeContent['cta']; index?: string }) {
+export function CtaSection({ cta, index = '06', sizes }: { cta: HomeContent['cta']; index?: string; sizes?: TextSizes }) {
   return (
     <section className="px-3 pb-3 md:px-5 md:pb-5">
       <div className="rounded-[1.25rem] bg-ink text-white md:rounded-[2rem]">
         <div className="container-site grid grid-cols-12 gap-x-6 gap-y-12 py-24 md:py-36">
-          <div className="col-span-12"><SectionLabel index={cta?.hideIndex ? undefined : index} invert>{cta?.label || 'Partnership'}</SectionLabel></div>
+          <div className="col-span-12"><SectionLabel index={cta?.hideIndex ? undefined : index} invert><T s={sizes} k="cta.label">{cta?.label || 'Partnership'}</T></SectionLabel></div>
           <h2 className="col-span-12 text-[clamp(2.25rem,6vw,6rem)] font-semibold leading-[1.02] tracking-[-0.045em] lg:col-span-10">
-            {cta?.heading || '함께 만들 프로젝트를 이야기해 주세요.'}
+            <T s={sizes} k="cta.heading">{cta?.heading || '함께 만들 프로젝트를 이야기해 주세요.'}</T>
           </h2>
           <div className="col-span-12">
             <Link
@@ -297,6 +305,7 @@ export function HomeSections({
   featured: PublicPortfolioItem[];
   news: PublicPost[];
 }) {
+  const sz = content?.textSizes;
   let n = 0;
   // 번호를 숨긴 섹션은 번호를 쓰지 않아 다음 섹션 번호가 이어진다
   const idx = (hide?: boolean) => (hide ? undefined : String(++n).padStart(2, '0'));
@@ -307,13 +316,13 @@ export function HomeSections({
         if (item.kind === 'block') return <Block key={`block-${item.block.id}`} block={item.block} />;
         const key = item.key;
         switch (key) {
-          case 'hero': return <Hero key={key} hero={content?.hero} name={name} />;
-          case 'intro': return content?.intro?.heading || content?.intro?.body ? <Intro key={key} intro={content.intro} index={idx(content.intro.hideIndex)} /> : null;
-          case 'business': return businessAreas.length ? <BusinessGrid key={key} areas={businessAreas} index={idx(content?.businessSection?.hideIndex)} text={content?.businessSection} /> : null;
-          case 'brands': return <BrandsSection key={key} brands={brands} index={idx(content?.brandsSection?.hideIndex)} text={content?.brandsSection} />;
-          case 'featured': return <FeaturedSection key={key} items={featured} index={idx(content?.featuredSection?.hideIndex)} text={content?.featuredSection} />;
-          case 'news': return <NewsSection key={key} posts={news} index={idx(content?.newsSection?.hideIndex)} text={content?.newsSection} />;
-          case 'cta': return <CtaSection key={key} cta={content?.cta} index={idx(content?.cta?.hideIndex)} />;
+          case 'hero': return <Hero key={key} hero={content?.hero} name={name} sizes={sz} />;
+          case 'intro': return content?.intro?.heading || content?.intro?.body ? <Intro key={key} intro={content.intro} index={idx(content.intro.hideIndex)} sizes={sz} /> : null;
+          case 'business': return businessAreas.length ? <BusinessGrid key={key} areas={businessAreas} index={idx(content?.businessSection?.hideIndex)} text={content?.businessSection} sizes={sz} /> : null;
+          case 'brands': return <BrandsSection key={key} brands={brands} index={idx(content?.brandsSection?.hideIndex)} text={content?.brandsSection} sizes={sz} />;
+          case 'featured': return <FeaturedSection key={key} items={featured} index={idx(content?.featuredSection?.hideIndex)} text={content?.featuredSection} sizes={sz} />;
+          case 'news': return <NewsSection key={key} posts={news} index={idx(content?.newsSection?.hideIndex)} text={content?.newsSection} sizes={sz} />;
+          case 'cta': return <CtaSection key={key} cta={content?.cta} index={idx(content?.cta?.hideIndex)} sizes={sz} />;
           default: return null;
         }
       })}

@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { CmsImage } from './cms-image';
 
@@ -169,7 +169,12 @@ const IMG_CLS: Record<ImagePos, string> = {
 function renderBlock(b: Block, k: string, invert?: boolean): ReactNode {
   switch (b.kind) {
     case 'h': {
-      const cls = b.level === 1 ? 'text-3xl md:text-4xl' : b.level === 2 ? 'text-2xl md:text-3xl' : 'text-xl md:text-2xl';
+      // 글씨 크기 배율(--ts, 본문 단위로 CMS 에서 조절)을 곱한다. 기본 1
+      const cls = b.level === 1
+        ? 'text-[length:calc(1.875rem*var(--ts,1))] md:text-[length:calc(2.25rem*var(--ts,1))]'
+        : b.level === 2
+          ? 'text-[length:calc(1.5rem*var(--ts,1))] md:text-[length:calc(1.875rem*var(--ts,1))]'
+          : 'text-[length:calc(1.25rem*var(--ts,1))] md:text-[length:calc(1.5rem*var(--ts,1))]';
       const Tag = (`h${b.level + 1}`) as 'h2' | 'h3' | 'h4';
       return <Tag key={k} className={cn('pt-6 font-semibold tracking-tight', invert ? 'text-white' : 'text-ink', cls)}>{renderInline(b.text, k)}</Tag>;
     }
@@ -202,12 +207,26 @@ function renderBlock(b: Block, k: string, invert?: boolean): ReactNode {
 }
 
 export function Markdown({
-  source, className, size = 'base', invert, align,
-}: { source: string | null | undefined; className?: string; size?: 'base' | 'lg'; invert?: boolean; align?: TextAlign }) {
+  source, className, size = 'base', invert, align, slot, style,
+}: {
+  source: string | null | undefined; className?: string; size?: 'base' | 'lg'; invert?: boolean; align?: TextAlign;
+  /** 글씨 크기 조절 위치 (CMS 미리보기) */
+  slot?: string;
+  /** 글씨 크기 배율 (scaleVar) */
+  style?: CSSProperties;
+}) {
   if (!source?.trim()) return null;
   const blocks = parseBlocks(source);
   return (
-    <div className={cn('flow-root space-y-5 leading-[1.8]', invert ? 'text-white/85' : 'text-gray-800', size === 'lg' ? 'text-lg md:text-xl' : 'text-base md:text-[17px]', align && ALIGN_CLS[align], className)}>
+    <div
+      data-text-slot={slot}
+      style={style}
+      className={cn(
+        'flow-root space-y-5 leading-[1.8]', invert ? 'text-white/85' : 'text-gray-800',
+        size === 'lg' ? 'text-[length:calc(1.125rem*var(--ts,1))] md:text-[length:calc(1.25rem*var(--ts,1))]' : 'text-[length:calc(1rem*var(--ts,1))] md:text-[length:calc(17px*var(--ts,1))]',
+        align && ALIGN_CLS[align], className,
+      )}
+    >
       {blocks.map((b, i) => renderBlock(b, `b${i}`, invert))}
     </div>
   );

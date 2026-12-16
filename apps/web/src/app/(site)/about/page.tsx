@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { PageBlocks } from '@/components/site/blocks';
 import { getPage, seoMetadata } from '@/components/site/data';
 import { counter, LabeledBody } from '@/components/site/labeled-body';
+import { T } from '@/components/site/text-size';
 import { CmsImage, PageIntro, SectionLabel, Unavailable } from '@/components/site/ui';
 
 
@@ -27,7 +28,7 @@ export default async function AboutPage() {
   const vs = c.valuesSection;
   return (
     <>
-      <PageIntro label={page.content.label || 'About'} title={page.content.heading || page.title} lead={page.content.lead} layout={page.content} />
+      <PageIntro label={page.content.label || 'About'} title={page.content.heading || page.title} lead={page.content.lead} layout={page.content} sizes={c.textSizes} />
       {page.content.imageUrl && (
         <div className="container-site pt-12">
           <CmsImage src={page.content.imageUrl} alt="" sizes="(min-width: 1440px) 1360px, 100vw" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
@@ -39,9 +40,9 @@ export default async function AboutPage() {
       {values.length > 0 && !vs?.hidden && (
         <section className="border-t border-gray-150 py-20 md:py-32">
           <div className="container-site">
-            <SectionLabel index={idx(vs?.hideIndex)} className={vs?.heading || vs?.description ? 'mb-6' : 'mb-14'}>{vs?.label || 'Values'}</SectionLabel>
-            {vs?.heading && <h2 className="mb-6 text-[clamp(1.75rem,3.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.04em]">{vs.heading}</h2>}
-            {vs?.description && <p className="mb-14 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600">{vs.description}</p>}
+            <SectionLabel index={idx(vs?.hideIndex)} className={vs?.heading || vs?.description ? 'mb-6' : 'mb-14'}><T s={c.textSizes} k="valuesSection.label">{vs?.label || 'Values'}</T></SectionLabel>
+            {vs?.heading && <h2 className="mb-6 text-[clamp(1.75rem,3.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.04em]"><T s={c.textSizes} k="valuesSection.heading">{vs.heading}</T></h2>}
+            {vs?.description && <p className="mb-14 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600"><T s={c.textSizes} k="valuesSection.description">{vs.description}</T></p>}
             <ol className="grid grid-cols-1 gap-px bg-gray-200 md:grid-cols-2 lg:grid-cols-3">
               {values.map((v, i) => (
                 <li key={i} className="bg-paper p-8 md:p-10">

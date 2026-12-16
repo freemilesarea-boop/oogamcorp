@@ -1,4 +1,5 @@
 import { Markdown } from './markdown';
+import { scaleVar, T } from './text-size';
 import type { GenericContent } from './types';
 import { bodyCols, SectionLabel } from './ui';
 
@@ -28,13 +29,15 @@ export function LabeledBody({
       <div className="container-site grid grid-cols-12 gap-x-6">
         {label && (
           <div className={custom ? 'col-span-12 mb-10' : 'col-span-12 mb-10 md:col-span-3 md:mb-0'}>
-            <SectionLabel index={sec?.hideIndex ? undefined : index}>{label}</SectionLabel>
+            <SectionLabel index={sec?.hideIndex ? undefined : index}><T s={content.textSizes} k="bodySection.label">{label}</T></SectionLabel>
           </div>
         )}
         <Markdown
           source={content.body}
           size="lg"
           align={content.bodyAlign}
+          slot="body"
+          style={scaleVar(content.textSizes, 'body')}
           className={bodyCols(content.bodyLayout, label ? 'col-span-12 max-w-3xl md:col-span-8' : noLabelCols)}
         />
       </div>

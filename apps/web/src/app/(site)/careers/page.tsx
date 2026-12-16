@@ -3,6 +3,7 @@ import { PageBlocks } from '@/components/site/blocks';
 import Link from 'next/link';
 import { getPage, getPosts, seoMetadata } from '@/components/site/data';
 import { counter, LabeledBody } from '@/components/site/labeled-body';
+import { T } from '@/components/site/text-size';
 import { CareerMetaList, EmptyBlock, isClosed, PageIntro, postHref, SectionLabel, Unavailable } from '@/components/site/ui';
 
 
@@ -20,15 +21,15 @@ export default async function CareersPage() {
   const list = c?.listSection;
   return (
     <>
-      <PageIntro label={page?.content.label || 'Careers'} title={page?.content.heading || 'Careers'} lead={page?.content.lead} layout={page?.content} />
+      <PageIntro label={page?.content.label || 'Careers'} title={page?.content.heading || 'Careers'} lead={page?.content.lead} layout={page?.content} sizes={c?.textSizes} />
       <PageBlocks pageKey="careers" content={page?.content} at="afterIntro" />
       <LabeledBody content={page?.content} index={bodyIndex} className="py-16 md:py-24" noLabelCols="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />
       <PageBlocks pageKey="careers" content={page?.content} at="afterBody" />
       <section className="border-t border-gray-150 py-16 md:py-24">
         <div className="container-site">
-          <SectionLabel index={idx(list?.hideIndex)} className={list?.heading || list?.description ? 'mb-6' : 'mb-10'}>{list?.label || 'Open Positions'}</SectionLabel>
-          {list?.heading && <h2 className="mb-6 text-[clamp(1.75rem,3.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.04em]">{list.heading}</h2>}
-          {list?.description && <p className="mb-10 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600">{list.description}</p>}
+          <SectionLabel index={idx(list?.hideIndex)} className={list?.heading || list?.description ? 'mb-6' : 'mb-10'}><T s={c?.textSizes} k="listSection.label">{list?.label || 'Open Positions'}</T></SectionLabel>
+          {list?.heading && <h2 className="mb-6 text-[clamp(1.75rem,3.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.04em]"><T s={c?.textSizes} k="listSection.heading">{list.heading}</T></h2>}
+          {list?.description && <p className="mb-10 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-600"><T s={c?.textSizes} k="listSection.description">{list.description}</T></p>}
           {jobs === null ? (
             <Unavailable />
           ) : jobs.items.length === 0 ? (
