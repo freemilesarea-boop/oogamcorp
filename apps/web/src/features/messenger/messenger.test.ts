@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCsp } from '@/middleware';
 import { collectMentions, mentionQuery, safeHref, tokenize } from './format';
 import { joinFrame, parseSignal, socketUrl } from './realtime';
+import { latestCreatedAt, mergeNewMessages, type ChatMessage } from './api';
 
 describe('메신저 본문 표시', () => {
   const bob = { id: '11111111-1111-1111-1111-111111111111', name: '밥' };
@@ -100,5 +101,42 @@ describe('메신저 사진 보기 목록', async () => {
     expect(list.map((x) => x.id)).toEqual(['a', 'b', 'e']);
     expect(list[0].caption).toMatch(/^김대표 · /);
     expect(list[2].caption).toMatch(/^알 수 없음 · /);
+  });
+});
+
+describe('메신저 실시간 새 메시지 합치기', () => {
+  const base = { roomId: 'r', parentId: null, author: null, system: false, deleted: false, mentions: [], mentionAll: false, link: null, replyCount: 0, lastReplyAt: null, pinned: false, editedAt: null, mine: false, reactions: [], attachments: [] };
+  const msg = (id: string, at: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ ...base, id, body: id, createdAt: at, ...extra });
+  const pages = (items: ChatMessage[]) => ({ pages: [{ items, hasMore: false }], pageParams: [undefined] });
+
+  it('appends new messages in time order, replaces known ids and my pending copy', () => {
+    const d = pages([
+      msg('a', '2026-01-01T00:00:01.000Z'),
+      msg('b', '2026-01-01T00:00:02.000Z'),
+      msg('tmp-1', '2026-01-01T00:00:09.000Z', { body: '안녕', mine: true, pending: true }),
+    ]);
+    expect(latestCreatedAt(d)).toBe('2026-01-01T00:00:02.000Z');
+    const out = mergeNewMessages(d, [
+      msg('b', '2026-01-01T00:00:02.000Z', { body: 'b(수정)' }),
+      msg('d', '2026-01-01T00:00:04.000Z'),
+      msg('c', '2026-01-01T00:00:03.000Z', { body: '안녕', mine: true }),
+    ])!;
+    expect(out.pages[0].items.map((m) => m.id)).toEqual(['a', 'b', 'c', 'd']);
+    expect(out.pages[0].items[1].body).toBe('b(수정)');
+  });
+
+  it('keeps other pending messages at the end and leaves data untouched when nothing arrives', () => {
+    const d = pages([msg('a', '2026-01-01T00:00:01.000Z'), msg('tmp-2', '2026-01-01T00:00:05.000Z', { body: '다른 글', mine: true, pending: true })]);
+    expect(mergeNewMessages(d, [])).toBe(d);
+    const out = mergeNewMessages(d, [msg('z', '2026-01-01T00:00:02.000Z')])!;
+    expect(out.pages[0].items.map((m) => m.id)).toEqual(['a', 'z', 'tmp-2']);
+  });
+
+  it('reads the "new message only" hint from signals', () => {
+    const cfg = { url: 'https://abc.supabase.co', key: 'k', topic: 'oogam-u-T' };
+    const roomId = '0b3c2f8e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
+    const frame = (inner: object) => ({ topic: 'realtime:oogam-u-T', event: 'broadcast', payload: { type: 'broadcast', event: 'signal', payload: inner } });
+    expect(parseSignal(frame({ kind: 'message', roomId, op: 'new' }), cfg)).toEqual({ kind: 'message', roomId, op: 'new' });
+    expect(parseSignal(frame({ kind: 'message', roomId, op: 'evil' }), cfg)).toEqual({ kind: 'message', roomId });
   });
 });

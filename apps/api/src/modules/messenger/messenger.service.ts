@@ -57,9 +57,12 @@ export class MessengerService {
   }
 
   private async loadRoom(auth: AuthContext, roomId: string): Promise<RoomCtx> {
-    const room = await this.prisma.chatRoom.findFirst({ where: { id: roomId, organizationId: auth.organizationId } });
+    // 방·참여 정보는 서로 독립이므로 한 번에 조회 (DB 왕복 1회분 절약)
+    const [room, m] = await Promise.all([
+      this.prisma.chatRoom.findFirst({ where: { id: roomId, organizationId: auth.organizationId } }),
+      this.prisma.chatMember.findUnique({ where: { roomId_userId: { roomId, userId: auth.userId } } }),
+    ]);
     if (!room) throw new NotFoundException('대화방을 찾을 수 없습니다.');
-    const m = await this.prisma.chatMember.findUnique({ where: { roomId_userId: { roomId, userId: auth.userId } } });
     return { room, member: m && !m.leftAt ? m : null };
   }
 
@@ -476,6 +479,16 @@ export class MessengerService {
   async listMessages(auth: AuthContext, roomId: string, q: MessagesQueryDto) {
     await this.requireView(auth, roomId);
     const limit = q.limit ?? 50;
+    if (q.after) {
+      // 새 메시지만 (실시간 신호를 받은 화면이 최근 이후 분량만 받아 간다). 같은 시각 메시지를 놓치지 않도록 이상(>=)으로 조회
+      const rows = await this.prisma.chatMessage.findMany({
+        where: { roomId, parentId: null, createdAt: { gte: new Date(q.after) } },
+        include: messageInclude,
+        orderBy: { createdAt: 'asc' },
+        take: limit + 1,
+      });
+      return { items: await this.presentMessages(auth, rows.slice(0, limit)), hasMore: rows.length > limit };
+    }
     const rows = await this.prisma.chatMessage.findMany({
       where: { roomId, parentId: null, ...(q.before ? { createdAt: { lt: new Date(q.before) } } : {}) },
       include: messageInclude,
@@ -511,28 +524,32 @@ export class MessengerService {
     const fileIds = [...new Set(dto.fileIds ?? [])];
     if (!body && fileIds.length === 0) throw new BadRequestException('메시지 내용을 입력하세요.');
 
-    let parent: { id: string; authorId: string | null } | null = null;
-    if (dto.parentId) {
-      parent = await this.prisma.chatMessage.findFirst({ where: { id: dto.parentId, roomId, parentId: null, deletedAt: null }, select: { id: true, authorId: true } });
-      if (!parent) throw new BadRequestException('답글을 달 메시지를 찾을 수 없습니다.');
-    }
+    if (fileIds.length && (isGuest(auth) || !auth.permissions.has('files.write'))) throw new ForbiddenException('파일을 보낼 권한이 없습니다.');
 
-    const memberIds = await this.activeMemberIds(roomId);
+    // 서로 독립인 확인 작업은 한꺼번에 (보내기 응답 시간 단축)
+    const [parent, memberIds, fileCheck] = await Promise.all([
+      dto.parentId
+        ? this.prisma.chatMessage.findFirst({ where: { id: dto.parentId, roomId, parentId: null, deletedAt: null }, select: { id: true, authorId: true } })
+        : Promise.resolve(null),
+      this.activeMemberIds(roomId),
+      fileIds.length
+        ? Promise.all([
+            this.prisma.file.count({
+              where: {
+                id: { in: fileIds }, organizationId: auth.organizationId, uploadedById: auth.userId, deletedAt: null,
+                targetType: 'CHAT_ROOM', targetId: roomId,
+              },
+            }),
+            this.prisma.chatAttachment.count({ where: { fileId: { in: fileIds } } }),
+          ])
+        : Promise.resolve(null),
+    ]);
+    if (dto.parentId && !parent) throw new BadRequestException('답글을 달 메시지를 찾을 수 없습니다.');
+    if (fileCheck && (fileCheck[0] !== fileIds.length || fileCheck[1] > 0)) throw new BadRequestException('첨부할 수 없는 파일이 포함되어 있습니다. 다시 올려 주세요.');
+
     const memberSet = new Set(memberIds);
     const mentions = [...new Set(dto.mentionIds ?? [])].filter((id) => memberSet.has(id) && id !== auth.userId);
     const mentionAll = !!dto.mentionAll && (ctx.room.type === 'CHANNEL' || ctx.room.type === 'GROUP');
-
-    if (fileIds.length) {
-      if (isGuest(auth) || !auth.permissions.has('files.write')) throw new ForbiddenException('파일을 보낼 권한이 없습니다.');
-      const ok = await this.prisma.file.count({
-        where: {
-          id: { in: fileIds }, organizationId: auth.organizationId, uploadedById: auth.userId, deletedAt: null,
-          targetType: 'CHAT_ROOM', targetId: roomId,
-        },
-      });
-      const used = await this.prisma.chatAttachment.count({ where: { fileId: { in: fileIds } } });
-      if (ok !== fileIds.length || used > 0) throw new BadRequestException('첨부할 수 없는 파일이 포함되어 있습니다. 다시 올려 주세요.');
-    }
 
     const now = new Date();
     const msg = await this.prisma.$transaction(async (tx) => {
@@ -549,9 +566,12 @@ export class MessengerService {
       return m;
     });
 
-    await this.notifyMessage(auth, ctx.room, msg.id, body, { mentions, mentionAll, parentAuthorId: parent?.authorId ?? null, memberIds });
-    await this.realtime.signal(memberIds, { kind: 'message', roomId });
-    const [presented] = await this.presentMessages(auth, [msg]);
+    // 저장 직후 바로 "새 메시지" 신호 → 받는 사람 화면이 알림 처리를 기다리지 않고 곧바로 갱신
+    const [, , [presented]] = await Promise.all([
+      this.realtime.signal(memberIds, { kind: 'message', roomId, ...(parent ? {} : { op: 'new' as const }) }),
+      this.notifyMessage(auth, ctx.room, msg.id, body, { mentions, mentionAll, parentAuthorId: parent?.authorId ?? null, memberIds }),
+      this.presentMessages(auth, [msg]),
+    ]);
     return presented;
   }
 

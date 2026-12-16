@@ -13,7 +13,7 @@
  */
 import { backofficeEnabled } from './env-defaults';
 import 'reflect-metadata';
-import { Global, Injectable, Logger, Module, ValidationPipe, type INestApplication } from '@nestjs/common';
+import { ConsoleLogger, Global, Injectable, Logger, Module, ValidationPipe, type INestApplication } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, NestFactory } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import cookieParser from 'cookie-parser';
@@ -175,6 +175,20 @@ function configure(app: INestApplication): void {
 
 let appPromise: Promise<INestApplication> | null = null;
 
+/** 서버 기동 때 라우트 수백 개를 한 줄씩 출력하는 일반 로그는 생략 (콜드 스타트 단축·로그 소음 감소). 경고·오류는 그대로 */
+const BOOT_NOISE = new Set(['RouterExplorer', 'RoutesResolver', 'InstanceLoader', 'NestFactory', 'NestApplication']);
+export class QuietBootLogger extends ConsoleLogger {
+  override log(message: unknown, context?: string) {
+    if (context && BOOT_NOISE.has(context)) return;
+    super.log(message, context);
+  }
+}
+function quietBootLogger() {
+  const l = new QuietBootLogger();
+  l.setLogLevels(['error', 'warn', 'log', 'fatal']);
+  return l;
+}
+
 /** 연결 문자열이 로그에 남지 않도록 자격 증명 부분을 가린다 */
 export function redactSecrets(text: string): string {
   return text.replace(/(postgres(?:ql)?:\/\/)[^@\s]*@/gi, '$1***@').replace(/sb_secret_[A-Za-z0-9_-]+/g, 'sb_secret_***');
@@ -203,7 +217,7 @@ export function classifyBootError(e: unknown): string {
 export function getApp(): Promise<INestApplication> {
   appPromise ??= (async () => {
     loadConfig(); // 필수 환경변수 검증 (누락 시 즉시 실패)
-    const app = await NestFactory.create(SiteCmsModule, { logger: ['error', 'warn', 'log'], bodyParser: true });
+    const app = await NestFactory.create(SiteCmsModule, { logger: quietBootLogger(), bodyParser: true });
     configure(app);
     await app.init();
     new Logger('SiteCms').log('홈페이지 CMS 백엔드 준비 완료');

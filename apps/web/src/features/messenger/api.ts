@@ -105,6 +105,38 @@ export function upsertLatest(data: Pages | undefined, msg: ChatMessage, replaceI
   return { ...data, pages: [{ ...first, items: [...items, msg] }, ...rest] };
 }
 
+/** 가장 최근에 받은(보내는 중이 아닌) 메시지 시각 — 새 메시지 조회의 기준점 */
+export function latestCreatedAt(data: Pages | undefined): string | undefined {
+  const items = data?.pages[0]?.items ?? [];
+  for (let i = items.length - 1; i >= 0; i--) if (!items[i].pending) return items[i].createdAt;
+  return undefined;
+}
+
+/**
+ * 새로 받은 메시지들을 최근 페이지에 합친다.
+ * 이미 있는 id 는 최신 내용으로 바꾸고, 내가 보낸 "보내는 중" 임시 메시지는 같은 내용의 실제 메시지로 대체한다.
+ */
+export function mergeNewMessages(data: Pages | undefined, incoming: ChatMessage[]): Pages | undefined {
+  if (!data || data.pages.length === 0 || incoming.length === 0) return data;
+  const [first, ...rest] = data.pages;
+  let items = [...first.items];
+  for (const m of incoming) {
+    const at = items.findIndex((x) => x.id === m.id);
+    if (at >= 0) {
+      items[at] = m;
+      continue;
+    }
+    if (m.mine) {
+      const temp = items.findIndex((x) => x.pending && x.body === m.body);
+      if (temp >= 0) items.splice(temp, 1);
+    }
+    items.push(m);
+  }
+  const done = items.filter((x) => !x.pending).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  items = [...done, ...items.filter((x) => x.pending)];
+  return { ...data, pages: [{ ...first, items }, ...rest] };
+}
+
 export function removeFromPages(data: Pages | undefined, id: string): Pages | undefined {
   if (!data) return data;
   return { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.filter((m) => m.id !== id) })) };
@@ -152,16 +184,55 @@ export function useMessengerSignals(enabled: boolean) {
       if (s.kind === 'notification') {
         qc.invalidateQueries({ queryKey: ['notifications'] });
       }
-      qc.invalidateQueries({ queryKey: ['messenger', 'rooms'] });
       qc.invalidateQueries({ queryKey: ['messenger', 'unread'] });
+      // 누가 읽었다는 신호는 읽음 표시(방 정보)만 바뀐다 — 대화 목록 전체를 다시 부를 필요 없음
+      if (s.kind === 'read') {
+        if (s.roomId) qc.invalidateQueries({ queryKey: ['messenger', 'room', s.roomId] });
+        return;
+      }
+      qc.invalidateQueries({ queryKey: ['messenger', 'rooms'] });
+      // 새 메시지: 열려 있는 방이면 최근 이후 분량만 받아 붙인다 (50개 전체 재조회 대신)
+      if (s.kind === 'message' && s.op === 'new' && s.roomId) {
+        void pullNew(s.roomId);
+        return;
+      }
       if (s.roomId) {
         qc.invalidateQueries({ queryKey: ['messenger', 'room', s.roomId] });
-        if (s.kind !== 'read') {
-          qc.invalidateQueries({ queryKey: ['messenger', 'messages', s.roomId] });
-          qc.invalidateQueries({ queryKey: ['messenger', 'thread'] });
-          qc.invalidateQueries({ queryKey: ['messenger', 'pins', s.roomId] });
-        }
+        qc.invalidateQueries({ queryKey: ['messenger', 'messages', s.roomId] });
+        qc.invalidateQueries({ queryKey: ['messenger', 'thread'] });
+        qc.invalidateQueries({ queryKey: ['messenger', 'pins', s.roomId] });
       }
+    };
+    const pulling = new Map<string, Promise<void>>();
+    const again = new Set<string>();
+    const pullNew = (roomId: string): Promise<void> => {
+      // 같은 방 조회가 진행 중이면 끝난 뒤 한 번 더 (신호가 몰려도 요청은 최대 2개)
+      if (pulling.has(roomId)) {
+        again.add(roomId);
+        return pulling.get(roomId)!;
+      }
+      const key = ['messenger', 'messages', roomId];
+      const run = (async () => {
+        const after = latestCreatedAt(qc.getQueryData<Pages>(key));
+        const state = qc.getQueryState(key);
+        if (!after || !state || qc.getQueryCache().find({ queryKey: key })?.getObserversCount() === 0) {
+          // 화면에 없는 방이거나 아직 불러온 적 없으면 다음에 열 때 새로 불러오도록 표시만
+          qc.invalidateQueries({ queryKey: key });
+          return;
+        }
+        try {
+          const page = await apiGet<Page>(`/messenger/rooms/${roomId}/messages`, { after, limit: 100 });
+          if (page.hasMore) qc.invalidateQueries({ queryKey: key });
+          else qc.setQueryData<Pages>(key, (d) => mergeNewMessages(d, page.items));
+        } catch {
+          qc.invalidateQueries({ queryKey: key });
+        }
+      })().finally(() => {
+        pulling.delete(roomId);
+        if (again.delete(roomId)) void pullNew(roomId);
+      });
+      pulling.set(roomId, run);
+      return run;
     };
     return connectSignals(c, onSignal, setStatus);
   }, [enabled, cfg.data, qc]);
@@ -342,8 +413,11 @@ export function useMessengerMutations(me?: UserLite) {
     }),
     read: useMutation({
       mutationFn: (roomId: string) => apiPost(`/messenger/rooms/${roomId}/read`),
-      onSuccess: () => {
-        qc.invalidateQueries({ queryKey: ['messenger', 'rooms'] });
+      // 대화 목록 전체를 다시 부르지 않고 그 방의 안 읽음 숫자만 바로 0 으로
+      onSuccess: (_r, roomId) => {
+        qc.setQueryData<RoomListItem[]>(['messenger', 'rooms'], (list) =>
+          list?.map((r) => (r.id === roomId && (r.unread || r.mentionCount) ? { ...r, unread: 0, mentionCount: 0 } : r)),
+        );
         qc.invalidateQueries({ queryKey: ['messenger', 'unread'] });
       },
     }),

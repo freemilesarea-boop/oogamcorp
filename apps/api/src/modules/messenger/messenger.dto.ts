@@ -35,6 +35,8 @@ export class UpdateMyMembershipDto {
 export class MessagesQueryDto {
   /** 이 시각 이전 메시지 (더 보기) */
   @IsOptional() @IsDateString() before?: string;
+  /** 이 시각 이후(포함) 새 메시지만 — 실시간 갱신용 */
+  @IsOptional() @IsDateString() after?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
 }
 
