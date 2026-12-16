@@ -126,7 +126,12 @@ self.addEventListener('push', (event) => {
       // 열려 있는 화면에 알림 목록 새로고침 신호
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const c of clients) c.postMessage({ kind: 'notification' });
-      if ('setAppBadge' in self.navigator) self.navigator.setAppBadge().catch(() => {});
+      // 앱 아이콘 숫자: 서버가 안 읽은 메시지 수를 보내면 그 숫자, 아니면 점
+      if ('setAppBadge' in self.navigator) {
+        const n = typeof data.badge === 'number' ? data.badge : null;
+        if (n === 0) self.navigator.clearAppBadge().catch(() => {});
+        else self.navigator.setAppBadge(n === null ? undefined : n).catch(() => {});
+      }
     })(),
   );
 });

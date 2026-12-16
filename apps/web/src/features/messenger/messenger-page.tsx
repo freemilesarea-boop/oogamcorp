@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Avatar, Spinner } from '@/components/ui/misc';
 import { useMe } from '@/lib/auth';
 import { cn } from '@/lib/utils';
+import { AlertSettingsMenu } from './alerts';
 import { useMessageSearch, useRooms, useSignalStatus, type RoomListItem } from './api';
 import { BrowseChannelsDialog, NewDmDialog, NewRoomDialog } from './dialogs';
 import { dayLabel, timeLabel } from './format';
@@ -54,6 +55,7 @@ export function MessengerPage() {
           <h1 className="text-[15px] font-semibold">메신저</h1>
           <div className="flex items-center gap-1">
             <ConnectionBadge />
+            <AlertSettingsMenu />
             {!guest && (
               <DropdownMenu>
                 <DropdownMenuTrigger className="rounded-md p-1.5 hover:bg-muted" aria-label="새 대화"><Plus className="size-4" /></DropdownMenuTrigger>

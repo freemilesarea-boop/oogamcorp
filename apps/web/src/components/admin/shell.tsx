@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Avatar, Spinner, Tooltip } from '@/components/ui/misc';
 import { isBackoffice, isCmsSite, isWorkspace } from '@/lib/site-mode';
 import { breadcrumbFor, visibleNav } from './nav';
+import { MessengerAlerts } from '@/features/messenger/alerts';
 import { useMessengerSignals, usePresenceHeartbeat, useUnread } from '@/features/messenger/api';
 import { PushBridge } from '@/features/push/push';
 import { MobileTabBar } from '@/features/pwa/mobile-tab-bar';
@@ -117,6 +118,7 @@ function Layout({ me, children }: { me: Me; children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
+      <MessengerAlerts enabled={messengerOn} />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[100] focus:rounded focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">본문으로 건너뛰기</a>
       {mobileOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMobileOpen(false)} />}
       <aside
