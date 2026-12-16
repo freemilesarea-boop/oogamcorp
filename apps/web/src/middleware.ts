@@ -163,6 +163,9 @@ const BACKOFFICE_API_PATHS = [/^\/api\/v1\/(approvals|finance|attendance)(\/|$)/
 const backofficeEnabled = () => workspaceEnabled() && process.env.NEXT_PUBLIC_BACKOFFICE_ENABLED === '1';
 const workspaceEnabled = () => process.env.NEXT_PUBLIC_DATA_SOURCE === 'cms' && process.env.NEXT_PUBLIC_WORKSPACE_ENABLED === '1';
 
+/** @oogam/shared CMS_HTML_FRAME_PATH 와 같아야 한다 (미들웨어 번들을 가볍게 유지하려고 문자열로 둔다) */
+export const HTML_FRAME_PATH = '/api/html-frame';
+
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const isAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
@@ -172,6 +175,9 @@ export function middleware(req: NextRequest) {
   // 공개 웹 공유(/s/…)는 문서 편집자가 외부 공개를 명시적으로 켠 페이지라 사이트 접근 비밀번호를 묻지 않는다
   const denied = pathname === '/api/v1/integrations/reports' || pathname === '/api/revalidate' || isSharePath(pathname) ? null : accessDenied(req);
   if (denied) return denied;
+
+  // 홈페이지 '직접 만든 화면(HTML)' 블록용 격리 프레임: 백엔드 없이 정적으로 응답하고 자체 CSP(sandbox)를 붙인다
+  if (pathname === HTML_FRAME_PATH) return NextResponse.next();
 
   // 백엔드 미연결 배포: 관리자·내부 API 는 서버에서 차단 (메뉴 숨김이 아닌 요청 자체 거부)
   if (process.env.NEXT_PUBLIC_DATA_SOURCE === 'static') {

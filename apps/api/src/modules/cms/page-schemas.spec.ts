@@ -35,13 +35,15 @@ describe('page-schemas — 페이지 빌더 블록', () => {
         { id: 'b7', type: 'cta', heading: '문의', buttons: [{ label: '문의하기', href: '/contact', style: 'primary' }] },
         { id: 'b8', type: 'logos', items: [{ url: IMG, alt: 'A사', href: 'https://a.example.com' }], columns: 6, grayscale: true },
         { id: 'b9', type: 'video', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', caption: '소개 영상', ratio: '16:9' },
+        { id: 'b11', type: 'html', html: '<p>안녕</p>', heightMode: 'auto' },
         { id: 'b10', type: 'spacer', size: 'md', divider: true, visible: false },
       ],
     });
   });
 
   it('종류에 없는 필드·잘못된 종류·ID 누락·중복 ID 는 거부한다', () => {
-    bad('about', { blocks: [{ id: 'a', type: 'html', body: '<script>' }] }, /type/);
+    bad('about', { blocks: [{ id: 'a', type: 'iframe', body: '<script>' }] }, /type/);
+    bad('about', { blocks: [{ id: 'a', type: 'html', body: '<script>' }] }, /허용되지 않은 필드/);
     bad('about', { blocks: [{ id: 'a', type: 'text', html: '<b>x</b>' }] }, /허용되지 않은 필드/);
     bad('about', { blocks: [{ id: 'a', type: 'text', images: [] }] }, /허용되지 않은 필드/);
     bad('about', { blocks: [{ type: 'text' }] }, /ID/);
@@ -86,6 +88,24 @@ describe('page-schemas — 페이지 빌더 블록', () => {
     bad('about', { blocks: [{ id: 'g', type: 'gallery', mobileColumns: 4 }] }, /1~3/);
     bad('about', { blocks: [{ id: 'g', type: 'gallery', ratio: '5:4' }] }, /허용 값/);
     bad('about', { blocks: [{ id: 't', type: 'text', body: 'x'.repeat(MAX_PAGE_CONTENT_CHARS) }] }, /너무 큽니다/);
+  });
+});
+
+describe('page-schemas — 직접 만든 화면(HTML) 블록', () => {
+  const HTML = '<!doctype html><html><head><title>움직이는 배너</title><style>@keyframes a{to{opacity:0}}</style></head><body><h1>Hi</h1><script>console.log(1)</script></body></html>';
+  it('HTML 코드와 높이 설정을 저장할 수 있다 (홈·하위 페이지)', () => {
+    ok('home', { blocks: [{ id: 'h1', type: 'html', html: HTML, heightMode: 'screen', title: '배너', width: 'full', padding: 'none' }], sections: [{ key: 'block:h1', visible: true }] });
+    ok('about', { blocks: [{ id: 'h1', type: 'html', html: HTML, heightMode: 'fixed', height: 600, mobileHeight: 400, placement: 'afterIntro' }] });
+  });
+  it('크기·개수·높이 범위를 넘기면 거부한다', () => {
+    bad('home', { blocks: [{ id: 'h1', type: 'html', html: 'x'.repeat(200_001) }] }, /최대 200000자/);
+    bad('home', { blocks: [1, 2, 3, 4].map((i) => ({ id: `h${i}`, type: 'html', html: HTML })) }, /최대 3개/);
+    bad('home', { blocks: [{ id: 'h1', type: 'html', html: HTML, height: 10 }] }, /80~4000/);
+    bad('home', { blocks: [{ id: 'h1', type: 'html', html: HTML, heightMode: 'huge' }] }, /허용 값/);
+  });
+  it('HTML 블록 3개를 꽉 채워도 저장 크기 한도 안에 든다', () => {
+    const big = '<div>' + '가'.repeat(199_000) + '</div>';
+    ok('home', { blocks: [1, 2, 3].map((i) => ({ id: `h${i}`, type: 'html', html: big })) });
   });
 });
 

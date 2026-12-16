@@ -16,6 +16,7 @@ import {
 } from './block-defs';
 import { ImageField } from './cms-widgets';
 import { GalleryField, type GalleryItem } from './gallery-field';
+import { HtmlField } from './html-field';
 import { MarkdownEditor } from './markdown-editor';
 
 type Obj = Record<string, unknown>;
@@ -51,6 +52,25 @@ function BlockFieldEditor({ f, value, onChange, path, disabled }: { f: BlockFiel
             <option value="">기본</option>
             {Array.from({ length: f.max - f.min + 1 }, (_, i) => f.min + i).map((n) => <option key={n} value={n}>{n}</option>)}
           </NativeSelect>
+        </Field>
+      );
+    case 'html':
+      return <HtmlField id={id} label={f.label} hint={f.hint} disabled={disabled} value={typeof value === 'string' ? value : ''} onChange={onChange} />;
+    case 'px':
+      return (
+        <Field label={f.label} htmlFor={id} hint={f.hint}>
+          <Input
+            id={id} type="number" inputMode="numeric" min={f.min} max={f.max} step={10} disabled={disabled} placeholder="예: 600"
+            value={typeof value === 'number' ? String(value) : ''}
+            onChange={(e) => {
+              const n = Number.parseInt(e.target.value, 10);
+              onChange(Number.isFinite(n) ? n : undefined);
+            }}
+            onBlur={(e) => {
+              const n = Number.parseInt(e.target.value, 10);
+              if (Number.isFinite(n)) onChange(Math.min(f.max, Math.max(f.min, n)));
+            }}
+          />
         </Field>
       );
     case 'video': {
@@ -118,7 +138,7 @@ function FieldGroup({ fields, block, onPatch, path, disabled, columns }: { field
   return (
     <div className={cn('grid gap-3', columns && 'sm:grid-cols-2')}>
       {fields.map((f) => (
-        <div key={f.name} className={cn(columns && ['images', 'items', 'markdown', 'textarea', 'image'].includes(f.kind) && 'sm:col-span-2')}>
+        <div key={f.name} className={cn(columns && ['images', 'items', 'markdown', 'textarea', 'image', 'html'].includes(f.kind) && 'sm:col-span-2')}>
           <BlockFieldEditor f={f} value={block[f.name]} onChange={(v) => onPatch(f.name, v)} path={`${path}.${f.name}`} disabled={disabled} />
         </div>
       ))}

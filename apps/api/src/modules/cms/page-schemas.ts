@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   CMS_ANCHOR_RE, CMS_BACKGROUNDS, CMS_BLOCK_ID_RE, CMS_BLOCK_TYPES, CMS_BUTTON_STYLES, CMS_CARD_STYLES, CMS_GAPS, CMS_IMAGE_POSITIONS, CMS_IMAGE_SIZES,
   CMS_MAX_BLOCKS, CMS_MAX_GALLERY_IMAGES, CMS_MAX_TEXT_SIZES, CMS_TEXT_SIZE_MAX, CMS_TEXT_SIZE_MIN, CMS_TEXT_SLOT_RE, CMS_PADDINGS, CMS_PAGE_PLACEMENTS, CMS_QUOTE_SIZES, CMS_RATIOS, CMS_SPACER_SIZES, CMS_TEXT_ALIGNS, CMS_WIDTHS,
-  HOME_BLOCK_KEY_PREFIX, isCmsImageUrl, resolveCmsVideo,
+  HOME_BLOCK_KEY_PREFIX, isCmsImageUrl, resolveCmsVideo, CMS_HTML_MAX_CHARS, CMS_MAX_HTML_BLOCKS, CMS_HTML_HEIGHT_MODES,
 } from '@oogam/shared';
 
 /**
@@ -65,6 +65,11 @@ export const BLOCK_FIELDS: Record<(typeof CMS_BLOCK_TYPES)[number], Fields> = {
   cta: { body: s(1000), buttons: { t: 'list', maxItems: 3, item: { label: s(60), href: link, style: en(CMS_BUTTON_STYLES) } } },
   logos: { items: { t: 'list', maxItems: 40, item: { url: img, alt: s(300), href: link } }, columns: int(2, 8), grayscale: bool },
   video: { url: { t: 'str', max: 1000, video: true }, caption: s(300), ratio: en(['16:9', '4:3', '1:1', '9:16', '21:9']) },
+  /** 직접 만든 화면: HTML 코드 (공개 화면에서는 격리 프레임에서만 실행) */
+  html: {
+    html: s(CMS_HTML_MAX_CHARS), title: s(120),
+    heightMode: en(CMS_HTML_HEIGHT_MODES), height: int(80, 4000), mobileHeight: int(80, 4000),
+  },
   spacer: { size: en(CMS_SPACER_SIZES), divider: bool },
 };
 const blocks = (key: string): Spec => ({ t: 'blocks', placements: CMS_PAGE_PLACEMENTS[key] ?? [] });
@@ -230,6 +235,8 @@ function checkBlocks(path: string, placements: readonly string[], v: unknown): v
   const list = v as unknown[];
   if (list.length > CMS_MAX_BLOCKS) fail(`블록은 최대 ${CMS_MAX_BLOCKS}개까지 추가할 수 있습니다.`);
   const ids = new Set<string>();
+  const htmlCount = list.filter((x) => !!x && typeof x === 'object' && (x as { type?: unknown }).type === 'html').length;
+  if (htmlCount > CMS_MAX_HTML_BLOCKS) fail(`직접 만든 화면(HTML) 블록은 한 페이지에 최대 ${CMS_MAX_HTML_BLOCKS}개까지 넣을 수 있습니다.`);
   list.forEach((x, i) => {
     const p = `${path}[${i}]`;
     if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new BadRequestException(`content.${p}: 객체여야 합니다.`);
@@ -250,11 +257,11 @@ function checkBlocks(path: string, placements: readonly string[], v: unknown): v
 }
 
 /** 저장 크기 한도 (블록·갤러리 포함) */
-export const MAX_PAGE_CONTENT_CHARS = 300_000;
+export const MAX_PAGE_CONTENT_CHARS = 1_000_000;
 
 export function validatePageContent(key: string, content: Record<string, unknown>): void {
   const schema = PAGE_SCHEMAS[key];
   if (!schema) throw new BadRequestException('지원하지 않는 페이지 키입니다.');
-  if (JSON.stringify(content).length > MAX_PAGE_CONTENT_CHARS) throw new BadRequestException('콘텐츠가 너무 큽니다. 블록이나 이미지 수를 줄여 주세요.');
+  if (JSON.stringify(content).length > MAX_PAGE_CONTENT_CHARS) throw new BadRequestException('콘텐츠가 너무 큽니다. 블록·이미지 수나 HTML 크기를 줄여 주세요.');
   checkFields('', schema, content);
 }

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { blockImages, blocksAt, gridCols, RATIO_CLASS, type PageBlock } from './blocks-model';
 import { CmsImage } from './cms-image';
+import { HtmlBlock } from './html-block';
 import { ImageGallery } from './image-gallery';
 import { Markdown, safeHref } from './markdown';
 import { SectionLabel } from './ui';
@@ -304,6 +305,7 @@ function BlockBody({ b }: { b: PageBlock }) {
     case 'cta': return <CtaBlock b={b} />;
     case 'logos': return <LogosBlock b={b} />;
     case 'video': return <VideoBlock b={b} />;
+    case 'html': return b.html ? <HtmlBlock html={b.html} title={b.title || b.heading} heightMode={b.heightMode} height={b.height} mobileHeight={b.mobileHeight} /> : null;
     default: return null;
   }
 }

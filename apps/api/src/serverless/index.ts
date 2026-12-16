@@ -168,7 +168,7 @@ function configure(app: INestApplication): void {
     next();
   });
   app.use(cookieParser());
-  (app as unknown as { useBodyParser: (t: string, o: object) => void }).useBodyParser('json', { limit: '1mb' });
+  (app as unknown as { useBodyParser: (t: string, o: object) => void }).useBodyParser('json', { limit: '2mb' });
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, transformOptions: { enableImplicitConversion: false } }));
 }

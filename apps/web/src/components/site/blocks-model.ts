@@ -65,6 +65,12 @@ export interface PageBlock {
   // video
   url?: string;
   caption?: string;
+  // html (직접 만든 화면)
+  html?: string;
+  title?: string;
+  heightMode?: 'auto' | 'screen' | 'fixed';
+  height?: number;
+  mobileHeight?: number;
   // spacer
   divider?: boolean;
 }
