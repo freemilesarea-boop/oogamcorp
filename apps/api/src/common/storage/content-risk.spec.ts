@@ -74,12 +74,9 @@ describe('contentRisk', () => {
     expect(risk(zip([{ name: 'secret.pdf', encrypted: true }]))).toMatch(/암호/);
   });
 
-  it('blocks active PDFs, including #-escaped names', () => {
-    expect(risk(Buffer.from('%PDF-1.4\n<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>'))).toMatch(/자바스크립트/);
-    expect(risk(Buffer.from('%PDF-1.4\n<< /S /J#61vaScript >>'))).toMatch(/자바스크립트/);
-    expect(risk(Buffer.from('%PDF-1.4\n<< /S /Launch /F (cmd.exe) >>'))).toMatch(/외부 프로그램/);
-    expect(risk(Buffer.from('%PDF-1.4\n<< /Names << /EmbeddedFiles 3 0 R >> >>'))).toMatch(/첨부/);
-    // /JSON 같은 다른 이름은 걸리지 않는다
-    expect(risk(Buffer.from('%PDF-1.4\n<< /JSONData 1 >>'))).toBeNull();
+  it('does not block PDFs with scripts, launch actions or attachments (common in normal business PDFs)', () => {
+    expect(risk(Buffer.from('%PDF-1.4\n<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>'))).toBeNull();
+    expect(risk(Buffer.from('%PDF-1.4\n<< /S /Launch /F (cmd.exe) >>'))).toBeNull();
+    expect(risk(Buffer.from('%PDF-1.4\n<< /Names << /EmbeddedFiles 3 0 R >> >>'))).toBeNull();
   });
 });

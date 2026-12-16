@@ -256,16 +256,14 @@ export function zipEntries(buf: Buffer, max = 5000): ZipEntry[] {
   return out;
 }
 
-/** PDF 이름 객체의 #xx 이스케이프를 풀어 /J#61vaScript 같은 위장을 드러낸다 */
-function pdfNames(buf: Buffer): string {
-  return buf.toString('latin1').replace(/#([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-}
-
 /**
  * 형식은 허용되지만 내용이 위험한 파일을 찾는다. 위험하면 사유, 아니면 null.
  * - 매크로가 든 오피스 문서 (OLE `_VBA_PROJECT`·`Macros`, OOXML `vbaProject.bin`·ActiveX)
  * - 실행 파일·매크로 문서가 든 ZIP, 암호 걸린 ZIP(내용 확인 불가)
- * - 자바스크립트·외부 실행·첨부 파일이 든 PDF
+ *
+ * PDF 는 막지 않는다: 메일·번역·전자서명·양식 PDF 대부분이 /JavaScript·/EmbeddedFiles 등을 담고 있어
+ * 정상 업무 문서가 거부됐다. 브라우저 PDF 뷰어는 PDF 스크립트를 페이지와 분리된 제한 환경에서만 돌리고,
+ * 악성 여부는 악성코드 검사(MALWARE_SCAN_MODE)가 따로 판단한다.
  */
 export function contentRisk(buf: Buffer, detected: DetectedType): string | null {
   const m = detected.mime;
@@ -287,13 +285,6 @@ export function contentRisk(buf: Buffer, detected: DetectedType): string | null 
         if (lower.includes('../') || lower.startsWith('/')) return '압축 파일 안 경로가 비정상입니다';
       }
     }
-    return null;
-  }
-  if (m === MIME.pdf) {
-    const t = pdfNames(buf);
-    if (/\/(JavaScript|JS)(?![A-Za-z])/.test(t)) return '자바스크립트가 포함된 PDF';
-    if (/\/Launch(?![A-Za-z])/.test(t)) return '외부 프로그램을 실행하는 PDF';
-    if (/\/(EmbeddedFile|EmbeddedFiles|RichMedia)(?![A-Za-z])/.test(t)) return '다른 파일이 첨부된 PDF';
     return null;
   }
   return null;

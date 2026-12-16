@@ -124,9 +124,6 @@ describe('File upload security', () => {
 
     it('rejects active content in allowed formats (415 + audit, nothing stored)', async () => {
       const before = await prisma.file.count();
-      const pdf = await upload(alice, Buffer.from('%PDF-1.4\n<< /OpenAction << /S /JavaScript /JS (x) >> >>', 'latin1'), 'a.pdf', 'application/pdf');
-      expect(pdf.status).toBe(415);
-      expect(pdf.body.message).toContain('자바스크립트');
       const local = (name: string) => {
         const h = Buffer.alloc(30);
         h.writeUInt32LE(0x04034b50, 0);
@@ -138,7 +135,13 @@ describe('File upload security', () => {
       expect(r.status).toBe(415);
       expect(r.body.message).toContain('매크로');
       expect(await prisma.file.count()).toBe(before);
-      expect(await prisma.auditLog.count({ where: { action: 'file.blocked_content' } })).toBe(2);
+      expect(await prisma.auditLog.count({ where: { action: 'file.blocked_content' } })).toBe(1);
+    });
+
+    it('accepts PDFs with scripts / attachments (mail, translation, form PDFs)', async () => {
+      const pdf = await upload(alice, Buffer.from('%PDF-1.4\n<< /OpenAction << /S /JavaScript /JS (x) >> /Names << /EmbeddedFiles 3 0 R >> >>', 'latin1'), '듣다 일본 메일 번역본.pdf', 'application/pdf');
+      expect(pdf.status).toBe(201);
+      expect(pdf.body.detectedMime).toBe('application/pdf');
     });
 
     it('stores the detected type and scan status', async () => {
