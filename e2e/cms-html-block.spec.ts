@@ -76,7 +76,8 @@ test('홈: HTML 파일을 첨부하면 공개 홈에 그대로(움직이며) 표
   await expect(iframe).toHaveCSS('height', '420px');
   const frame = section.frameLocator('iframe[data-html-block]');
   await expect(frame.locator('#t')).toHaveText('OOGAM 움직이는 화면!', { timeout: 15_000 });
-  // 애니메이션이 실제로 돈다
+  // 애니메이션이 실제로 돈다 (화면 밖 프레임은 브라우저가 렌더링을 멈추므로 보이게 스크롤)
+  await section.scrollIntoViewIfNeeded();
   const dot = frame.locator('.dot');
   const x1 = await dot.evaluate((el) => getComputedStyle(el).transform);
   await pub.waitForTimeout(400);
