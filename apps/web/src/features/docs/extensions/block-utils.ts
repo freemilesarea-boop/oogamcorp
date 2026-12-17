@@ -127,7 +127,7 @@ export function setBlockColor(tr: Transaction, unit: BlockUnit, color: string | 
   return tr.setNodeMarkup(unit.pos, undefined, { ...unit.node.attrs, blockColor: color });
 }
 
-export type TurnInto = 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'ordered' | 'task' | 'toggle' | 'quote' | 'callout' | 'code';
+export type TurnInto = 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'ordered' | 'task' | 'toggle' | 'toggle1' | 'toggle2' | 'toggle3' | 'quote' | 'callout' | 'code';
 
 /** 블록을 단순 블록 목록으로 펼치기 (목록 항목·토글·콜아웃·인용 → 안의 블록들) */
 function flatten(node: PMNode): PMNode[] {
@@ -208,9 +208,19 @@ export function turnInto(state: EditorState, unit: BlockUnit, target: TurnInto):
       replacement = [n.callout.create({ blockColor: color }, [para(inline), ...rest])];
       break;
     case 'toggle':
+    case 'toggle1':
+    case 'toggle2':
+    case 'toggle3': {
       if (!n.toggle) return null;
-      replacement = [n.toggle.create({ open: true, blockColor: color }, [n.toggleSummary.create(null, inline), n.toggleContent.create(null, rest.length ? rest : [para(Fragment.empty)])])];
+      const level = target === 'toggle' ? 0 : Number(target[6]);
+      // 이미 토글이면 크기만 바꾼다 (펼침·본문 유지)
+      if (unit.node.type === n.toggle) {
+        if ((unit.node.attrs.level ?? 0) === level) return null;
+        return state.tr.setNodeMarkup(unit.pos, undefined, { ...unit.node.attrs, level });
+      }
+      replacement = [n.toggle.create({ open: true, level, blockColor: color }, [n.toggleSummary.create(null, inline), n.toggleContent.create(null, rest.length ? rest : [para(Fragment.empty)])])];
       break;
+    }
     case 'bullet':
     case 'ordered':
     case 'task': {

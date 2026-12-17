@@ -508,12 +508,26 @@ class Converter {
 
   private toggle(details: Element): JSONNode {
     const summary = [...details.children].find((c) => c.tagName === 'SUMMARY');
+    // 노션 "토글 제목 1·2·3": <summary><h1>…</h1></summary> 또는 글자 크기 스타일
+    let level = 0;
+    if (summary) {
+      const only = summary.children.length === 1 && !summary.textContent?.replace(summary.children[0].textContent ?? '', '').trim() ? summary.children[0] : null;
+      const hm = only ? /^H([1-6])$/.exec(only.tagName) : null;
+      if (only && hm) {
+        level = Math.min(3, Number(hm[1]));
+        only.replaceWith(...Array.from(only.childNodes));
+      } else {
+        const fs = /font-size:\s*([\d.]+)em/i.exec(summary.getAttribute('style') ?? '');
+        const size = fs ? Number(fs[1]) : 0;
+        level = size >= 1.7 ? 1 : size >= 1.4 ? 2 : size >= 1.15 ? 3 : 0;
+      }
+    }
     const head = summary ? this.inlineOnly(summary) : { inline: [], after: [] };
     summary?.remove();
     const body = this.blocks(details);
     return {
       type: 'toggle',
-      attrs: { open: details.hasAttribute('open') },
+      attrs: { open: details.hasAttribute('open'), ...(level ? { level } : {}) },
       content: [
         { type: 'toggleSummary', ...(head.inline.length ? { content: head.inline } : {}) },
         { type: 'toggleContent', content: this.nonEmpty([...head.after, ...body]) },

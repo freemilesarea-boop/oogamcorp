@@ -34,6 +34,7 @@ function currentKind(editor: Editor): TurnInto {
   if (editor.isActive('taskList')) return 'task';
   if (editor.isActive('orderedList')) return 'ordered';
   if (editor.isActive('bulletList')) return 'bullet';
+  for (const lv of [1, 2, 3] as const) if (editor.isActive('toggle', { level: lv })) return `toggle${lv}`;
   if (editor.isActive('toggle')) return 'toggle';
   if (editor.isActive('callout')) return 'callout';
   if (editor.isActive('blockquote')) return 'quote';

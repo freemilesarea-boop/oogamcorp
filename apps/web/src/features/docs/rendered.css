@@ -25,6 +25,10 @@
 .rendered-doc th { background: rgb(0 0 0 / 0.04); font-weight: 600; }
 .rendered-doc .callout { display: flex; gap: 0.6em; background: rgb(0 0 0 / 0.04); border-radius: 8px; padding: 0.9em 1em; }
 .rendered-doc details.toggle summary { cursor: pointer; font-weight: 500; }
+.rendered-doc details.toggle-h1 > summary, .rendered-doc details.toggle-h2 > summary, .rendered-doc details.toggle-h3 > summary { font-weight: 700; line-height: 1.3; }
+.rendered-doc details.toggle-h1 > summary { font-size: 1.875em; }
+.rendered-doc details.toggle-h2 > summary { font-size: 1.5em; }
+.rendered-doc details.toggle-h3 > summary { font-size: 1.25em; }
 .rendered-doc .toggle-content { padding-left: 1.3em; }
 .rendered-doc .mention { background: rgb(0 0 0 / 0.06); border-radius: 4px; padding: 0 0.25em; }
 .rendered-doc .date-mention { color: var(--primary, #2563eb); white-space: nowrap; }
