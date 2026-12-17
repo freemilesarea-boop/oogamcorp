@@ -1,5 +1,5 @@
 import { alternatePoolerUrl, configuredRevenueFeeds, feedConnectionUrl, redactError } from './revenue-sources';
-import { cleanFeedRows, type FeedRow } from './revenue.service';
+import { cleanFeedRows, isPoolerTenantMissing, type FeedRow } from './revenue.service';
 
 const row = (over: Partial<FeedRow> = {}): FeedRow => ({
   external_id: 'enroll:1', category: '강의', product: 'AI 음원 강의', amount: '550000.00', refund_amount: '0.00',
@@ -21,6 +21,12 @@ describe('총 매출 피드', () => {
   it('풀러 클러스터(aws-0/aws-1)를 바꾼 주소를 만든다', () => {
     expect(alternatePoolerUrl('postgresql://r:p@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres')).toBe('postgresql://r:p@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres');
     expect(alternatePoolerUrl('postgresql://localhost/x')).toBeNull();
+  });
+
+  it('풀러가 프로젝트를 못 찾는 오류를 알아본다', () => {
+    expect(isPoolerTenantMissing('FATAL: (ENOTFOUND) tenant/user oogam_revenue_reader.abc not found')).toBe(true);
+    expect(isPoolerTenantMissing('FATAL: Tenant or user not found')).toBe(true);
+    expect(isPoolerTenantMissing('password authentication failed for user')).toBe(false);
   });
 
   it('오류 메시지에서 접속 주소·비밀번호를 지운다', () => {

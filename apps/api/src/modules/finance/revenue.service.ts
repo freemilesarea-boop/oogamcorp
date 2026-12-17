@@ -54,10 +54,15 @@ export const readFeedWithPrisma: FeedReader = async (url) => {
     return await attempt(url);
   } catch (e) {
     const alt = alternatePoolerUrl(url);
-    if (alt && /tenant or user not found/i.test((e as Error).message)) return attempt(alt);
+    if (alt && isPoolerTenantMissing((e as Error).message)) return attempt(alt);
     throw e;
   }
 };
+
+/** 풀러가 프로젝트를 못 찾을 때의 오류 ("tenant or user not found" / "(ENOTFOUND) tenant/user … not found") */
+export function isPoolerTenantMissing(message: string): boolean {
+  return /tenant(?:\/| or )user\b[\s\S]*?not found/i.test(message);
+}
 
 /** 'YYYY-MM-DD' (한국 날짜) → 그날 0시(KST)의 UTC 시각 */
 function kstStart(ymd: string): Date {
