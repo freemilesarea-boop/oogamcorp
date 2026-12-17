@@ -33,3 +33,58 @@ test('총 매출: 서비스 결제를 다시 읽어 합계·서비스별·분류
   await expect(page.getByText('1개 서비스에서 결제 3건을 다시 읽었습니다.').first()).toBeVisible();
   await expect(page.getByTestId('revenue-net')).toHaveText('₩579,000');
 });
+
+test('총 매출: 247streams 가 연동 토큰으로 결제를 보내면 총 매출에 들어간다', async ({ page, request }) => {
+  await loginAs(page);
+  const suffix = Date.now().toString(36);
+
+  // 기본 출처가 247streams 인 연동 토큰
+  await page.goto('/admin/settings/integrations');
+  await page.getByRole('button', { name: '토큰 만들기' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('이름').fill(`247 매출 ${suffix}`);
+  await dialog.getByLabel('기본 출처').fill('247streams');
+  await dialog.getByRole('button', { name: '만들기' }).click();
+  const token = await dialog.getByLabel('발급된 토큰').inputValue();
+  await dialog.getByRole('button', { name: '닫기' }).first().click();
+
+  const paidAt = new Date(Date.now() - 30 * 60_000).toISOString();
+  const send = (entries: unknown[]) => request.post('/api/v1/integrations/revenue', { headers: { Authorization: `Bearer ${token}` }, data: { entries } });
+
+  const res = await send([
+    { externalId: `sub:${suffix}-1`, category: '월 구독', product: '스탠다드', amount: 19900, status: 'PAID', paidAt, payappMulNo: 'm1' },
+    { externalId: `sub:${suffix}-2`, category: '월 구독', product: '스탠다드', amount: '19900', status: 'PAID', paidAt },
+  ]);
+  expect(res.status()).toBe(201);
+  expect(await res.json()).toMatchObject({ source: '247streams', received: 2, saved: 2, skipped: 0 });
+
+  // 같은 결제를 환불로 다시 보내면 덮어쓴다
+  const refund = await send([{ externalId: `sub:${suffix}-2`, category: '월 구독', product: '스탠다드', amount: 19900, refundAmount: 19900, status: 'REFUNDED', paidAt, canceledAt: new Date().toISOString() }]);
+  expect(refund.status()).toBe(201);
+
+  // 잘못된 값은 400, 다른 서비스 토큰은 403, 토큰 없으면 401
+  expect((await send([{ externalId: 'x', category: '월 구독', amount: -1, status: 'PAID', paidAt }])).status()).toBe(400);
+  expect((await request.post('/api/v1/integrations/revenue', { data: { entries: [] } })).status()).toBe(401);
+
+  await page.goto('/admin/finance/revenue');
+  const card = page.getByTestId('revenue-source-STREAMS247');
+  await expect(card).toContainText('₩19,900');
+  await expect(card).toContainText('환불 ₩19,900');
+  await expect(card).toContainText('받음');
+});
+
+test('총 매출: 기본 출처가 다른 연동 토큰으로는 매출을 넣을 수 없다', async ({ page, request }) => {
+  await loginAs(page);
+  await page.goto('/admin/settings/integrations');
+  await page.getByRole('button', { name: '토큰 만들기' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('이름').fill(`E2UM 알림 ${Date.now().toString(36)}`);
+  await dialog.getByLabel('기본 출처').fill('E2UM');
+  await dialog.getByRole('button', { name: '만들기' }).click();
+  const token = await dialog.getByLabel('발급된 토큰').inputValue();
+  const res = await request.post('/api/v1/integrations/revenue', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { entries: [{ externalId: 'x', category: '월 구독', amount: 1000, status: 'PAID', paidAt: new Date().toISOString() }] },
+  });
+  expect(res.status()).toBe(403);
+});

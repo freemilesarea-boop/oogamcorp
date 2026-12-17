@@ -1,4 +1,4 @@
-import { alternatePoolerUrl, configuredRevenueFeeds, feedConnectionUrl, redactError } from './revenue-sources';
+import { alternatePoolerUrl, configuredRevenueFeeds, feedConnectionUrl, pushSourceFor, redactError } from './revenue-sources';
 import { cleanFeedRows, isPoolerTenantMissing, type FeedRow } from './revenue.service';
 
 const row = (over: Partial<FeedRow> = {}): FeedRow => ({
@@ -9,6 +9,13 @@ const row = (over: Partial<FeedRow> = {}): FeedRow => ({
 describe('총 매출 피드', () => {
   it('접속 주소가 있는 서비스만 고른다', () => {
     expect(configuredRevenueFeeds({ REVENUE_FEED_SRR_URL: 'postgresql://a', REVENUE_FEED_DEUDDA_URL: '  ' } as NodeJS.ProcessEnv)).toEqual({ SRR: 'postgresql://a' });
+  });
+
+  it('연동 토큰의 기본 출처로 보내 주는 서비스를 찾는다 (읽어 오는 서비스는 안 됨)', () => {
+    expect(pushSourceFor(' 247Streams ')?.key).toBe('STREAMS247');
+    expect(pushSourceFor('E2UM')).toBeNull();
+    expect(pushSourceFor('srr.kr')).toBeNull();
+    expect(pushSourceFor(null)).toBeNull();
   });
 
   it('Supabase 풀러 주소에는 pgbouncer·연결 1개 설정을 붙인다', () => {

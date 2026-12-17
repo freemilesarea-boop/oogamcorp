@@ -22,6 +22,6 @@ import { TransactionsService } from './transactions.service';
     // 총 매출 (서비스 결제 통합)
     RevenueService,
   ],
-  exports: [BudgetsService, TransactionsService],
+  exports: [BudgetsService, TransactionsService, RevenueService],
 })
 export class FinanceModule {}

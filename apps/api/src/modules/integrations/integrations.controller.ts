@@ -7,6 +7,8 @@ import { reqMeta } from '../../common/utils/request';
 import { CreateTokenDto, InboundReportDto } from './dto/integrations.dto';
 import { IntegrationTokensService } from './integration-tokens.service';
 import { ReportsService } from './reports.service';
+import { RevenueIngestDto } from '../finance/dto/revenue.dto';
+import { RevenueService } from '../finance/revenue.service';
 
 /** Authorization: Bearer oog_... 또는 X-Oogam-Token: oog_... */
 function tokenFrom(req: Request): string | undefined {
@@ -19,6 +21,7 @@ function tokenFrom(req: Request): string | undefined {
 /**
  * 외부 연동 API.
  * - POST /integrations/reports: 세션 없이 연동 토큰으로 인증 (예: Claude 루틴이 점검 결과를 보냄)
+ * - POST /integrations/revenue: 서비스 결제를 총 매출로 보냄 (예: 247streams)
  * - 토큰 관리: integrations.manage (기본: 대표)
  */
 @ApiTags('Integrations')
@@ -27,6 +30,7 @@ export class IntegrationsController {
   constructor(
     private readonly tokens: IntegrationTokensService,
     private readonly reports: ReportsService,
+    private readonly revenue: RevenueService,
   ) {}
 
   /** 리포트 수신. 새로 만들면 201, 24시간 안에 같은 dedupeKey 가 있으면 200 + duplicate:true */
@@ -38,6 +42,18 @@ export class IntegrationsController {
     const result = await this.reports.receive(token, dto, reqMeta(req));
     res.status(result.duplicate ? 200 : 201);
     return result;
+  }
+
+  /**
+   * 서비스 매출 받기 (총 매출). 토큰의 기본 출처가 매출을 보내는 서비스(예: 247streams)여야 한다.
+   * 같은 externalId 는 덮어쓰므로 취소·환불도 같은 결제를 다시 보내면 된다. 한 번에 500건까지.
+   */
+  @Public()
+  @SkipCsrf()
+  @Post('revenue')
+  async receiveRevenue(@Req() req: Request, @Body() dto: RevenueIngestDto) {
+    const token = await this.tokens.authenticate(tokenFrom(req));
+    return this.revenue.ingest(token, dto);
   }
 
   @RequirePermissions('integrations.manage')
