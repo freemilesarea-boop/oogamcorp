@@ -14,10 +14,10 @@ type Snap = Record<string, unknown>;
 
 /** 복구 시 되돌리는 필드 (상태·슬러그·작성자 등 메타 정보는 복구하지 않는다) */
 const RESTORE_FIELDS: Record<Exclude<RevisionEntity, 'page'>, string[]> = {
-  brand: ['name', 'tagline', 'description', 'logoUrl', 'imageUrl', 'images', 'websiteUrl', 'category', 'relationshipNote', 'seoTitle', 'seoDescription'],
-  portfolio: ['title', 'summary', 'body', 'client', 'year', 'imageUrl', 'images', 'brandId', 'tags', 'featured'],
+  brand: ['name', 'tagline', 'description', 'logoUrl', 'imageUrl', 'images', 'websiteUrl', 'category', 'tags', 'relationshipNote', 'seoTitle', 'seoDescription'],
+  portfolio: ['title', 'summary', 'body', 'client', 'year', 'imageUrl', 'images', 'brandId', 'tags', 'stats', 'featured'],
   post: ['title', 'excerpt', 'body', 'coverImageUrl', 'images', 'metadata', 'seoTitle', 'seoDescription'],
-  business_area: ['title', 'subtitle', 'summary', 'body', 'imageUrl', 'images', 'highlights', 'ctaLabel', 'ctaHref', 'seoTitle', 'seoDescription'],
+  business_area: ['title', 'subtitle', 'summary', 'body', 'imageUrl', 'images', 'highlights', 'tags', 'ctaLabel', 'ctaHref', 'seoTitle', 'seoDescription'],
 };
 
 function pick(src: Snap, keys: string[]): Snap {

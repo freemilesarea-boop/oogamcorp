@@ -20,9 +20,23 @@ import { MarkdownEditor } from './markdown-editor';
 
 interface FormState {
   title: string; slug: string; summary: string; body: string; client: string; year: string; imageUrl: string;
-  brandId: string; tags: string; featured: boolean;
+  brandId: string; tags: string; stats: string; featured: boolean;
 }
-const empty = (): FormState => ({ title: '', slug: '', summary: '', body: '', client: '', year: '', imageUrl: '', brandId: '', tags: '', featured: false });
+const empty = (): FormState => ({ title: '', slug: '', summary: '', body: '', client: '', year: '', imageUrl: '', brandId: '', tags: '', stats: '', featured: false });
+
+/** "1,000명+ | 누적 수강생" 한 줄에 하나 → [{ value, label }] (최대 4개) */
+export function parseStats(text: string): { value: string; label: string }[] {
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => {
+      const [value, ...rest] = l.split('|');
+      return { value: value.trim().slice(0, 20), label: rest.join('|').trim().slice(0, 30) };
+    })
+    .filter((x) => x.value)
+    .slice(0, 4);
+}
 
 function useBrandOptions() {
   return useQuery({ queryKey: ['cms', 'brands', 'options'], queryFn: () => apiGet<Paginated<Brand>>('/cms/brands', { pageSize: 100 }) });
@@ -39,7 +53,8 @@ function PortfolioDialog({ item, open, onOpenChange }: { item: PortfolioItem | n
     setF(item
       ? {
           title: item.title, slug: item.slug, summary: item.summary ?? '', body: item.body ?? '', client: item.client ?? '',
-          year: item.year ? String(item.year) : '', imageUrl: item.imageUrl ?? '', brandId: item.brandId ?? '', tags: item.tags.join(', '), featured: item.featured,
+          year: item.year ? String(item.year) : '', imageUrl: item.imageUrl ?? '', brandId: item.brandId ?? '', tags: item.tags.join(', '),
+          stats: (item.stats ?? []).map((x) => (x.label ? `${x.value} | ${x.label}` : x.value)).join('\n'), featured: item.featured,
         }
       : empty());
   }, [open, item]);
@@ -53,6 +68,7 @@ function PortfolioDialog({ item, open, onOpenChange }: { item: PortfolioItem | n
       year: f.year.trim() ? Number(f.year) : null,
       brandId: f.brandId || null,
       tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean),
+      stats: parseStats(f.stats),
       featured: f.featured,
       images: cleanImages(images),
     };
@@ -97,6 +113,11 @@ function PortfolioDialog({ item, open, onOpenChange }: { item: PortfolioItem | n
             />
           </div>
           <Field label="태그 (쉼표로 구분)" htmlFor="p-tags"><Input id="p-tags" value={f.tags} onChange={set('tags')} placeholder="film, branding" /></Field>
+          <div className="sm:col-span-2">
+            <Field label="성과 숫자 (한 줄에 하나: 숫자 | 설명)" htmlFor="p-stats" hint="홈 '성과' 카드에 크게 표시, 최대 4개 (예: 1,000명+ | 누적 수강생)">
+              <Textarea id="p-stats" rows={3} value={f.stats} onChange={set('stats')} placeholder={'1,000명+ | 누적 수강생\n8기 | 운영 기수'} />
+            </Field>
+          </div>
           <div className="flex items-center gap-3 pt-6">
             <Switch id="p-featured" checked={f.featured} onCheckedChange={(v) => setF((s) => ({ ...s, featured: v }))} />
             <label htmlFor="p-featured" className="text-sm">주요 프로젝트 (홈 노출)</label>

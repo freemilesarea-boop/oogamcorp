@@ -4,7 +4,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { assertEditable, normalizeImages, assertTransition, deletedSlug, resolveSlug, transitionAction } from './cms.shared';
+import { assertEditable, normalizeImages, normalizeStats, assertTransition, deletedSlug, resolveSlug, transitionAction } from './cms.shared';
 import { CreatePortfolioDto, PortfolioQueryDto, ReorderDto, StatusChangeDto, UpdatePortfolioDto } from './dto/cms.dto';
 
 const brandRef = { select: { id: true, name: true, slug: true, status: true } } as const;
@@ -59,7 +59,7 @@ export class PortfolioService {
     const slug = resolveSlug(dto.slug, dto.title);
     await this.assertRefs(auth, slug, dto.brandId);
     const item = await this.prisma.portfolioItem.create({
-      data: { ...dto, images: normalizeImages(dto.images), tags: dto.tags ?? [], slug, organizationId: auth.organizationId, status: 'DRAFT' },
+      data: { ...dto, images: normalizeImages(dto.images), stats: normalizeStats(dto.stats), tags: dto.tags ?? [], slug, organizationId: auth.organizationId, status: 'DRAFT' },
       include: { brand: brandRef },
     });
     await this.audit.forUser(auth, 'cms.portfolio.created', { entityType: 'portfolio_item', entityId: item.id, metadata: { slug } });
@@ -70,7 +70,7 @@ export class PortfolioService {
     const item = await this.get(auth, id);
     assertEditable(auth, item.status);
     await this.assertRefs(auth, dto.slug && dto.slug !== item.slug ? dto.slug : undefined, dto.brandId, id);
-    return this.prisma.portfolioItem.update({ where: { id }, data: { ...dto, images: normalizeImages(dto.images) }, include: { brand: brandRef } });
+    return this.prisma.portfolioItem.update({ where: { id }, data: { ...dto, images: normalizeImages(dto.images), stats: normalizeStats(dto.stats) }, include: { brand: brandRef } });
   }
 
   async changeStatus(auth: AuthContext, id: string, dto: StatusChangeDto) {

@@ -1907,6 +1907,8 @@ model Brand {
   images           Json          @default("[]")
   websiteUrl       String?
   category         String?
+  /// 카드 아래 짧은 태그 (예: 매장음악, 안내방송)
+  tags             String[]      @default([])
   /// 법인 관계 확인 메모 (예: "관계 확인 필요 — 공식 계열사로 표기 금지")
   relationshipNote String?
   sortOrder        Int           @default(0)
@@ -1941,6 +1943,8 @@ model PortfolioItem {
   images         Json          @default("[]")
   brandId        String?       @db.Uuid
   tags           String[]
+  /// 성과 숫자 [{ value: "1,000명+", label: "누적 수강생" }] (최대 4개)
+  stats          Json          @default("[]")
   featured       Boolean       @default(false)
   sortOrder      Int           @default(0)
   status         ContentStatus @default(DRAFT)
@@ -2022,6 +2026,8 @@ model BusinessArea {
   /// 추가 이미지(갤러리) [{ url, alt?, caption? }] — 상세 페이지에 순서대로 표시 (14단계)
   images         Json          @default("[]")
   highlights     String[]
+  /// 카드 아래 브랜드 칩 (예: 듣다, BOORDA AI)
+  tags           String[]      @default([])
   ctaLabel       String?
   ctaHref        String?
   sortOrder      Int           @default(0)

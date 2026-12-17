@@ -26,11 +26,13 @@ const emptyForm = (): FormState => Object.fromEntries(FORM_KEYS.map((k) => [k, '
 function BrandDialog({ brand, open, onOpenChange }: { brand: Brand | null; open: boolean; onOpenChange: (v: boolean) => void }) {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [images, setImages] = useState<GalleryItem[]>([]);
+  const [tags, setTags] = useState('');
   const { canPublish } = useCmsPerms();
   useEffect(() => {
     if (!open) return;
     setForm(brand ? (Object.fromEntries(FORM_KEYS.map((k) => [k, (brand[k] as string | null) ?? ''])) as FormState) : emptyForm());
     setImages(brand?.images ?? []);
+    setTags((brand?.tags ?? []).join(', '));
   }, [open, brand]);
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -41,6 +43,7 @@ function BrandDialog({ brand, open, onOpenChange }: { brand: Brand | null; open:
         ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
         tagline: nn(form.tagline), description: nn(form.description), logoUrl: nn(form.logoUrl), imageUrl: nn(form.imageUrl),
         websiteUrl: nn(form.websiteUrl), category: nn(form.category), relationshipNote: nn(form.relationshipNote),
+        tags: tags.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 8),
         seoTitle: nn(form.seoTitle), seoDescription: nn(form.seoDescription), images: cleanImages(images),
       };
       return brand ? apiPatch(`/cms/brands/${brand.id}`, body) : apiPost('/cms/brands', body);
@@ -77,6 +80,11 @@ function BrandDialog({ brand, open, onOpenChange }: { brand: Brand | null; open:
           </Field>
           <Field label="태그라인" htmlFor="b-tagline"><Input id="b-tagline" maxLength={200} value={form.tagline} onChange={set('tagline')} /></Field>
           <Field label="카테고리" htmlFor="b-category"><Input id="b-category" maxLength={80} value={form.category} onChange={set('category')} /></Field>
+          <div className="sm:col-span-2">
+            <Field label="태그 (쉼표로 구분)" htmlFor="b-tags" hint="홈 브랜드 카드 아래 작은 칩, 최대 8개 (예: 매장음악, 안내방송)">
+              <Input id="b-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="매장음악, 안내방송" />
+            </Field>
+          </div>
           <div className="sm:col-span-2">
             <Field label="소개 (마크다운)" htmlFor="b-desc"><MarkdownEditor id="b-desc" rows={8} maxLength={5000} value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} /></Field>
           </div>

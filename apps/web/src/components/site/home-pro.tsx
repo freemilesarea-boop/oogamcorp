@@ -206,6 +206,8 @@ export interface HomeArea {
   body?: string | null;
   imageUrl?: string | null;
   images?: { url?: string | null }[] | null;
+  highlights?: string[];
+  tags?: string[];
 }
 
 /** 본문의 목록 줄(- 또는 •)을 카드 요점으로 (최대 3개) */
@@ -219,62 +221,66 @@ export function areaPoints(body: string | null | undefined): string[] {
     .slice(0, 3);
 }
 
-function MiniWindow({ title, children }: { title: string; children: React.ReactNode }) {
+function MiniWindow({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className="w-full max-w-[19rem] rounded-2xl bg-white p-4 text-umber shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)]">
-      <div className="mb-3 flex items-center gap-1.5">
-        <span className="size-1.5 rounded-full bg-accent" /><span className="size-1.5 rounded-full bg-warm-line" /><span className="size-1.5 rounded-full bg-warm-line" />
-        <span className="ml-2 text-[11px] text-warm-500">{title}</span>
-      </div>
+    <div className={cn('w-full max-w-[19rem] rounded-2xl bg-white p-4 text-umber shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)]', className)}>
+      {title && (
+        <div className="mb-3 flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full bg-accent" /><span className="size-1.5 rounded-full bg-warm-line" /><span className="size-1.5 rounded-full bg-warm-line" />
+          <span className="ml-2 text-[11px] text-warm-500">{title}</span>
+        </div>
+      )}
       {children}
     </div>
   );
 }
 
+/** 카드 상단 미니 화면 (시안 그대로 — 사업 영역 이미지는 상세 페이지에서 사용) */
 function AreaArt({ area, index }: { area: HomeArea; index: number }) {
-  const img = area.imageUrl || area.images?.find((i) => i?.url)?.url;
-  if (img && safeHref(img)) return <CmsImage src={img} alt="" fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover" />;
   const key = area.slug ?? area.key ?? '';
   const kind = key.includes('edu') ? 'edu' : key.includes('music') || key.includes('media') ? 'music' : key.includes('tech') ? 'tech' : (['edu', 'music', 'tech'] as const)[index % 3];
-  if (kind === 'edu') {
-    return (
-      <MiniWindow title="curriculum">
-        <p className="mb-2 text-[13px] font-bold">{area.title}</p>
-        {[['1주차', 100], ['2주차', 100], ['3주차', 64], ['4주차', 0]].map(([l, v]) => (
-          <div key={l} className="py-1">
-            <div className="flex justify-between text-[11px] text-warm-700"><span>{l}</span><span className="text-warm-500">{v}%</span></div>
-            <div className="mt-1 h-1 rounded-full bg-oat-2"><div className="h-full rounded-full bg-accent" style={{ width: `${v}%` }} /></div>
-          </div>
-        ))}
-      </MiniWindow>
-    );
-  }
+  if (kind === 'edu') return <Curriculum />;
   if (kind === 'music') {
     return (
-      <MiniWindow title="player">
+      <MiniWindow title="">
         <div className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-accent text-xs text-white">♪</span>
-          <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-bold">오후 · 잔잔한 재즈</p><p className="text-[11px] text-warm-500">매장 플레이어</p></div>
+          <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-bold">오후 · 잔잔한 재즈</p><p className="text-[11px] text-warm-500">매장 플레이어 · 카페</p></div>
           <span className="text-[11px] font-semibold text-accent">재생 중</span>
         </div>
         <div className="mt-3 flex h-7 items-end gap-[3px]">
-          {[0.5, 0.9, 0.6, 1, 0.4, 0.8, 0.55, 0.95, 0.45, 0.7, 0.9, 0.5, 0.75, 0.6].map((h, i) => (
+          {[0.5, 0.9, 0.6, 1, 0.4, 0.8, 0.55, 0.95, 0.45, 0.7, 0.9, 0.5, 0.75, 0.6, 0.85, 0.5].map((h, i) => (
             <span key={i} className="animate-eq flex-1 rounded-[2px] bg-accent" style={{ height: `${h * 100}%`, animationDelay: `${(i % 5) * -0.2}s` }} />
           ))}
         </div>
-        {[['08:00 · 브런치', '완료'], ['18:00 · 라운지', '예약']].map(([a, b]) => (
-          <div key={a} className="mt-2 flex justify-between border-t border-oat-2 pt-2 text-[11px]"><span>{a}</span><span className="text-warm-500">{b}</span></div>
+        {[['08:00 · 브런치 어쿠스틱', '완료'], ['18:00 · 라운지', '예약'], ['매시 정각 · 안내방송', '자동']].map(([a, b]) => (
+          <div key={a} className="mt-2 flex justify-between border-t border-oat-2 pt-2 text-[11px]"><span>{a}</span><span className={b === '자동' ? 'font-semibold text-accent' : 'text-warm-500'}>{b}</span></div>
         ))}
       </MiniWindow>
     );
   }
   return (
     <MiniWindow title="console">
-      <p className="mb-2 text-[13px] font-bold">서비스 상태</p>
-      {[['라이브 송출 서버', '정상'], ['AI 음원 생성', '처리 중'], ['매장 플레이어', '정상']].map(([a, b]) => (
+      <div className="mb-2 flex items-baseline justify-between"><p className="text-[13px] font-bold">서비스 상태</p><span className="text-[10px] text-warm-500">AI 서비스 4개 운영 중</span></div>
+      {[['듣다 매장 플레이어', '정상'], ['247Streams 송출 서버', '정상'], ['AI 음원 생성', '처리 중'], ['스튜디오 보다 초안 생성', '정상']].map(([a, b]) => (
         <div key={a} className="flex items-center justify-between border-t border-oat-2 py-1.5 text-[11px]">
           <span className="flex items-center gap-1.5"><span className={cn('size-1.5 rounded-full', b === '정상' ? 'bg-emerald-500' : 'animate-soft-pulse bg-accent')} />{a}</span>
           <span className={b === '정상' ? 'text-warm-500' : 'font-semibold text-accent'}>{b}</span>
+        </div>
+      ))}
+    </MiniWindow>
+  );
+}
+
+/** AI 음원 수익화 강의 커리큘럼 (사업 영역·대표 사례 공용) */
+function Curriculum({ className }: { className?: string }) {
+  return (
+    <MiniWindow title="curriculum" className={className}>
+      <p className="mb-2 text-[13px] font-bold">AI 음원 수익화 강의</p>
+      {([['1주차 · 유통 정책', 100], ['2주차 · AI로 노래 만들기', 100], ['3주차 · 플레이리스트 채널', 64], ['4주차 · 발매와 수익', 0]] as const).map(([l, v]) => (
+        <div key={l} className="py-1">
+          <div className="flex justify-between text-[11px] text-warm-700"><span>{l}</span><span className="text-warm-500">{v}%</span></div>
+          <div className="mt-1 h-1 rounded-full bg-oat-2"><div className="h-full rounded-full bg-accent" style={{ width: `${v}%` }} /></div>
         </div>
       ))}
     </MiniWindow>
@@ -291,7 +297,8 @@ export function HomeBusiness({ areas, index = '02', text, sizes }: { areas: Home
         <SectionHead index={index} text={text} slot="businessSection" sizes={sizes} link={link} defaults={{ label: '사업 영역', heading: 'What We Do', description: '분야마다 실제로 하는 일과, 그 일을 하는 브랜드.' }} />
         <ol className={cn('grid grid-cols-1 gap-5', list.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
           {list.map((a, i) => {
-            const points = areaPoints(a.body);
+            const points = (a.highlights?.length ? a.highlights : areaPoints(a.body)).slice(0, 3);
+            const chips = (a.tags ?? []).filter(Boolean);
             const inner = (
               <>
                 <div className="relative flex h-56 items-center justify-center overflow-hidden bg-umber-2 px-6 md:h-64">
@@ -311,7 +318,11 @@ export function HomeBusiness({ areas, index = '02', text, sizes }: { areas: Home
                       {points.map((p) => <li key={p} className="flex items-center gap-2.5 border-b border-warm-line py-3"><span className="size-1.5 rounded-full bg-accent" />{p}</li>)}
                     </ul>
                   )}
-                  {a.slug && <span className="mt-auto inline-flex items-center gap-1.5 pt-7 text-sm font-semibold text-umber">자세히 보기 <ArrowRight aria-hidden className="size-4 transition-transform duration-300 group-hover:translate-x-0.5" /></span>}
+                  {chips.length > 0 ? (
+                    <ul className="mt-auto flex flex-wrap gap-2 pt-7">{chips.map((c) => <li key={c} className="rounded-full border border-warm-line bg-white/60 px-3 py-1 text-[13px] font-semibold text-umber">{c}</li>)}</ul>
+                  ) : a.slug ? (
+                    <span className="mt-auto inline-flex items-center gap-1.5 pt-7 text-sm font-semibold text-umber">자세히 보기 <ArrowRight aria-hidden className="size-4 transition-transform duration-300 group-hover:translate-x-0.5" /></span>
+                  ) : null}
                 </div>
               </>
             );
@@ -358,6 +369,9 @@ export function HomeBrands({ brands, index = '03', text, sizes }: { brands: Publ
                   ) : null}
                   <h3 className={cn('text-[1.75rem] font-extrabold tracking-[-0.04em]', b.logoUrl ? 'mt-4' : 'mt-7')}>{b.name}</h3>
                   {(b.tagline || b.description) && <p className="mt-3 line-clamp-3 text-[15px] leading-relaxed text-white/60">{b.tagline || b.description}</p>}
+                  {(b.tags?.length ?? 0) > 0 && (
+                    <ul className="mt-auto flex flex-wrap gap-1.5 pt-7">{b.tags!.slice(0, 6).map((t) => <li key={t} className="rounded-md bg-white/[0.07] px-2.5 py-1 text-xs text-white/65">{t}</li>)}</ul>
+                  )}
                 </Link>
               </li>
             ))}
@@ -381,14 +395,83 @@ function EmptyCard({ title, body, invert }: { title: string; body?: string; inve
 
 // ─────────────── 성과 (포트폴리오) ───────────────
 
-function ProjectMeta({ item }: { item: PublicPortfolioItem }) {
-  const parts = [item.brand?.name, item.client, item.year ? String(item.year) : null].filter(Boolean);
-  return parts.length ? <>{parts.join(' · ')}</> : null;
+function projectKicker(item: PublicPortfolioItem) {
+  return item.brand?.category || item.brand?.name || item.client || (item.year ? String(item.year) : '');
+}
+
+type ArtKind = 'course' | 'player' | 'studio' | 'live' | null;
+function projectKind(item: PublicPortfolioItem): ArtKind {
+  const slug = item.brand?.slug ?? '';
+  if (slug === 'srr-ai' || /강의|교육/.test(item.title)) return 'course';
+  if (slug === 'deutda') return 'player';
+  if (slug === 'studio-boda' || slug.includes('boda')) return 'studio';
+  if (slug === '247streams') return 'live';
+  return null;
+}
+
+/** 사례 카드 상단 장식 화면 (이미지가 없을 때) */
+function ProjectArt({ kind }: { kind: ArtKind }) {
+  if (kind === 'player') {
+    return (
+      <MiniWindow title="brand player" className="max-w-none">
+        <div className="mb-1 flex justify-between text-[12px]"><span className="font-bold">브랜드 코드 · [BRAND]</span><span className="font-semibold text-accent">전 매장 송출 중</span></div>
+        {['강남점', '홍대점', '판교점', '부산 서면점'].map((n) => (
+          <div key={n} className="flex items-center justify-between border-t border-oat-2 py-1.5 text-[11px]">
+            <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-accent" />[매장명] {n}</span><span className="text-warm-500">브랜드 플레이어</span>
+          </div>
+        ))}
+      </MiniWindow>
+    );
+  }
+  if (kind === 'studio') {
+    return (
+      <MiniWindow title="" className="max-w-none">
+        <div className="mb-2 flex justify-between text-[12px]"><span className="font-bold">[브랜드] 신제품 런칭</span><span className="font-semibold text-accent">디렉터 검수 중</span></div>
+        <div className="grid grid-cols-4 gap-1.5">
+          {([['상세페이지', 'h-12 bg-[#f0b9a0]'], ['광고 배너', 'h-7 bg-[#c9c3bb]'], ['SNS', 'h-10 bg-[#e8b096]'], ['썸네일', 'h-7 bg-umber-3']] as const).map(([l, c]) => (
+            <div key={l} className="flex flex-col justify-end rounded-md bg-oat p-1.5"><span className={cn('rounded', c)} /><span className="mt-1 truncate text-[10px] text-warm-700">{l}</span></div>
+          ))}
+        </div>
+        {[['브리프 접수', '완료'], ['AI 초안', '완료'], ['디렉터 큐레이션', '진행 중']].map(([a, b]) => (
+          <div key={a} className="mt-1.5 flex justify-between border-t border-oat-2 pt-1.5 text-[11px]"><span>{a}</span><span className={b === '진행 중' ? 'font-semibold text-accent' : 'text-warm-500'}>{b}</span></div>
+        ))}
+      </MiniWindow>
+    );
+  }
+  if (kind === 'live') {
+    return (
+      <MiniWindow title="" className="max-w-none">
+        <div className="flex items-center justify-between text-[11px]"><span className="flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 font-bold text-white"><span className="size-1.5 animate-soft-pulse rounded-full bg-white" />LIVE 24/7</span><span className="text-warm-500">자동 송출 중</span></div>
+        <p className="mt-2 font-mono text-2xl font-bold tabular-nums">23:59:12</p>
+        <p className="text-[10px] text-warm-500">연속 송출 시간</p>
+        <div className="mt-2 flex h-3 gap-[2px]">{Array.from({ length: 22 }, (_, i) => <span key={i} className={cn('flex-1 rounded-[2px]', i === 8 ? 'bg-oat-2' : 'bg-accent')} />)}</div>
+        <div className="mt-1 flex justify-between text-[10px] text-warm-500"><span>00시</span><span>12시</span><span>24시</span></div>
+      </MiniWindow>
+    );
+  }
+  return null;
+}
+
+function LeadArt() {
+  return (
+    <div aria-hidden className="relative h-full min-h-72 px-6 py-10 md:px-10">
+      <Curriculum className="max-w-[20rem]" />
+      <div className="absolute bottom-8 right-6 w-[15.5rem] rounded-2xl border border-white/10 bg-umber-2 p-4 text-white shadow-2xl md:right-10">
+        <div className="grid h-14 place-items-center rounded-xl bg-white/[0.06]"><span className="grid size-8 place-items-center rounded-full bg-accent text-xs">▶</span></div>
+        <p className="mt-3 text-[13px] font-bold">Chapter 3 · 따라 하며 만들기</p>
+        {[['과제 1 · 기초 실습', '완료'], ['과제 2 · 응용 실습', '완료'], ['과제 3 · 결과물 제출', '진행 중']].map(([a, b]) => (
+          <div key={a} className="mt-1.5 flex justify-between border-t border-white/10 pt-1.5 text-[11px] text-white/80"><span>{a}</span><span className={b === '진행 중' ? 'font-semibold text-accent' : 'text-white/50'}>{b}</span></div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function HomeFeatured({ items, index = '04', text, sizes }: { items: PublicPortfolioItem[]; index?: string; text?: SectionText; sizes?: TextSizes }) {
   const link = sectionLink(text, '/portfolio', '포트폴리오 전체');
   const [lead, ...rest] = items;
+  const leadStats = (lead?.stats ?? []).filter((x) => x.value).slice(0, 3);
+  const leadKind = lead ? projectKind(lead) : null;
   return (
     <section className="bg-oat py-24 md:py-32">
       <div className="container-site">
@@ -397,17 +480,28 @@ export function HomeFeatured({ items, index = '04', text, sizes }: { items: Publ
           <div className="space-y-5">
             <Link href={`/portfolio/${encodeURIComponent(lead.slug)}`} className="group grid overflow-hidden rounded-[28px] bg-umber-2 text-white md:grid-cols-2">
               <div className="flex flex-col justify-center gap-5 p-8 md:p-14">
-                <p className="text-sm font-semibold text-[#ff8a66]">대표 사례{lead.brand?.name ? ` · ${lead.brand.name}` : ''}</p>
-                <h3 className="text-[clamp(1.75rem,3.2vw,2.6rem)] font-extrabold leading-[1.2] tracking-[-0.045em]">{lead.title}</h3>
+                <p className="text-sm font-semibold text-[#ff8a66]">대표 사례{projectKicker(lead) ? ` · ${projectKicker(lead)}` : ''}</p>
+                <h3 className="whitespace-pre-line text-[clamp(1.75rem,3.2vw,2.6rem)] font-extrabold leading-[1.2] tracking-[-0.045em]">{lead.title}</h3>
                 {lead.summary && <p className="line-clamp-3 text-base leading-relaxed text-white/60">{lead.summary}</p>}
-                {lead.tags.length > 0 && (
-                  <ul className="flex flex-wrap gap-2 pt-2">{lead.tags.slice(0, 4).map((t) => <li key={t} className="rounded-full border border-white/15 px-3 py-1 text-xs text-white/70">#{t}</li>)}</ul>
+                {leadStats.length > 0 ? (
+                  <dl className="flex flex-wrap gap-y-4 pt-6">
+                    {leadStats.map((st, i) => (
+                      <div key={st.value + i} className={cn('pr-7', i > 0 && 'border-l border-white/15 pl-7')}>
+                        <dt className="sr-only">{st.label}</dt>
+                        <dd className="text-[clamp(1.6rem,2.6vw,2.2rem)] font-extrabold tracking-[-0.04em]">{st.value}</dd>
+                        {st.label && <dd className="mt-1 text-[13px] text-white/50">{st.label}</dd>}
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 pt-2 text-sm font-semibold">자세히 보기 <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
                 )}
-                <span className="inline-flex items-center gap-1.5 pt-2 text-sm font-semibold">자세히 보기 <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
               </div>
               <div className={cn('relative bg-gradient-to-br from-umber-3 to-[#3a2218]', lead.imageUrl ? 'min-h-64' : 'hidden min-h-64 md:block')}>
                 {lead.imageUrl ? (
                   <CmsImage src={lead.imageUrl} alt={lead.title} fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
+                ) : leadKind === 'course' ? (
+                  <LeadArt />
                 ) : (
                   <span aria-hidden className="absolute inset-0 grid place-items-center text-6xl font-extrabold tracking-[-0.06em] text-white/10">OOGAM.</span>
                 )}
@@ -415,24 +509,38 @@ export function HomeFeatured({ items, index = '04', text, sizes }: { items: Publ
             </Link>
             {rest.length > 0 && (
               <ul className="grid grid-cols-1 gap-5 md:grid-cols-3">
-                {rest.slice(0, 6).map((p) => (
-                  <li key={p.id} className="flex">
-                    <Link href={`/portfolio/${encodeURIComponent(p.slug)}`} className="group flex w-full flex-col overflow-hidden rounded-[28px] border border-warm-line bg-cream">
-                      <div className={cn('relative bg-gradient-to-br from-umber-2 to-[#3a2218]', p.imageUrl ? 'aspect-[16/10]' : 'h-24 md:h-40')}>
-                        {p.imageUrl ? (
-                          <CmsImage src={p.imageUrl} alt={p.title} fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
-                        ) : (
-                          <span aria-hidden className="absolute inset-0 grid place-items-center text-3xl font-extrabold tracking-[-0.06em] text-white/10 md:text-4xl">OOGAM.</span>
-                        )}
-                      </div>
-                      <div className="flex flex-1 flex-col p-7">
-                        <p className="text-[13px] font-semibold text-accent"><ProjectMeta item={p} /></p>
-                        <h3 className="mt-2 text-xl font-extrabold leading-snug tracking-[-0.035em] text-umber">{p.title}</h3>
-                        {p.summary && <p className="mt-2 line-clamp-2 text-[15px] leading-relaxed text-warm-500">{p.summary}</p>}
-                      </div>
-                    </Link>
-                  </li>
-                ))}
+                {rest.slice(0, 6).map((p) => {
+                  const kind = projectKind(p);
+                  const stat = (p.stats ?? []).find((x) => x.value);
+                  return (
+                    <li key={p.id} className="flex">
+                      <Link href={`/portfolio/${encodeURIComponent(p.slug)}`} className="group flex w-full flex-col overflow-hidden rounded-[28px] border border-warm-line bg-cream">
+                        <div className={cn('relative overflow-hidden bg-gradient-to-br from-umber-2 to-[#3a2218]', p.imageUrl ? 'aspect-[16/10]' : kind ? 'h-56 px-7 pt-7' : 'h-24 md:h-40')}>
+                          {p.imageUrl ? (
+                            <CmsImage src={p.imageUrl} alt={p.title} fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
+                          ) : kind ? (
+                            <div aria-hidden><ProjectArt kind={kind} /></div>
+                          ) : (
+                            <span aria-hidden className="absolute inset-0 grid place-items-center text-3xl font-extrabold tracking-[-0.06em] text-white/10 md:text-4xl">OOGAM.</span>
+                          )}
+                        </div>
+                        <div className="flex flex-1 flex-col p-7">
+                          {projectKicker(p) && <p className="text-[13px] font-semibold text-accent">{projectKicker(p)}</p>}
+                          <h3 className="mt-2 text-xl font-extrabold leading-snug tracking-[-0.035em] text-umber">{p.title}</h3>
+                          {p.summary && <p className="mt-2 line-clamp-2 text-[15px] leading-relaxed text-warm-500">{p.summary}</p>}
+                          {stat && (
+                            <div className="mt-auto pt-6">
+                              <div className="flex items-end justify-between border-t border-warm-line pt-5">
+                                <span className="text-sm text-warm-500">{stat.label}</span>
+                                <span className="text-[1.7rem] font-extrabold tracking-[-0.04em] text-umber">{stat.value}</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -454,19 +562,26 @@ export function HomeNews({ posts, index = '05', text, sizes }: { posts: PublicPo
         <SectionHead index={index} text={text} slot="newsSection" sizes={sizes} link={posts.length ? link : null} defaults={{ label: '소식', heading: 'Latest', description: '오감과 브랜드의 새 소식.' }} />
         {posts.length > 0 ? (
           <ul className="grid grid-cols-1 gap-5 md:grid-cols-3">
-            {posts.slice(0, 6).map((p) => (
-              <li key={p.id} className="flex">
-                <Link href={postHref(p)} className="group flex w-full flex-col rounded-[28px] border border-warm-line bg-cream p-7 transition-shadow duration-500 hover:shadow-[0_30px_60px_-30px_rgba(26,21,18,0.3)]">
+            {posts.slice(0, 6).map((p) => {
+              const ext = p.metadata?.sourceUrl && safeHref(p.metadata.sourceUrl) ? p.metadata.sourceUrl : null;
+              const cls = 'group flex w-full flex-col rounded-[28px] border border-warm-line bg-cream p-7 transition-shadow duration-500 hover:shadow-[0_30px_60px_-30px_rgba(26,21,18,0.3)]';
+              const inner = (
+                <>
                   <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-semibold text-accent">{POST_TYPE_LABELS[p.type]}</span>
+                    <span className="font-semibold text-accent">{p.metadata?.source || POST_TYPE_LABELS[p.type]}</span>
                     <time dateTime={p.publishedAt} className="tabular-nums text-warm-500">{formatDate(p.publishedAt)}</time>
                   </div>
                   <h3 className="mt-5 line-clamp-2 text-xl font-extrabold leading-[1.4] tracking-[-0.035em] text-umber">{p.title}</h3>
                   {p.excerpt && <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-warm-500">{p.excerpt}</p>}
-                  <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-sm font-semibold text-umber">자세히 보기 <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
-                </Link>
-              </li>
-            ))}
+                  <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-sm font-semibold text-umber">{p.metadata?.source ? '기사 보기' : '자세히 보기'} <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
+                </>
+              );
+              return (
+                <li key={p.id} className="flex">
+                  {ext ? <a href={ext} target="_blank" rel="noopener noreferrer" className={cls}>{inner}</a> : <Link href={postHref(p)} className={cls}>{inner}</Link>}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <EmptyCard title={text?.emptyTitle || '새 소식을 준비하고 있습니다.'} body={text?.emptyBody || 'OOGAM의 소식과 인사이트가 이곳에 게시됩니다.'} />

@@ -113,6 +113,10 @@ export interface AreaCard {
   imageUrl?: string | null;
   /** 추가 이미지 — 대표 이미지가 없으면 첫 장을 카드에 사용 */
   images?: { url?: string | null }[] | null;
+  /** 홈 카드 요점 */
+  highlights?: string[];
+  /** 홈 카드 아래 브랜드 칩 */
+  tags?: string[];
 }
 
 function cardImage(a: AreaCard): string | null {

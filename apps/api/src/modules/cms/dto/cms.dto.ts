@@ -35,6 +35,7 @@ export class CreateBrandDto {
   @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsUrl(HTTP_URL, { message: '웹사이트 주소는 http(s):// 로 시작해야 합니다.' }) @MaxLength(1000) websiteUrl?: string | null;
   @IsOptional() @IsString() @MaxLength(80) category?: string | null;
+  @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(30, { each: true }) tags?: string[];
   @IsOptional() @IsString() @MaxLength(1000) relationshipNote?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000) sortOrder?: number;
   @IsOptional() @IsString() @MaxLength(200) seoTitle?: string | null;
@@ -52,6 +53,7 @@ export class UpdateBrandDto {
   @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsUrl(HTTP_URL, { message: '웹사이트 주소는 http(s):// 로 시작해야 합니다.' }) @MaxLength(1000) websiteUrl?: string | null;
   @IsOptional() @IsString() @MaxLength(80) category?: string | null;
+  @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(30, { each: true }) tags?: string[];
   @IsOptional() @IsString() @MaxLength(1000) relationshipNote?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000) sortOrder?: number;
   @IsOptional() @IsString() @MaxLength(200) seoTitle?: string | null;
@@ -80,6 +82,8 @@ export class CreatePortfolioDto {
   @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsUUID() brandId?: string | null;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(40, { each: true }) tags?: string[];
+  /** 성과 숫자 [{ value, label }] (서버에서 normalizeStats 로 검증) */
+  @IsOptional() @IsArray() @ArrayMaxSize(4) stats?: unknown[];
   @IsOptional() @IsBoolean() featured?: boolean;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000) sortOrder?: number;
 }
@@ -96,6 +100,8 @@ export class UpdatePortfolioDto {
   @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsUUID() brandId?: string | null;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(40, { each: true }) tags?: string[];
+  /** 성과 숫자 [{ value, label }] (서버에서 normalizeStats 로 검증) */
+  @IsOptional() @IsArray() @ArrayMaxSize(4) stats?: unknown[];
   @IsOptional() @IsBoolean() featured?: boolean;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000) sortOrder?: number;
 }
@@ -181,6 +187,8 @@ export class CreateBusinessAreaDto {
   /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
   @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsArray() @ArrayMaxSize(12) @IsString({ each: true }) @MaxLength(60, { each: true }) highlights?: string[];
+  /** 카드 아래 브랜드 칩 */
+  @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(30, { each: true }) tags?: string[];
   @IsOptional() @IsString() @MaxLength(60) ctaLabel?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @Matches(LINK_PATTERN, { message: LINK_MSG }) ctaHref?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000) sortOrder?: number;
@@ -198,6 +206,8 @@ export class UpdateBusinessAreaDto {
   /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
   @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsArray() @ArrayMaxSize(12) @IsString({ each: true }) @MaxLength(60, { each: true }) highlights?: string[];
+  /** 카드 아래 브랜드 칩 */
+  @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(30, { each: true }) tags?: string[];
   @IsOptional() @IsString() @MaxLength(60) ctaLabel?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @Matches(LINK_PATTERN, { message: LINK_MSG }) ctaHref?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000) sortOrder?: number;
