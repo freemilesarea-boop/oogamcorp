@@ -228,7 +228,10 @@ export function renderHtml(doc: unknown, opts: RenderOptions = {}): string {
         const rs = Number(a.rowspan) > 1 ? ` rowspan="${Number(a.rowspan)}"` : '';
         return `<${tag}${cs}${rs}>${children(n)}</${tag}>`;
       }
-      case 'toggle': return `<details class="toggle"${a.open === false ? '' : ' open'}>${children(n)}</details>`;
+      case 'toggle': {
+        const lv = a.level === 1 || a.level === 2 || a.level === 3 ? ` toggle-h${a.level}` : '';
+        return `<details class="toggle${lv}"${a.open === false ? '' : ' open'}>${children(n)}</details>`;
+      }
       case 'toggleSummary': return `<summary>${children(n)}</summary>`;
       case 'toggleContent': return `<div class="toggle-content">${children(n)}</div>`;
       case 'callout': return `<div class="callout"><span class="callout-emoji" aria-hidden="true">${escapeHtml(typeof a.emoji === 'string' ? a.emoji.slice(0, 8) : '💡')}</span><div>${children(n)}</div></div>`;
@@ -385,7 +388,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:6p
 .task-list{list-style:none;padding-left:4px}.task-item{display:flex;gap:8px}
 .doc-placeholder{border:1px dashed #bbb;color:#777;padding:10px;border-radius:6px;font-size:.9em}
 .mention{background:#f0f0f0;border-radius:4px;padding:0 3px}
-.toggle summary{cursor:pointer;font-weight:500}
+.toggle summary{cursor:pointer;font-weight:500}.toggle-h1>summary,.toggle-h2>summary,.toggle-h3>summary{font-weight:700;line-height:1.3}.toggle-h1>summary{font-size:1.875em}.toggle-h2>summary{font-size:1.5em}.toggle-h3>summary{font-size:1.25em}
 `;
 
 export function standaloneHtml(title: string, bodyHtml: string, opts: { icon?: string | null; noindex?: boolean } = {}): string {

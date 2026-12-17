@@ -285,7 +285,8 @@ function blocksToMd(nodes: JSONNode[] | undefined, indent = ''): string[] {
       }
       case 'toggle': {
         const [summary, body] = c ?? [];
-        out.push(`${indent}- ${inlineToMd(summary?.content)}`);
+        const lv = Number(n.attrs?.level) || 0;
+        out.push(`${indent}- ${lv >= 1 && lv <= 3 ? `${'#'.repeat(lv)} ` : ''}${inlineToMd(summary?.content)}`);
         const sub = blocksToMd(body?.content, `${indent}  `);
         if (sub.length) out.push(sub.join('\n'));
         break;

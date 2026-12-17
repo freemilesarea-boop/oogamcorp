@@ -23,6 +23,7 @@ import { SyncedBlock } from './synced-block';
 import { SlashCommand, type SlashItem } from './slash-command';
 import { DocTableCell, DocTableHeader } from './table';
 import { Toggle, ToggleContent, ToggleSummary } from './toggle';
+import { BlockFlow } from './block-flow';
 
 export const SAFE_URL = /^(https?:|mailto:|tel:|\/|#)/i;
 
@@ -80,6 +81,7 @@ export function buildExtensions(opts: BuildOptions = {}): Extensions {
     Toggle,
     ToggleSummary,
     ToggleContent,
+    BlockFlow,
     Callout,
     FileAttachment,
     opts.mention ? buildMention(opts.mention) : MentionView,
