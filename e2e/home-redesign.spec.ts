@@ -63,7 +63,7 @@ test('홈 리디자인: 디자인 문구·브랜드 화면·카드가 표시되�
       { title: '247Streams 24시간 라이브 채널', summary: '편성부터 송출까지 사람 없이 돌아가는 채널을 운영해요.', brandId: brandIds['247streams'] },
     ];
     for (const w of works) {
-      const r = await apiAs(page, 'POST', '/cms/portfolio', { ...w, slug: `w-${tag}-${created.length}`, featured: true });
+      const r = await apiAs(page, 'POST', '/cms/portfolio', { ...w, slug: `w-${tag}-${created.length}`, featured: true, sortOrder: works.indexOf(w) });
       expect(r.status).toBe(201);
       expect((await apiAs(page, 'POST', `/cms/portfolio/${r.body.id}/status`, { status: 'PUBLISHED' })).status).toBe(200);
       created.push({ kind: 'portfolio', id: r.body.id });
