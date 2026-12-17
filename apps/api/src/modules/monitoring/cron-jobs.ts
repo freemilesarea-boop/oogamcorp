@@ -22,7 +22,7 @@ export const CRON_JOBS: CronJobDef[] = [
   { key: 'crm', label: '계약 만료·자동 갱신', path: '/api/v1/crm/cron', schedule: '20 0 * * *', intervalMinutes: 1440, enabled: (c) => !!c.cronSecret && featureOn(c, 'crm.') },
   // 10단계: 월간 경영 요약 알림 (매월 1~3일 09:30 KST — 3일 중 처음 성공한 날 한 번만 발송)
   { key: 'finance.reports', label: '월간 경영 요약 알림', path: '/api/v1/finance/reports/cron', schedule: '30 0 1-3 * *', intervalMinutes: 44640, enabled: (c) => !!c.cronSecret && featureOn(c, 'finance.') },
-  // 총 매출: 서비스(srr.kr·듣다·스튜디오보다) 결제 읽어 오기 (10분마다, 접속 주소가 하나라도 있을 때만)
+  // 총 매출: 서비스(srr.kr·듣다·스튜디오보다·E2UM) 결제 읽어 오기 (10분마다, 접속 주소가 하나라도 있을 때만)
   { key: 'finance.revenue', label: '총 매출 서비스 결제 동기화', path: '/api/v1/finance/revenue/cron', schedule: '*/10 * * * *', intervalMinutes: 10, enabled: (c) => !!c.cronSecret && featureOn(c, 'finance.') && Object.keys(configuredRevenueFeeds()).length > 0 },
   // 11단계: 목표 주간 체크인 알림 (매주 월요일 09:10 KST)
   { key: 'goals.reminders', label: '목표 주간 체크인 알림', path: '/api/v1/goals/cron', schedule: '10 0 * * 1', intervalMinutes: 10080, enabled: (c) => !!c.cronSecret && featureOn(c, 'goals.') },
