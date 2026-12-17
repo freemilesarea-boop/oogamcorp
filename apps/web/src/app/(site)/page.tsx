@@ -32,7 +32,6 @@ export default async function HomePage() {
         featured={home?.featured ?? []}
         news={home?.news ?? []}
       />
-      <div className="h-16 md:h-24" />
     </>
   );
 }

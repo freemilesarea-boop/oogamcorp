@@ -39,14 +39,14 @@ export interface SectionText {
 export type HomeSectionKey = 'hero' | 'intro' | 'business' | 'brands' | 'featured' | 'news' | 'cta';
 
 export interface HomeContent {
-  hero?: { eyebrow?: string; title?: string; lines?: string[]; ctaLabel?: string; ctaHref?: string; imageUrl?: string };
-  intro?: { label?: string; heading?: string; body?: string; linkLabel?: string; linkHref?: string; imageUrl?: string; hideIndex?: boolean };
+  hero?: { eyebrow?: string; title?: string; body?: string; lines?: string[]; ctaLabel?: string; ctaHref?: string; imageUrl?: string; hideShowcase?: boolean };
+  intro?: { label?: string; heading?: string; body?: string; linkLabel?: string; linkHref?: string; imageUrl?: string; hideIndex?: boolean; pillars?: { kicker?: string; title?: string; body?: string }[] };
   business?: Area[];
   businessSection?: SectionText;
   brandsSection?: SectionText;
   featuredSection?: SectionText;
   newsSection?: SectionText;
-  cta?: { label?: string; heading?: string; buttonLabel?: string; href?: string; hideIndex?: boolean };
+  cta?: { label?: string; heading?: string; buttonLabel?: string; href?: string; hideIndex?: boolean; tags?: string[] };
   /** 기본 섹션 + 'block:<블록 ID>' 순서·표시 */
   sections?: { key: HomeSectionKey | `block:${string}`; visible?: boolean }[];
   /** 페이지 빌더 블록 (blocks-model.ts) */

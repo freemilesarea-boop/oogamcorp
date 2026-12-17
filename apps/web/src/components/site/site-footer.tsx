@@ -22,10 +22,10 @@ export function SiteFooter({ site }: { site: SiteInfo | null }) {
   const socials = (f?.socials ?? []).filter((s) => s.label && s.href && safeHref(s.href));
 
   return (
-    <footer className="bg-ink text-white">
+    <footer className="bg-umber text-white">
       <div className="container-site grid grid-cols-12 gap-y-12 py-16 md:py-24">
         <div className="col-span-12 md:col-span-5">
-          <p className="text-3xl font-bold tracking-[-0.04em] md:text-4xl">OOGAM</p>
+          <p className="text-3xl font-extrabold tracking-[-0.05em] md:text-4xl">OOGAM<span className="text-accent">.</span></p>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/60">{f?.tagline || 'Ideas Become Impact.'}</p>
         </div>
         <nav aria-label="푸터 메뉴" className="col-span-6 md:col-span-3">

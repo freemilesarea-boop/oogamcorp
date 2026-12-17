@@ -51,7 +51,7 @@ export function SiteHeader({ nav, cta }: { nav: { href: string; label: string }[
     <header
       className={cn(
         'fixed inset-x-0 top-0 z-50 transition-[background-color,border-color,color] duration-300',
-        transparent ? 'border-b border-transparent bg-transparent text-white' : open ? 'bg-ink text-white' : 'border-b border-gray-150 bg-paper/90 text-ink backdrop-blur-md',
+        transparent ? 'border-b border-transparent bg-transparent text-white' : open ? 'bg-umber text-white' : overHero ? 'border-b border-warm-line bg-oat/90 text-umber backdrop-blur-md' : 'border-b border-gray-150 bg-paper/90 text-ink backdrop-blur-md',
       )}
     >
       <div className="container-site flex h-16 items-center justify-between md:h-20">
@@ -106,7 +106,7 @@ export function SiteHeader({ nav, cta }: { nav: { href: string; label: string }[
         id="site-mobile-menu"
         ref={menuRef}
         hidden={!open}
-        className={cn('fixed inset-x-0 bottom-0 top-16 overflow-y-auto bg-ink text-white lg:hidden', dark && 'text-white')}
+        className={cn('fixed inset-x-0 bottom-0 top-16 overflow-y-auto bg-umber text-white lg:hidden', dark && 'text-white')}
       >
         <nav aria-label="모바일 메뉴" className="container-site flex min-h-full flex-col justify-between py-10">
           <ul className="space-y-1">
