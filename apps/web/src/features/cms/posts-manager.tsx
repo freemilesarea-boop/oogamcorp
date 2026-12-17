@@ -24,12 +24,16 @@ const TYPES: PostType[] = ['NEWS', 'INSIGHT', 'CAREER'];
 interface FormState {
   title: string; slug: string; excerpt: string; body: string; coverImageUrl: string; publishedAt: string; seoTitle: string; seoDescription: string;
   location: string; employmentType: string; deadline: string; team: string; experience: string; applyUrl: string;
+  source: string; sourceUrl: string;
 }
 const empty = (): FormState => ({
   title: '', slug: '', excerpt: '', body: '', coverImageUrl: '', publishedAt: '', seoTitle: '', seoDescription: '',
   location: '', employmentType: '', deadline: '', team: '', experience: '', applyUrl: '',
+  source: '', sourceUrl: '',
 });
 const CAREER_KEYS = ['location', 'employmentType', 'deadline', 'team', 'experience', 'applyUrl'] as const;
+/** 뉴스·인사이트: 기사 출처(언론사), 원문 주소 */
+const NEWS_KEYS = ['source', 'sourceUrl'] as const;
 
 /** datetime-local ↔ ISO */
 const toLocal = (iso: string | null) => {
@@ -63,7 +67,7 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
     setF({
       title: post.title, slug: post.slug, excerpt: post.excerpt ?? '', body: post.body ?? '', coverImageUrl: post.coverImageUrl ?? '',
       publishedAt: toLocal(post.publishedAt), seoTitle: post.seoTitle ?? '', seoDescription: post.seoDescription ?? '',
-      ...Object.fromEntries(CAREER_KEYS.map((k) => [k, post.metadata?.[k] ?? ''])),
+      ...Object.fromEntries([...CAREER_KEYS, ...NEWS_KEYS].map((k) => [k, post.metadata?.[k] ?? ''])),
     } as FormState);
     setImages(post.images ?? []);
   }, [post, postId]);
@@ -73,7 +77,8 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
   const locked = status === 'PUBLISHED' && !canPublish;
 
   const save = useCmsMutation(() => {
-    const metadata = type === 'CAREER' ? Object.fromEntries(CAREER_KEYS.filter((k) => f[k].trim()).map((k) => [k, f[k].trim()])) : undefined;
+    const keys = type === 'CAREER' ? CAREER_KEYS : NEWS_KEYS;
+    const metadata = Object.fromEntries((keys as readonly (keyof FormState)[]).filter((k) => f[k].trim()).map((k) => [k, f[k].trim()]));
     const body = {
       title: f.title.trim(),
       ...(f.slug.trim() ? { slug: f.slug.trim() } : {}),
@@ -81,7 +86,7 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
       publishedAt: f.publishedAt ? new Date(f.publishedAt).toISOString() : null,
       seoTitle: nn(f.seoTitle), seoDescription: nn(f.seoDescription),
       images: cleanImages(images),
-      ...(metadata ? { metadata } : {}),
+      metadata,
     };
     return id ? apiPatch<Post>(`/cms/posts/${id}`, body) : apiPost<Post>('/cms/posts', { type, ...body });
   }, '저장했습니다.');
@@ -114,6 +119,13 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
               <Field label="게시일" htmlFor="po-pub" hint="미래 시각이면 그때부터 노출"><Input id="po-pub" type="datetime-local" value={f.publishedAt} onChange={set('publishedAt')} /></Field>
             </div>
             <Field label="요약" htmlFor="po-excerpt"><Textarea id="po-excerpt" rows={2} maxLength={500} value={f.excerpt} onChange={set('excerpt')} /></Field>
+            {type !== 'CAREER' && (
+              <fieldset className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2">
+                <legend className="px-1 text-xs font-medium text-muted-foreground">기사 정보 (언론 보도일 때)</legend>
+                <Field label="출처 (언론사)" htmlFor="po-src" hint="예: 중앙일보 — 홈 소식 카드에 표시"><Input id="po-src" maxLength={40} value={f.source} onChange={set('source')} /></Field>
+                <Field label="기사 원문 주소" htmlFor="po-srcurl" hint="넣으면 '기사 보기'가 원문으로 연결"><Input id="po-srcurl" maxLength={1000} value={f.sourceUrl} onChange={set('sourceUrl')} placeholder="https://" /></Field>
+              </fieldset>
+            )}
             {type === 'CAREER' && (
               <fieldset className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2">
                 <legend className="px-1 text-xs font-medium text-muted-foreground">채용 정보</legend>

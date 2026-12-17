@@ -14,15 +14,15 @@ const CATEGORY_LABEL: Record<string, string> = { PROJECT: '프로젝트', PARTNE
 /** 공개 응답에서 내부 필드(관계 메모, 작성자, 조직 ID 등)는 제외한다 */
 const brandPublic = {
   id: true, slug: true, name: true, tagline: true, description: true, logoUrl: true, imageUrl: true, images: true, websiteUrl: true,
-  category: true, sortOrder: true, publishedAt: true, updatedAt: true, seoTitle: true, seoDescription: true,
+  category: true, tags: true, sortOrder: true, publishedAt: true, updatedAt: true, seoTitle: true, seoDescription: true,
 } satisfies Prisma.BrandSelect;
-const brandRefPublic = { id: true, slug: true, name: true } satisfies Prisma.BrandSelect;
+const brandRefPublic = { id: true, slug: true, name: true, category: true } satisfies Prisma.BrandSelect;
 const portfolioPublic = {
-  id: true, slug: true, title: true, summary: true, body: true, client: true, year: true, imageUrl: true, images: true, tags: true, featured: true,
+  id: true, slug: true, title: true, summary: true, body: true, client: true, year: true, imageUrl: true, images: true, tags: true, stats: true, featured: true,
   sortOrder: true, publishedAt: true, updatedAt: true, brandId: true,
 } satisfies Prisma.PortfolioItemSelect;
 const areaPublic = {
-  id: true, slug: true, title: true, subtitle: true, summary: true, imageUrl: true, images: true, highlights: true, ctaLabel: true, ctaHref: true,
+  id: true, slug: true, title: true, subtitle: true, summary: true, imageUrl: true, images: true, highlights: true, tags: true, ctaLabel: true, ctaHref: true,
   seoTitle: true, seoDescription: true, sortOrder: true, publishedAt: true, updatedAt: true,
 } satisfies Prisma.BusinessAreaSelect;
 const postListPublic = {

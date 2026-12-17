@@ -15,6 +15,7 @@ export interface Brand {
   images?: CmsImageItem[];
   websiteUrl: string | null;
   category: string | null;
+  tags?: string[];
   relationshipNote: string | null;
   sortOrder: number;
   status: ContentStatus;
@@ -38,6 +39,7 @@ export interface PortfolioItem {
   brandId: string | null;
   brand: { id: string; name: string; slug: string; status: ContentStatus } | null;
   tags: string[];
+  stats?: { value: string; label: string }[];
   featured: boolean;
   sortOrder: number;
   status: ContentStatus;
@@ -141,6 +143,7 @@ export interface BusinessArea {
   imageUrl: string | null;
   images?: CmsImageItem[];
   highlights: string[];
+  tags?: string[];
   ctaLabel: string | null;
   ctaHref: string | null;
   sortOrder: number;

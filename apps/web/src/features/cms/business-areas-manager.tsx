@@ -15,12 +15,12 @@ import { PublishedLockNotice, StatusBadge, useCmsMutation, useCmsPerms, Workflow
 import type { BusinessArea } from './types';
 import { MarkdownEditor } from './markdown-editor';
 
-const KEYS = ['title', 'slug', 'subtitle', 'summary', 'body', 'imageUrl', 'highlights', 'ctaLabel', 'ctaHref', 'seoTitle', 'seoDescription'] as const;
+const KEYS = ['title', 'slug', 'subtitle', 'summary', 'body', 'imageUrl', 'highlights', 'tags', 'ctaLabel', 'ctaHref', 'seoTitle', 'seoDescription'] as const;
 type Form = Record<(typeof KEYS)[number], string>;
 const empty = (): Form => Object.fromEntries(KEYS.map((k) => [k, ''])) as Form;
 const toForm = (a: BusinessArea): Form => ({
   title: a.title, slug: a.slug, subtitle: a.subtitle ?? '', summary: a.summary ?? '', body: a.body ?? '', imageUrl: a.imageUrl ?? '',
-  highlights: a.highlights.join('\n'), ctaLabel: a.ctaLabel ?? '', ctaHref: a.ctaHref ?? '', seoTitle: a.seoTitle ?? '', seoDescription: a.seoDescription ?? '',
+  highlights: a.highlights.join('\n'), tags: (a.tags ?? []).join(', '), ctaLabel: a.ctaLabel ?? '', ctaHref: a.ctaHref ?? '', seoTitle: a.seoTitle ?? '', seoDescription: a.seoDescription ?? '',
 });
 
 function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -40,6 +40,7 @@ function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; o
         ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
         subtitle: nn(form.subtitle), summary: nn(form.summary), body: nn(form.body), imageUrl: nn(form.imageUrl),
         highlights: form.highlights.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 12),
+        tags: form.tags.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8),
         ctaLabel: nn(form.ctaLabel), ctaHref: nn(form.ctaHref), seoTitle: nn(form.seoTitle), seoDescription: nn(form.seoDescription),
         images: cleanImages(images),
       };
@@ -70,8 +71,11 @@ function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; o
             <Input id="a-slug" maxLength={120} value={form.slug} onChange={set('slug')} disabled={locked} />
           </Field>
           <Field label="보조 제목" htmlFor="a-sub" hint="예: AI 교육"><Input id="a-sub" maxLength={120} value={form.subtitle} onChange={set('subtitle')} disabled={locked} /></Field>
-          <Field label="키워드 (한 줄에 하나)" htmlFor="a-hl" hint="상세 페이지 상단 태그, 최대 12개">
+          <Field label="하는 일 (한 줄에 하나)" htmlFor="a-hl" hint="홈 카드 요점(앞 3개)·상세 페이지 상단 태그, 최대 12개">
             <Textarea id="a-hl" rows={3} value={form.highlights} onChange={set('highlights')} disabled={locked} />
+          </Field>
+          <Field label="브랜드 칩 (쉼표로 구분)" htmlFor="a-tags" hint="홈 카드 아래 칩, 최대 8개 (예: 듣다, BOORDA AI)">
+            <Input id="a-tags" value={form.tags} onChange={set('tags')} disabled={locked} />
           </Field>
           <div className="sm:col-span-2">
             <Field label="요약 (카드·상단 문구)" htmlFor="a-sum"><Textarea id="a-sum" rows={2} maxLength={500} value={form.summary} onChange={set('summary')} disabled={locked} /></Field>

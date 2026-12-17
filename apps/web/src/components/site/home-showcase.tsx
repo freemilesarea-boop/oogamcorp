@@ -14,10 +14,13 @@ export interface ShowcaseBrand {
 
 type Row = { label: string; value: string; on?: boolean };
 interface Preset {
+  /** 화면 위 주황 칩·한 줄 소개 (시안 문구) */
+  chip?: string;
+  sub?: string;
   icon: typeof Music2;
   cardKicker: string;
   cardTitle: string;
-  kind: 'eq' | 'chapters' | 'clock' | 'gen' | 'chips';
+  kind: 'eq' | 'chapters' | 'clock' | 'gen' | 'chips' | 'stat';
   chips?: string[];
   listKicker: string;
   listHint: string;
@@ -28,31 +31,60 @@ interface Preset {
 /** 브랜드별 장식 화면 (주소 이름 기준). 모르는 브랜드는 기본 화면 */
 const PRESETS: Record<string, Preset> = {
   deutda: {
+    chip: '오디오 콘텐츠', sub: 'AI 매장음악 구독 · 저작권료와 공연권료까지 월 구독료에 포함',
     icon: Headphones, cardKicker: '매장 플레이어 · 카페', cardTitle: '시간대별 자동 재생', kind: 'eq',
     listKicker: '안내방송 · 분리 송출', listHint: '저작권료·공연권료 포함', listTitle: '공간마다 따로 송출',
-    rows: [{ label: '홀', value: '브랜드 플레이어', on: true }, { label: '포장 대기', value: '안내방송 자동 송출' }, { label: '다점포', value: '전 매장 같은 플레이리스트' }],
+    rows: [{ label: '홀', value: '브랜드 플레이어', on: true }, { label: '포장 대기', value: '안내방송 · 정한 시간 자동 송출' }, { label: '테라스', value: '매장 플레이어' }, { label: '다점포', value: '전 매장 같은 플레이리스트' }],
   },
   'srr-ai': {
+    chip: 'AI 교육', sub: 'AI 실전 교육 플랫폼 · 보고, 따라 하고, 바로 써 보기',
     icon: BookOpen, cardKicker: 'SRR AI · 실전 강의', cardTitle: 'Chapter 3 · 따라 하며 만들기', kind: 'chapters',
     listKicker: '실습 과제', listHint: '단계별', listTitle: '배운 걸 바로 써 보기',
     rows: [{ label: '과제 1 · 기초 실습', value: '완료' }, { label: '과제 2 · 응용 실습', value: '완료' }, { label: '과제 3 · 결과물 제출', value: '진행 중', on: true }],
   },
   '247streams': {
+    chip: '스트리밍 솔루션', sub: '24시간 라이브 스트리밍 자동 송출 플랫폼',
     icon: Radio, cardKicker: '자동 송출 중', cardTitle: 'LIVE 24/7', kind: 'clock',
     listKicker: '송출 스케줄', listHint: '끊김 없이', listTitle: '24시간 자동 편성',
-    rows: [{ label: '06:00 · Morning Café', value: '송출 완료' }, { label: '12:00 · Focus Jazz', value: '송출 중', on: true }, { label: '18:00 · Evening Chill', value: '예약' }],
+    rows: [{ label: '00:00 · Sleep Lo-fi', value: '송출 완료' }, { label: '06:00 · Morning Café', value: '송출 완료' }, { label: '12:00 · Focus Jazz', value: '송출 중', on: true }, { label: '18:00 · Evening Chill', value: '예약' }],
   },
   'boorda-ai': {
-    icon: Music2, cardKicker: '프롬프트', cardTitle: '새벽 감성의 시티팝, 여성 보컬', kind: 'gen',
+    chip: 'AI 음악 생성', sub: '생성형 AI 기반 음악 창작 플랫폼',
+    icon: Music2, cardKicker: '프롬프트', cardTitle: '새벽 감성의 시티팝, 여성 보컬, 신스 베이스', kind: 'gen',
     listKicker: '생성 결과', listHint: '마음에 드는 곡 선택', listTitle: '버전 비교',
     rows: [{ label: 'A · 새벽 감성 시티팝', value: '3:30', on: true }, { label: 'B · 새벽 감성 시티팝', value: '3:12' }, { label: 'C · 새벽 감성 시티팝', value: '3:41' }],
   },
   e2um: {
+    chip: 'MCN', sub: '크리에이터 채널을 함께 키우는 MCN',
     icon: Users, cardKicker: '채널 성장 관리', cardTitle: '기획 · 제작 · 수익화', kind: 'chips', chips: ['콘텐츠 기획', '음원 지원', '수익 관리'],
     listKicker: 'MCN 이음 · 크리에이터', listHint: '채널 성장', listTitle: '함께하는 채널',
     rows: [{ label: '크리에이터 A', value: '음악 채널' }, { label: '크리에이터 B', value: '플레이리스트' }, { label: '크리에이터 C', value: '교육 채널' }],
   },
 };
+
+/** 시안 순서 */
+const ORDER = ['deutda', 'srr-ai', '247streams', 'boorda-ai', 'e2um'];
+
+/** 첫 화면: AI 음원 수익화 강의 (브랜드가 아닌 대표 강의) */
+const LECTURE: { item: ShowcaseBrand; preset: Preset } = {
+  item: { slug: 'ai-music-course', name: 'AI 음원 수익화 강의', category: 'AI 교육', tagline: '정책부터 수익 구조까지 배우는 실전 강의' },
+  preset: {
+    chip: 'AI 교육', sub: '정책부터 수익 구조까지 배우는 실전 강의',
+    icon: BookOpen, cardKicker: '강의 현황', cardTitle: '1,000명+', kind: 'stat',
+    listKicker: '온라인 강의 · 커리큘럼', listHint: '4단계', listTitle: 'AI 음원 수익화 강의',
+    rows: [
+      { label: '01 · 유통사·DSP·유튜브 정책', value: '가장 먼저', on: true }, { label: '02 · AI로 내 노래 만들기', value: '프롬프트 실습' },
+      { label: '03 · 유튜브 플레이리스트 채널', value: '채널 운영' }, { label: '04 · 음원 발매와 스트리밍 수익', value: '수익화' },
+    ],
+  },
+};
+
+/** 보여 줄 화면 목록: 강의 + 시안에 있는 브랜드(게시된 것만, 시안 순서). 시안 브랜드가 하나도 없으면 게시된 브랜드 전부 */
+export function showcaseItems(brands: ShowcaseBrand[]): { item: ShowcaseBrand; label: string; preset: Preset }[] {
+  const known = ORDER.map((slug) => brands.find((b) => b.slug === slug)).filter((b): b is ShowcaseBrand => !!b);
+  if (!known.length) return brands.slice(0, 6).map((b) => ({ item: b, label: b.name, preset: presetFor(b, brands) }));
+  return [{ ...LECTURE, label: 'AI 교육' }, ...known.map((b) => ({ item: b, label: b.name, preset: PRESETS[b.slug] }))];
+}
 
 function presetFor(b: ShowcaseBrand, all: ShowcaseBrand[]): Preset {
   const known = PRESETS[b.slug];
@@ -114,9 +146,16 @@ function InfoCard({ p }: { p: Preset }) {
   return (
     <div className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-5">
       <span className="text-xs text-white/55">{p.cardKicker}</span>
-      <span className="mt-1.5 text-[15px] font-bold leading-snug">{p.cardTitle}</span>
+      <span className={cn('mt-1.5 font-bold leading-snug', p.kind === 'stat' ? 'text-3xl tracking-[-0.03em]' : 'text-[15px]')}>{p.cardTitle}</span>
       <div className="mt-auto pt-4">
         {p.kind === 'eq' && <Eq />}
+        {p.kind === 'stat' && (
+          <div className="space-y-1">
+            <p className="text-xs text-white/55">누적 수강생</p>
+            <p className="pt-2 text-2xl font-extrabold tracking-[-0.03em]">8기</p>
+            <p className="text-xs text-white/55">AI 음악 교육 운영</p>
+          </div>
+        )}
         {p.kind === 'clock' && (
           <div className="space-y-2">
             <Clock />
@@ -166,7 +205,7 @@ function Orbit({ icon: Icon }: { icon: Preset['icon'] }) {
 }
 
 export function HeroShowcase({ brands }: { brands: ShowcaseBrand[] }) {
-  const list = brands.slice(0, 6);
+  const list = showcaseItems(brands);
   const reduced = useReducedMotion();
   const tick = useTick(HOLD_MS, list.length > 1 && !reduced);
   if (!list.length) return null;
@@ -183,18 +222,19 @@ export function HeroShowcase({ brands }: { brands: ShowcaseBrand[] }) {
         <div className="border-r border-white/10 px-6 py-7">
           <p className="text-lg font-extrabold tracking-[-0.03em]">OOGAM</p>
           <ul className="mt-6 space-y-4 text-sm">
-            {list.map((b, i) => (
-              <li key={b.slug} className={cn('flex items-center gap-2 font-semibold transition-colors duration-500', i === cur ? 'text-white' : 'text-white/45')}>
+            {list.map(({ item, label }, i) => (
+              <li key={item.slug} className={cn('flex items-center gap-2 font-semibold transition-colors duration-500', i === cur ? 'text-white' : 'text-white/45')}>
                 <span className={cn('size-1.5 rounded-full transition-colors duration-500', i === cur ? 'bg-accent' : 'bg-transparent')} />
-                <span className="truncate">{b.name}</span>
+                <span className="truncate">{label}</span>
               </li>
             ))}
           </ul>
         </div>
-        <div className="relative min-h-[540px]">
-          {list.map((b, i) => {
-            const p = presetFor(b, list);
+        <div className="relative min-h-[580px]">
+          {list.map(({ item: b, preset: p }, i) => {
             const on = i === cur;
+            const chip = p.chip ?? b.category;
+            const sub = p.sub ?? b.tagline;
             return (
               <div
                 key={b.slug}
@@ -203,10 +243,10 @@ export function HeroShowcase({ brands }: { brands: ShowcaseBrand[] }) {
                 <div>
                   <div className="flex items-center gap-2 text-xs font-semibold">
                     <span className="tabular-nums text-accent">{String(i + 1).padStart(2, '0')}</span>
-                    {b.category && <span className="rounded-full bg-accent px-2.5 py-1 text-umber">{b.category}</span>}
+                    {chip && <span className="rounded-full bg-accent px-2.5 py-1 text-umber">{chip}</span>}
                   </div>
                   <p className="mt-3 text-[26px] font-extrabold tracking-[-0.03em]">{b.name}</p>
-                  {b.tagline && <p className="mt-1 line-clamp-1 text-sm text-white/60">{b.tagline}</p>}
+                  {sub && <p className="mt-1 line-clamp-1 text-sm text-white/60">{sub}</p>}
                 </div>
                 <div className="grid flex-1 grid-cols-2 gap-4">
                   <Orbit icon={p.icon} />

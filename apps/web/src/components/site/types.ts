@@ -150,6 +150,7 @@ export interface PublicBrand {
   images?: PublicImage[];
   websiteUrl: string | null;
   category: string | null;
+  tags?: string[];
   seoTitle: string | null;
   seoDescription: string | null;
   updatedAt: string;
@@ -166,8 +167,9 @@ export interface PublicPortfolioItem {
   imageUrl: string | null;
   images?: PublicImage[];
   tags: string[];
+  stats?: { value: string; label: string }[];
   featured: boolean;
-  brand?: { id: string; slug: string; name: string } | null;
+  brand?: { id: string; slug: string; name: string; category?: string | null } | null;
 }
 
 export type PostType = 'NEWS' | 'INSIGHT' | 'CAREER';
@@ -179,6 +181,9 @@ export interface CareerMeta {
   team?: string;
   experience?: string;
   applyUrl?: string;
+  /** 뉴스·인사이트: 기사 출처(언론사), 원문 주소 */
+  source?: string;
+  sourceUrl?: string;
 }
 
 export interface PublicPost {
@@ -216,6 +221,7 @@ export interface PublicBusinessArea {
   imageUrl: string | null;
   images?: PublicImage[];
   highlights: string[];
+  tags?: string[];
   ctaLabel: string | null;
   ctaHref: string | null;
   seoTitle: string | null;
