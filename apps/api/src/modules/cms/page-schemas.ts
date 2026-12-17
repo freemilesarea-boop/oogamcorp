@@ -116,15 +116,15 @@ const HOME_SECTION_KEY_RE = new RegExp(`^(${HOME_SECTION_KEYS.join('|')}|${HOME_
 
 export const PAGE_SCHEMAS: Record<string, Fields> = {
   home: {
-    hero: { t: 'obj', fields: { eyebrow: s(80), title: s(200), lines: { t: 'strs', max: 120, maxItems: 6 }, ctaLabel: s(60), ctaHref: link, imageUrl: link } },
-    intro: { t: 'obj', fields: { label: s(80), heading: s(200), body: s(3000), linkLabel: s(60), linkHref: link, imageUrl: link, hideIndex: bool } },
+    hero: { t: 'obj', fields: { eyebrow: s(80), title: s(200), body: s(300), lines: { t: 'strs', max: 120, maxItems: 6 }, ctaLabel: s(60), ctaHref: link, imageUrl: link, hideShowcase: bool } },
+    intro: { t: 'obj', fields: { label: s(80), heading: s(200), body: s(3000), linkLabel: s(60), linkHref: link, imageUrl: link, hideIndex: bool, pillars: { t: 'list', maxItems: 6, item: { kicker: s(40), title: s(60), body: s(160) } } } },
     /** (구) 사업 영역 목록 — 사업 영역 관리(business_areas)에 게시된 항목이 있으면 그것을 우선 사용 */
     business: { t: 'list', maxItems: 6, item: area },
     businessSection: section,
     brandsSection: section,
     featuredSection: section,
     newsSection: section,
-    cta: { t: 'obj', fields: { label: s(80), heading: s(200), buttonLabel: s(60), href: link, hideIndex: bool } },
+    cta: { t: 'obj', fields: { label: s(80), heading: s(200), buttonLabel: s(60), href: link, hideIndex: bool, tags: { t: 'strs', max: 40, maxItems: 8 } } },
     /** 섹션 표시 여부와 순서 (없으면 기본 순서로 모두 표시) */
     sections: {
       t: 'list', maxItems: HOME_SECTION_KEYS.length + CMS_MAX_BLOCKS,

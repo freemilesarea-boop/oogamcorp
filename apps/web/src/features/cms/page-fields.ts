@@ -125,12 +125,14 @@ export const PAGE_FIELDS: Record<string, FieldDef[]> = {
   home: [
     {
       name: 'hero', label: 'Hero', type: 'group', fields: [
-        { name: 'eyebrow', label: '워드마크', type: 'text', hint: '하단 대형 타이포 (예: OOGAM)', max: 80 },
-        { name: 'title', label: '헤드라인', type: 'text', max: 200 },
-        { name: 'lines', label: '서브 라인 (한 줄에 하나)', type: 'lines', hint: '예: AI Education. / AI Music Media. / AI Technology.' },
+        { name: 'eyebrow', label: '워드마크', type: 'text', hint: '대형 타이포 (예: OOGAM) — 끝에 주황 점이 붙습니다', max: 80 },
+        { name: 'title', label: '헤드라인', type: 'text', max: 200, hint: '예: 감각에 AI를 더하다.' },
+        { name: 'body', label: '헤드라인 아래 한 줄', type: 'text', max: 300, hint: '예: 교육, 음악, 기술로 새로운 경험을 만듭니다.' },
+        { name: 'lines', label: '분야 (한 줄에 하나)', type: 'lines', hint: '워드마크 위 주황 글씨. 예: AI 교육 / AI 음악 / 콘텐츠 제작 / 라이브 스트리밍' },
         { name: 'ctaLabel', label: '버튼 문구', type: 'text', max: 60 },
         { name: 'ctaHref', label: '버튼 링크', type: 'link' },
         { name: 'imageUrl', label: '배경 이미지 (선택)', type: 'image', hint: '어둡게 처리되어 헤드라인 뒤에 표시됩니다' },
+        { name: 'hideShowcase', label: '오른쪽 브랜드 화면 숨기기', type: 'bool', defaultValue: false },
       ],
     },
     // 섹션 표시·순서는 '페이지 구성' 편집기(blocks-editor.tsx)에서 블록과 함께 관리한다
@@ -140,6 +142,13 @@ export const PAGE_FIELDS: Record<string, FieldDef[]> = {
         { name: 'linkLabel', label: '링크 문구', type: 'text', max: 60, placeholder: ph('회사 소개') }, { name: 'linkHref', label: '링크 주소', type: 'link', hint: '비우면: /about' },
         { name: 'imageUrl', label: '이미지 (선택)', type: 'image' },
         { name: 'hideIndex', label: '섹션 번호 숨기기', type: 'bool', defaultValue: false },
+        {
+          name: 'pillars', label: '하는 일 4칸 (배우다·만들다…)', type: 'list', itemLabel: '칸', max: 6, fields: [
+            { name: 'kicker', label: '작은 글씨', type: 'text', max: 40, placeholder: '예: 배우다' },
+            { name: 'title', label: '제목', type: 'text', max: 60, placeholder: '예: AI 교육' },
+            { name: 'body', label: '설명', type: 'text', max: 160, placeholder: '예: SRR AI · AI 음원 수익화 강의' },
+          ],
+        },
       ],
     },
     sectionGroup('businessSection', '사업 영역 섹션 — 라벨 "Business Areas"', { label: 'Business Areas', linkLabel: '사업 영역 전체', linkHref: '/business' }, { empty: false }),
@@ -161,6 +170,7 @@ export const PAGE_FIELDS: Record<string, FieldDef[]> = {
         { ...heading, placeholder: ph('함께 만들 프로젝트를 이야기해 주세요.') },
         { name: 'buttonLabel', label: '버튼 문구', type: 'text', max: 60, placeholder: '비우면 섹션 라벨과 같은 문구' },
         { name: 'href', label: '버튼 링크', type: 'link', hint: '비우면: /contact' },
+        { name: 'tags', label: '문의 분야 (한 줄에 하나)', type: 'lines', hint: '예: 교육 문의 / 매장음악 도입 / 라이브 송출 / 기술 협업' },
         { name: 'hideIndex', label: '섹션 번호 숨기기', type: 'bool', defaultValue: false },
       ],
     },

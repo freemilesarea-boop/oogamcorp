@@ -5,6 +5,7 @@ import { homeOrder } from './blocks-model';
 import { safeHref } from './markdown';
 import { T, type TextSizes } from './text-size';
 import type { Area, HomeContent, HomeSectionKey, PublicBrand, PublicPortfolioItem, PublicPost, SectionText } from './types';
+import { HomeBrands, HomeBusiness, HomeCta, HomeFeatured, HomeHero, HomeIntro, HomeNews } from './home-pro';
 import { ArrowLink, BrandCard, CmsImage, EmptyBlock, PortfolioCard, PostRow, SectionLabel } from './ui';
 
 function linkOr(href: string | undefined, fallback: string) {
@@ -316,13 +317,13 @@ export function HomeSections({
         if (item.kind === 'block') return <Block key={`block-${item.block.id}`} block={item.block} />;
         const key = item.key;
         switch (key) {
-          case 'hero': return <Hero key={key} hero={content?.hero} name={name} sizes={sz} />;
-          case 'intro': return content?.intro?.heading || content?.intro?.body ? <Intro key={key} intro={content.intro} index={idx(content.intro.hideIndex)} sizes={sz} /> : null;
-          case 'business': return businessAreas.length ? <BusinessGrid key={key} areas={businessAreas} index={idx(content?.businessSection?.hideIndex)} text={content?.businessSection} sizes={sz} /> : null;
-          case 'brands': return <BrandsSection key={key} brands={brands} index={idx(content?.brandsSection?.hideIndex)} text={content?.brandsSection} sizes={sz} />;
-          case 'featured': return <FeaturedSection key={key} items={featured} index={idx(content?.featuredSection?.hideIndex)} text={content?.featuredSection} sizes={sz} />;
-          case 'news': return <NewsSection key={key} posts={news} index={idx(content?.newsSection?.hideIndex)} text={content?.newsSection} sizes={sz} />;
-          case 'cta': return <CtaSection key={key} cta={content?.cta} index={idx(content?.cta?.hideIndex)} sizes={sz} />;
+          case 'hero': return <HomeHero key={key} hero={content?.hero} name={name} brands={brands} sizes={sz} />;
+          case 'intro': return content?.intro?.heading || content?.intro?.body ? <HomeIntro key={key} intro={content.intro} index={idx(content.intro.hideIndex)} sizes={sz} /> : null;
+          case 'business': return businessAreas.length ? <HomeBusiness key={key} areas={businessAreas} index={idx(content?.businessSection?.hideIndex)} text={content?.businessSection} sizes={sz} /> : null;
+          case 'brands': return <HomeBrands key={key} brands={brands} index={idx(content?.brandsSection?.hideIndex)} text={content?.brandsSection} sizes={sz} />;
+          case 'featured': return <HomeFeatured key={key} items={featured} index={idx(content?.featuredSection?.hideIndex)} text={content?.featuredSection} sizes={sz} />;
+          case 'news': return <HomeNews key={key} posts={news} index={idx(content?.newsSection?.hideIndex)} text={content?.newsSection} sizes={sz} />;
+          case 'cta': return <HomeCta key={key} cta={content?.cta} index={idx(content?.cta?.hideIndex)} sizes={sz} />;
           default: return null;
         }
       })}
