@@ -318,7 +318,7 @@ export const BLOCK_FIELDS: Record<CmsBlockType, BlockField[]> = {
     { name: 'ratio', label: '화면 비율', kind: 'select', options: [['16:9', '16:9'], ['4:3', '4:3'], ['1:1', '1:1'], ['9:16', '9:16 세로'], ['21:9', '21:9']] },
   ],
   html: [
-    { name: 'html', label: 'HTML 파일', kind: 'html', hint: '.html 파일 하나에 CSS·자바스크립트를 함께 넣어 주세요. 이미지는 https 주소(미디어에 올린 이미지 주소 등)로 넣으면 됩니다.' },
+    { name: 'html', label: 'HTML 파일', kind: 'html', hint: '.html 파일 하나에 CSS·자바스크립트를 함께 넣어 주세요. 최대 10MB(10,000,000바이트)까지 올릴 수 있습니다. 이미지는 https 주소(미디어에 올린 이미지 주소 등)로 넣으면 됩니다.' },
     { name: 'heightMode', label: '높이', kind: 'select', options: [['auto', '내용에 맞춤'], ['screen', '화면 높이만큼 (꽉 찬 화면)'], ['fixed', '직접 지정']] },
     { name: 'height', label: '높이 (PC, px)', kind: 'px', min: 80, max: 4000, hint: '높이 "직접 지정"일 때' },
     { name: 'mobileHeight', label: '높이 (모바일, px)', kind: 'px', min: 80, max: 4000, hint: '비우면 PC 높이' },

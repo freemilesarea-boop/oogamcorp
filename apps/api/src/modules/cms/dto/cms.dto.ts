@@ -4,7 +4,7 @@ import {
   Matches, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { ContentStatus, InquiryStatus, PostType } from '@prisma/client';
-import { SLUG_PATTERN } from '@oogam/shared';
+import { CMS_HTML_FILE_MAX_BYTES, CMS_HTML_KEY_RE, SLUG_PATTERN } from '@oogam/shared';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 
 const SLUG_MSG = '슬러그는 영문 소문자·숫자·한글과 하이픈(-)만 사용할 수 있습니다.';
@@ -216,6 +216,16 @@ export class RevisionQueryDto {
 
 // ───────────── 이미지 ─────────────
 export class MediaQueryDto extends PaginationQueryDto {}
+
+export class HtmlUploadDto {
+  /** 올릴 HTML 파일 크기(바이트) */
+  @IsInt() @Min(1) @Max(CMS_HTML_FILE_MAX_BYTES) size!: number;
+}
+
+export class HtmlCompleteDto {
+  @IsString() @Matches(CMS_HTML_KEY_RE) key!: string;
+  @IsOptional() @IsString() @MaxLength(200) name?: string;
+}
 
 export class UploadMediaDto {
   @IsOptional() @IsString() @MaxLength(300) alt?: string;

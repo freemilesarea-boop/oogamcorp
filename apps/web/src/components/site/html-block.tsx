@@ -1,7 +1,7 @@
 'use client';
 
 import { CMS_HTML_FRAME_PATH } from '@oogam/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FRAME_HEIGHT, FRAME_HTML, FRAME_READY, FRAME_SANDBOX, frameHeight } from './html-frame';
 
 /** 내용이 바뀌면 프레임을 새로 띄우기 위한 짧은 지문 */
@@ -23,22 +23,46 @@ function useMobile(): boolean {
   return m;
 }
 
+/** 큰 HTML 파일(스토리지 주소) 내용 — 같은 주소는 한 번만 받는다 */
+const fileCache = new Map<string, Promise<string>>();
+export function loadHtmlFile(url: string): Promise<string> {
+  let p = fileCache.get(url);
+  if (!p) {
+    p = fetch(url, { credentials: 'omit' }).then((r) => {
+      if (!r.ok) throw new Error(`HTML 파일을 불러오지 못했습니다 (${r.status})`);
+      return r.text();
+    });
+    p.catch(() => fileCache.delete(url));
+    fileCache.set(url, p);
+  }
+  return p;
+}
+
 /**
  * 직접 만든 화면(HTML) — 격리 프레임에 HTML 을 넘겨 그대로 실행한다.
  * 편집 중 미리보기에서는 입력이 멈춘 뒤(0.6초) 다시 그린다.
  */
-export function HtmlBlock({ html, title, heightMode, height, mobileHeight }: { html: string; title?: string; heightMode?: string; height?: number; mobileHeight?: number }) {
+export function HtmlBlock({ html: inline, htmlUrl, title, heightMode, height, mobileHeight }: { html: string; htmlUrl?: string; title?: string; heightMode?: string; height?: number; mobileHeight?: number }) {
+  const [file, setFile] = useState<{ url: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!htmlUrl) return;
+    let alive = true;
+    loadHtmlFile(htmlUrl).then((text) => { if (alive) setFile({ url: htmlUrl, text }); }, () => undefined);
+    return () => { alive = false; };
+  }, [htmlUrl]);
+  const html = htmlUrl ? (file?.url === htmlUrl ? file.text : '') : inline;
   const [shown, setShown] = useState(html);
   useEffect(() => {
     if (html === shown) return;
-    const t = setTimeout(() => setShown(html), 600);
+    // 파일로 받은 내용은 바로, 직접 입력하는 코드는 입력이 멈춘 뒤 다시 그린다
+    const t = setTimeout(() => setShown(html), htmlUrl ? 0 : 600);
     return () => clearTimeout(t);
-  }, [html, shown]);
+  }, [html, shown, htmlUrl]);
 
   const ref = useRef<HTMLIFrameElement>(null);
   const [reported, setReported] = useState(0);
   const mobile = useMobile();
-  const key = fingerprint(shown);
+  const key = useMemo(() => fingerprint(shown), [shown]);
   // 서버에서 그린 화면에서는 프레임이 먼저 준비되어 신호를 놓칠 수 있으므로, 화면 스크립트가 준비된 뒤에 프레임을 만든다
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -56,6 +80,8 @@ export function HtmlBlock({ html, title, heightMode, height, mobileHeight }: { h
     return () => window.removeEventListener('message', onMsg);
   }, [shown]);
 
+  const style0 = { height: frameHeight(heightMode, { reported: 0, height, mobileHeight, mobile }) };
+  if (htmlUrl && !shown) return <div aria-hidden className="w-full" style={style0} />;
   if (!shown.trim()) return null;
   const style = { height: frameHeight(heightMode, { reported, height, mobileHeight, mobile }) };
   if (!mounted) return <div aria-hidden className="w-full" style={style} />;

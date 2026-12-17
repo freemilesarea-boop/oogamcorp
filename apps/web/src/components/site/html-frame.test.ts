@@ -32,11 +32,13 @@ describe('직접 만든 화면(HTML) 격리 프레임', () => {
   });
 
   it('checks attached files and reads the page title', () => {
-    expect(checkHtmlFile('banner.html', '<p>hi</p>')).toBeNull();
-    expect(checkHtmlFile('banner.HTM', '<p>hi</p>')).toBeNull();
-    expect(checkHtmlFile('banner.svg', '<svg/>')).toMatch(/HTML 파일/);
-    expect(checkHtmlFile('big.html', 'x'.repeat(200_001))).toMatch(/너무 큽니다/);
-    expect(checkHtmlFile('empty.html', '  ')).toMatch(/빈 파일/);
+    expect(checkHtmlFile('banner.html', 9)).toBeNull();
+    expect(checkHtmlFile('banner.HTM', 9)).toBeNull();
+    expect(checkHtmlFile('banner.svg', 6)).toMatch(/HTML 파일/);
+    expect(checkHtmlFile('big.html', 5_947_005)).toBeNull();
+    expect(checkHtmlFile('big.html', 10_000_000)).toBeNull();
+    expect(checkHtmlFile('huge.html', 10_000_001)).toMatch(/너무 큽니다/);
+    expect(checkHtmlFile('empty.html', 0)).toMatch(/빈 파일/);
     expect(htmlTitle('<html><head><title> 움직이는 배너 </title></head></html>')).toBe('움직이는 배너');
     expect(htmlTitle('<p>no title</p>')).toBe('');
   });

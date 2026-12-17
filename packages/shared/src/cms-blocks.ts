@@ -24,6 +24,18 @@ export const CMS_BLOCK_LABELS: Record<CmsBlockType, string> = {
 
 /** HTML 블록 한 개의 최대 크기(문자) */
 export const CMS_HTML_MAX_CHARS = 200_000;
+/**
+ * 큰 HTML 파일(최대 10,000,000바이트)은 페이지 데이터에 넣지 않고 공개 스토리지에 따로 올린 뒤 주소만 저장한다.
+ * (서버 요청 본문 한도 때문에 페이지 저장으로는 200KB 까지만 받을 수 있음)
+ */
+export const CMS_HTML_FILE_MAX_BYTES = 10_000_000;
+const HTML_UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** 스토리지 키: cms-html/<조직>/<연>/<월>/<무작위>.txt (사용자 파일명은 쓰지 않음) */
+export const CMS_HTML_KEY_RE = new RegExp(`^cms-html/${HTML_UUID}/\\d{4}/\\d{2}/${HTML_UUID}\\.txt$`);
+/** 블록에 저장하는 HTML 파일 주소: Supabase 공개 스토리지 또는 (개발·테스트) 로컬 공개 경로 */
+export const CMS_HTML_URL_RE = new RegExp(
+  `^(https://[a-z0-9-]+\\.supabase\\.co/storage/v1/object/public/[a-z0-9-]+/|https?://[^/\\s]+/api/v1/public/media/|/api/v1/public/media/)cms-html/${HTML_UUID}/\\d{4}/\\d{2}/${HTML_UUID}\\.txt$`,
+);
 /** 한 페이지의 HTML 블록 최대 수 */
 export const CMS_MAX_HTML_BLOCKS = 3;
 /** HTML 블록 높이 방식: 내용에 맞춤 · 화면 높이 · 직접 지정(px) */

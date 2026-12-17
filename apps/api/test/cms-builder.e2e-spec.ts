@@ -116,4 +116,36 @@ describe('CMS page builder', () => {
     expect((await manager.post(`/cms/revisions/${first.id}/restore`)).status).toBe(200);
     expect((await manager.get(`/cms/brands/${brand.body.id}`)).body.images).toEqual([{ url: IMG(1) }]);
   });
+  it('accepts a large HTML file (about 6MB, up to 10,000,000 bytes) through storage and serves it as plain text', async () => {
+    const big = `<!doctype html><title>큰 화면</title><div id="big">${'가'.repeat(1_982_000)}</div>`;
+    const bytes = Buffer.byteLength(big);
+    expect(bytes).toBeGreaterThan(5_900_000);
+
+    expect((await manager.post('/cms/media/html-upload', { size: 10_000_001 })).status).toBe(400);
+    expect((await employee.post('/cms/media/html-upload', { size: 100 })).status).toBe(403);
+    const t = await manager.post('/cms/media/html-upload', { size: bytes });
+    expect(t.status).toBe(201);
+    expect(t.body.key).toMatch(new RegExp(`^cms-html/${orgId}/`));
+
+    // 완료 전(파일 없음)에는 거부
+    expect((await manager.post('/cms/media/html-complete', { key: t.body.key })).status).toBe(400);
+    const up = await manager.agent.put(t.body.url).set('X-CSRF-Token', manager.csrf).set('Content-Type', 'text/plain').send(big);
+    expect(up.status).toBe(200);
+    const done = await manager.post('/cms/media/html-complete', { key: t.body.key, name: 'big.html' });
+    expect(done.status).toBe(201);
+    expect(done.body.size).toBe(bytes);
+
+    // 다른 조직 키는 거부
+    const foreign = t.body.key.replace(orgId, '00000000-0000-4000-8000-000000000000');
+    expect((await manager.post('/cms/media/html-complete', { key: foreign })).status).toBeGreaterThanOrEqual(400);
+
+    const block = { id: 'big', type: 'html', htmlUrl: done.body.url, htmlName: 'big.html', htmlBytes: bytes };
+    expect((await manager.put('/cms/pages/brands', { content: { blocks: [block] } })).status).toBe(200);
+    expect((await manager.put('/cms/pages/brands', { content: { blocks: [{ ...block, htmlUrl: 'https://evil.example.com/x.html' }] } })).status).toBe(400);
+
+    const file = await pub().get(new URL(done.body.url, 'http://x').pathname);
+    expect(file.status).toBe(200);
+    expect(file.headers['content-type']).toMatch(/^text\/plain/);
+    expect(file.text.length).toBe(big.length);
+  });
 });

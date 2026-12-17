@@ -4,7 +4,7 @@ import { orderedSections } from './home-sections';
 
 describe('blocks-model — 공개 렌더링 순서', () => {
   it('숨김·형식이 깨진 블록은 표시하지 않는다', () => {
-    expect(visibleBlocks([{ id: 'a', type: 'text' }, { id: 'b', type: 'text', visible: false }, { id: 'c', type: 'html' }, null, 'x']).map((b) => b.id)).toEqual(['a']);
+    expect(visibleBlocks([{ id: 'a', type: 'text' }, { id: 'b', type: 'text', visible: false }, { id: 'c', type: 'unknown-widget' }, null, 'x']).map((b) => b.id)).toEqual(['a']);
     expect(visibleBlocks(undefined)).toEqual([]);
   });
 

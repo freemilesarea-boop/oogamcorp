@@ -305,7 +305,7 @@ function BlockBody({ b }: { b: PageBlock }) {
     case 'cta': return <CtaBlock b={b} />;
     case 'logos': return <LogosBlock b={b} />;
     case 'video': return <VideoBlock b={b} />;
-    case 'html': return b.html ? <HtmlBlock html={b.html} title={b.title || b.heading} heightMode={b.heightMode} height={b.height} mobileHeight={b.mobileHeight} /> : null;
+    case 'html': return b.html || b.htmlUrl ? <HtmlBlock html={b.htmlUrl ? '' : b.html ?? ''} htmlUrl={b.htmlUrl} title={b.title || b.heading} heightMode={b.heightMode} height={b.height} mobileHeight={b.mobileHeight} /> : null;
     default: return null;
   }
 }
