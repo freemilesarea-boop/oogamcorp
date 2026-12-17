@@ -6,6 +6,7 @@ export const REVENUE_SOURCES: readonly RevenueSourceDef[] = [
   { key: 'SRR', label: 'srr.kr', env: 'REVENUE_FEED_SRR_URL' },
   { key: 'DEUDDA', label: '듣다', env: 'REVENUE_FEED_DEUDDA_URL' },
   { key: 'STUDIOBODA', label: '스튜디오보다', env: 'REVENUE_FEED_STUDIOBODA_URL' },
+  { key: 'E2UM', label: 'E2UM', env: 'REVENUE_FEED_E2UM_URL' },
   // DB 를 직접 읽을 수 없는 서비스: 서비스가 POST /api/v1/integrations/revenue 로 결제를 보낸다 (연동 토큰의 기본 출처 = pushName)
   { key: 'STREAMS247', label: '247streams', pushName: '247streams' },
 ];
