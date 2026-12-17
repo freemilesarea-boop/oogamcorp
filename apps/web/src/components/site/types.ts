@@ -96,6 +96,8 @@ export interface GenericContent {
   blocks?: unknown[];
   /** 글씨 크기 { 위치 키: 배율 } */
   textSizes?: Record<string, number>;
+  /** 숨긴 기본 구성 요소 (상단 소개·본문·목록 등) */
+  hiddenParts?: string[];
 }
 
 /** 추가 이미지(갤러리) 항목 */

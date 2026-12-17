@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { isPagePartHidden } from '@oogam/shared';
 import { PageBlocks } from '@/components/site/blocks';
 import { getBusinessAreas, getPage, seoMetadata } from '@/components/site/data';
 import { BusinessGrid, toAreaCards } from '@/components/site/home-sections';
@@ -32,18 +33,19 @@ export default async function BusinessPage() {
   const cta = c?.ctaSection;
   const idx = counter();
   // 본문 왼쪽 라벨 (기본 "01 — Business Areas"). 본문이 없거나 라벨을 숨기면 번호를 쓰지 않는다
-  const bodyIndex = c?.body && !c.bodySection?.hidden ? idx(c.bodySection?.hideIndex) : undefined;
+  const hide = (k: string) => isPagePartHidden(c, k);
+  const bodyIndex = !hide('body') && c?.body && !c.bodySection?.hidden ? idx(c.bodySection?.hideIndex) : undefined;
   return (
     <>
-      <PageIntro label={page?.content.label || 'Business'} title={page?.content.heading || page?.title || 'Business'} lead={page?.content.lead} layout={page?.content} sizes={page?.content.textSizes} />
+      {!hide('intro') && <PageIntro label={page?.content.label || 'Business'} title={page?.content.heading || page?.title || 'Business'} lead={page?.content.lead} layout={page?.content} sizes={page?.content.textSizes} />}
       <PageBlocks pageKey="business" content={page?.content} at="afterIntro" />
-      <LabeledBody content={c} defaultLabel="Business Areas" index={bodyIndex} noLabelCols="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />
+      {!hide('body') && <LabeledBody content={c} defaultLabel="Business Areas" index={bodyIndex} noLabelCols="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />}
       <PageBlocks pageKey="business" content={page?.content} at="afterBody" />
-      {!c?.areasSection?.hidden && (
+      {!c?.areasSection?.hidden && !hide('list') && (
         <BusinessGrid areas={cards} index={idx(c?.areasSection?.hideIndex)} withLink={false} text={c?.areasSection} defaultLabel={bodyIndex ? 'What We Do' : 'Business Areas'} sizes={c?.textSizes} slot="areasSection" />
       )}
       <PageBlocks pageKey="business" content={page?.content} at="afterList" />
-      {!cta?.hidden && (
+      {!cta?.hidden && !hide('cta') && (
         <section className="border-t border-gray-150 py-20">
           <div className="container-site flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
             <div className="space-y-3">

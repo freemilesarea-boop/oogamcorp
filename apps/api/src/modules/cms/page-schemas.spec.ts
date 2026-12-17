@@ -169,6 +169,14 @@ describe('page-schemas — 섹션 문구·표시 설정', () => {
     bad('business', { bodySection: { color: 'red' } }, /./);
     bad('brands', { bodySection: { label: 'x' } }, /./);
   });
+
+  it('기본 구성 숨기기(hiddenParts)는 페이지별 허용 키만 받는다', () => {
+    ok('about', { hiddenParts: ['intro', 'values'] });
+    ok('contact', { hiddenParts: ['form'] });
+    bad('about', { hiddenParts: ['form'] }, /허용 값/);
+    bad('brands', { hiddenParts: ['body'] }, /허용 값/);
+    bad('about', { hiddenParts: 'intro' }, /배열/);
+  });
 });
 
 describe('page-schemas — 글씨 크기', () => {

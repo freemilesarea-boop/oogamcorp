@@ -3,7 +3,7 @@
  * 저장 형식은 API page-schemas.ts BLOCK_FIELDS 와 같다.
  */
 import {
-  CMS_BLOCK_LABELS, CMS_BLOCK_TYPES, CMS_MAX_BLOCKS, CMS_MAX_GALLERY_IMAGES, CMS_PAGE_PLACEMENTS, HOME_BLOCK_KEY_PREFIX, blockPlacement,
+  CMS_BLOCK_LABELS, CMS_BLOCK_TYPES, CMS_MAX_BLOCKS, CMS_MAX_GALLERY_IMAGES, CMS_PAGE_PLACEMENTS, HOME_BLOCK_KEY_PREFIX, blockPlacement, isPagePartHidden,
   type CmsBlockType,
 } from '@oogam/shared';
 import { HOME_SECTIONS } from './page-fields';
@@ -136,7 +136,7 @@ export function toRows(pageKey: string, content: Obj): Row[] {
   const parts = pageParts(pageKey);
   const rows: Row[] = [];
   for (const p of parts) {
-    rows.push({ kind: 'part', key: p.key, label: p.label, visible: true, movable: false });
+    rows.push({ kind: 'part', key: p.key, label: p.label, visible: !isPagePartHidden(content, p.key), movable: false });
     for (const b of blocks) if (blockPlacement(pageKey, b.placement) === p.slot) rows.push({ kind: 'block', block: b });
   }
   return rows;
@@ -158,7 +158,11 @@ export function fromRows(pageKey: string, rows: Row[], content: Obj): Obj {
     if (r.kind === 'part') slot = parts.find((p) => p.key === r.key)?.slot ?? slot;
     else blocks.push({ ...r.block, placement: slot });
   }
-  return { ...content, blocks };
+  // 숨긴 기본 구성 요소 (공개 사이트에서 빠짐). 하나도 없으면 필드를 남기지 않는다
+  const hiddenParts = rows.flatMap((r) => (r.kind === 'part' && !r.visible ? [r.key] : []));
+  const rest: Obj = { ...content };
+  delete rest.hiddenParts;
+  return hiddenParts.length ? { ...rest, blocks, hiddenParts } : { ...rest, blocks };
 }
 
 /** 행 이동 가능 여부 — 블록은 어디로든(첫 기본 요소 위 제외), 홈 섹션은 자유, 다른 페이지 기본 요소는 고정 */

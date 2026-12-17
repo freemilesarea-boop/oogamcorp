@@ -112,6 +112,18 @@ describe('block-defs — 페이지 구성 (위치)', () => {
   });
 });
 
+describe('block-defs — 기본 구성 숨기기', () => {
+  it('toRows 는 hiddenParts 를 읽고 fromRows 는 숨긴 요소만 저장한다', () => {
+    const content = { heading: 'x', hiddenParts: ['body'], blocks: [] };
+    const rows = toRows('about', content);
+    expect(rows.map((r) => (r.kind === 'part' ? `${r.key}:${r.visible}` : 'block'))).toEqual(['intro:true', 'body:false', 'values:true']);
+    const toggled = rows.map((r) => (r.kind === 'part' && r.key === 'values' ? { ...r, visible: false } : r));
+    expect(fromRows('about', toggled, content).hiddenParts).toEqual(['body', 'values']);
+    const shown = rows.map((r) => (r.kind === 'part' ? { ...r, visible: true } : r));
+    expect(fromRows('about', shown, content)).not.toHaveProperty('hiddenParts');
+  });
+});
+
 describe('resolveCmsVideo — 영상 허용 목록', () => {
   it('YouTube·Vimeo 만 허용 임베드 주소로 바꾼다', () => {
     expect(resolveCmsVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ')?.src).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');

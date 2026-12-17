@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { isPagePartHidden } from '@oogam/shared';
 import { PageBlocks } from '@/components/site/blocks';
 import { getPage, seoMetadata } from '@/components/site/data';
 import { counter, LabeledBody } from '@/components/site/labeled-body';
@@ -24,20 +25,25 @@ export default async function AboutPage() {
   const values = (page.content.values ?? []).filter((v) => v.title);
   const c = page.content;
   const idx = counter();
-  const bodyIndex = c.body && !c.bodySection?.hidden ? idx(c.bodySection?.hideIndex) : undefined;
+  const hide = (k: string) => isPagePartHidden(c, k);
+  const bodyIndex = !hide('body') && c.body && !c.bodySection?.hidden ? idx(c.bodySection?.hideIndex) : undefined;
   const vs = c.valuesSection;
   return (
     <>
-      <PageIntro label={page.content.label || 'About'} title={page.content.heading || page.title} lead={page.content.lead} layout={page.content} sizes={c.textSizes} />
-      {page.content.imageUrl && (
-        <div className="container-site pt-12">
-          <CmsImage src={page.content.imageUrl} alt="" sizes="(min-width: 1440px) 1360px, 100vw" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
-        </div>
+      {!hide('intro') && (
+        <>
+          <PageIntro label={page.content.label || 'About'} title={page.content.heading || page.title} lead={page.content.lead} layout={page.content} sizes={c.textSizes} />
+          {page.content.imageUrl && (
+            <div className="container-site pt-12">
+              <CmsImage src={page.content.imageUrl} alt="" sizes="(min-width: 1440px) 1360px, 100vw" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
+            </div>
+          )}
+        </>
       )}
       <PageBlocks pageKey="about" content={page.content} at="afterIntro" />
-      <LabeledBody content={page.content} defaultLabel="Who we are" index={bodyIndex} className="py-20 md:py-32" noLabelCols="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />
+      {!hide('body') && <LabeledBody content={page.content} defaultLabel="Who we are" index={bodyIndex} className="py-20 md:py-32" noLabelCols="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />}
       <PageBlocks pageKey="about" content={page.content} at="afterBody" />
-      {values.length > 0 && !vs?.hidden && (
+      {values.length > 0 && !vs?.hidden && !hide('values') && (
         <section className="border-t border-gray-150 py-20 md:py-32">
           <div className="container-site">
             <SectionLabel index={idx(vs?.hideIndex)} className={vs?.heading || vs?.description ? 'mb-6' : 'mb-14'}><T s={c.textSizes} k="valuesSection.label">{vs?.label || 'Values'}</T></SectionLabel>

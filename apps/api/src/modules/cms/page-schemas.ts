@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import {
   CMS_ANCHOR_RE, CMS_BACKGROUNDS, CMS_BLOCK_ID_RE, CMS_BLOCK_TYPES, CMS_BUTTON_STYLES, CMS_CARD_STYLES, CMS_GAPS, CMS_IMAGE_POSITIONS, CMS_IMAGE_SIZES,
-  CMS_MAX_BLOCKS, CMS_MAX_GALLERY_IMAGES, CMS_MAX_TEXT_SIZES, CMS_TEXT_SIZE_MAX, CMS_TEXT_SIZE_MIN, CMS_TEXT_SLOT_RE, CMS_PADDINGS, CMS_PAGE_PLACEMENTS, CMS_QUOTE_SIZES, CMS_RATIOS, CMS_SPACER_SIZES, CMS_TEXT_ALIGNS, CMS_WIDTHS,
+  CMS_MAX_BLOCKS, CMS_MAX_GALLERY_IMAGES, CMS_MAX_TEXT_SIZES, CMS_TEXT_SIZE_MAX, CMS_TEXT_SIZE_MIN, CMS_TEXT_SLOT_RE, CMS_PADDINGS, CMS_PAGE_PARTS, CMS_PAGE_PLACEMENTS, CMS_QUOTE_SIZES, CMS_RATIOS, CMS_SPACER_SIZES, CMS_TEXT_ALIGNS, CMS_WIDTHS,
   HOME_BLOCK_KEY_PREFIX, isCmsImageUrl, resolveCmsVideo, CMS_HTML_MAX_CHARS, CMS_MAX_HTML_BLOCKS, CMS_HTML_HEIGHT_MODES,
   CMS_HTML_FILE_MAX_BYTES, CMS_HTML_URL_RE,
 } from '@oogam/shared';
@@ -16,7 +16,7 @@ type Spec =
   | { t: 'int'; min: number; max: number }
   | { t: 'bool' }
   | { t: 'enum'; values: readonly string[] }
-  | { t: 'strs'; max: number; maxItems: number }
+  | { t: 'strs'; max: number; maxItems: number; values?: readonly string[] }
   | { t: 'obj'; fields: Fields }
   | { t: 'list'; maxItems: number; item: Fields }
   /** 페이지 빌더 블록 목록 (placements: 페이지별 허용 위치, 홈은 빈 배열 = sections 로 배치) */
@@ -32,6 +32,8 @@ const img: Spec = { t: 'str', max: 1000, image: true };
 const en = (values: readonly string[]): Spec => ({ t: 'enum', values });
 const int = (min: number, max: number): Spec => ({ t: 'int', min, max });
 const bool: Spec = { t: 'bool' };
+/** 숨긴 기본 구성 요소 키 목록 (페이지별 허용 값만) */
+const parts = (pageKey: string): Spec => ({ t: 'strs', max: 20, maxItems: CMS_PAGE_PARTS[pageKey].length, values: CMS_PAGE_PARTS[pageKey] });
 
 // ───────────── 페이지 빌더 블록 ─────────────
 /** 모든 블록 공통 (id·type 은 필수) */
@@ -134,15 +136,15 @@ export const PAGE_SCHEMAS: Record<string, Fields> = {
     blocks: blocks('home'),
     textSizes,
   },
-  about: { ...generic, ...intro, bodySection: section, valuesSection: section, imageUrl: link, values: { t: 'list', maxItems: 12, item: { title: s(120), body: s(1000) } }, blocks: blocks('about'), textSizes },
-  business: { ...generic, ...intro, bodySection: section, areasSection: section, ctaSection: section, areas: { t: 'list', maxItems: 12, item: area }, blocks: blocks('business'), textSizes },
-  brands: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('brands'), textSizes },
-  portfolio: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('portfolio'), textSizes },
-  news: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('news'), textSizes },
-  careers: { ...generic, ...intro, bodySection: section, listSection: section, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('careers'), textSizes },
-  contact: { ...generic, ...intro, email: s(254), phone: s(40), address: s(300), blocks: blocks('contact'), textSizes },
-  privacy: { ...generic, effectiveDate: s(40), blocks: blocks('privacy'), textSizes },
-  terms: { ...generic, effectiveDate: s(40), blocks: blocks('terms'), textSizes },
+  about: { ...generic, ...intro, bodySection: section, valuesSection: section, imageUrl: link, values: { t: 'list', maxItems: 12, item: { title: s(120), body: s(1000) } }, blocks: blocks('about'), hiddenParts: parts('about'), textSizes },
+  business: { ...generic, ...intro, bodySection: section, areasSection: section, ctaSection: section, areas: { t: 'list', maxItems: 12, item: area }, blocks: blocks('business'), hiddenParts: parts('business'), textSizes },
+  brands: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('brands'), hiddenParts: parts('brands'), textSizes },
+  portfolio: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('portfolio'), hiddenParts: parts('portfolio'), textSizes },
+  news: { ...intro, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('news'), hiddenParts: parts('news'), textSizes },
+  careers: { ...generic, ...intro, bodySection: section, listSection: section, emptyTitle: s(200), emptyBody: s(500), blocks: blocks('careers'), hiddenParts: parts('careers'), textSizes },
+  contact: { ...generic, ...intro, email: s(254), phone: s(40), address: s(300), blocks: blocks('contact'), hiddenParts: parts('contact'), textSizes },
+  privacy: { ...generic, effectiveDate: s(40), blocks: blocks('privacy'), hiddenParts: parts('privacy'), textSizes },
+  terms: { ...generic, effectiveDate: s(40), blocks: blocks('terms'), hiddenParts: parts('terms'), textSizes },
   /** 사이트 공통 정보 (푸터 회사 정보·SNS 링크) */
   site: {
     companyName: s(120), ceo: s(80), businessNumber: s(40), address: s(300), email: s(254), phone: s(40),
@@ -204,7 +206,7 @@ function check(path: string, spec: Spec, v: unknown): void {
     case 'strs':
       if (!Array.isArray(v)) fail('배열이어야 합니다.');
       if ((v as unknown[]).length > spec.maxItems) fail(`최대 ${spec.maxItems}개까지 입력할 수 있습니다.`);
-      (v as unknown[]).forEach((x, i) => check(`${path}[${i}]`, { t: 'str', max: spec.max }, x));
+      (v as unknown[]).forEach((x, i) => check(`${path}[${i}]`, spec.values ? { t: 'enum', values: spec.values } : { t: 'str', max: spec.max }, x));
       return;
     case 'obj':
       if (typeof v !== 'object' || Array.isArray(v)) fail('객체여야 합니다.');

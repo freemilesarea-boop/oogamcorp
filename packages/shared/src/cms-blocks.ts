@@ -80,6 +80,28 @@ export const CMS_PAGE_PLACEMENTS: Record<string, readonly string[]> = {
   terms: ['afterIntro', 'afterBody'],
 };
 
+/**
+ * 페이지별 기본 구성 요소 키 (CMS_PAGE_PLACEMENTS 와 같은 순서: parts[i] 다음 = placements[i]).
+ * content.hiddenParts 에 넣은 키는 공개 사이트에서 숨긴다.
+ */
+export const CMS_PAGE_PARTS: Record<string, readonly string[]> = {
+  about: ['intro', 'body', 'values'],
+  business: ['intro', 'body', 'list', 'cta'],
+  brands: ['intro', 'list'],
+  portfolio: ['intro', 'list'],
+  news: ['intro', 'list'],
+  careers: ['intro', 'body', 'list'],
+  contact: ['intro', 'form'],
+  privacy: ['intro', 'body'],
+  terms: ['intro', 'body'],
+};
+
+/** 기본 구성 요소를 숨겼는지 (content.hiddenParts) */
+export function isPagePartHidden(content: unknown, key: string): boolean {
+  const list = content && typeof content === 'object' ? (content as { hiddenParts?: unknown }).hiddenParts : undefined;
+  return Array.isArray(list) && list.includes(key);
+}
+
 /** 블록을 쓸 수 있는 페이지 (site 설정 페이지 제외) */
 export const CMS_BLOCK_PAGES = ['home', ...Object.keys(CMS_PAGE_PLACEMENTS)];
 
