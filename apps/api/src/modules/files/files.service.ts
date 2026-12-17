@@ -10,6 +10,7 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { contentRisk, detectFileType } from '../../common/storage/file-signature';
+import { readAll } from '../../common/storage/storage.types';
 import { containsEicar, MalwareScanner, type ScanOutcome } from '../../common/storage/malware-scanner';
 import { StorageService } from '../../common/storage/storage.service';
 import { EntityAccessService, type Need } from '../access/entity-access.service';
@@ -18,6 +19,9 @@ import {
   INLINE_TYPES, canonicalDetectedMime, detectedMatchesDeclared, hasControlChars, hasDangerousExtension, isAllowed, sanitizeFileName,
 } from './file-policy';
 import { FileQueryDto, UploadFileDto } from './files.dto';
+import {
+  Limiter, THUMB_MAX_INPUT_PIXELS, THUMB_MAX_SOURCE_BYTES, THUMB_SOURCE_TYPES, thumbKey, thumbKeys, type ThumbWidth,
+} from './file-thumbnail';
 import { maxUploadBytes, tooLargeMessage } from './upload.interceptor';
 
 /** 대상 엔터티에 파일을 첨부할 때 필요한 접근 수준 */
@@ -59,6 +63,10 @@ export function presentFile(
     url: `/api/v1/files/${f.id}/download`,
   };
 }
+
+const thumbLimiter = new Limiter(2);
+/** 같은 썸네일을 동시에 여러 번 만들지 않도록 (메신저에서 여러 명이 같은 사진을 열 때) */
+const thumbInFlight = new Map<string, Promise<Buffer | null>>();
 
 @Injectable()
 export class FilesService {
@@ -246,6 +254,64 @@ export class FilesService {
     return { file, type, attachment, url, expiresAt: url ? new Date(Date.now() + ttl * 1000) : null };
   }
 
+  /**
+   * 이미지 미리보기 (WebP). 한 번 만든 것은 스토리지에 저장해 다시 쓴다.
+   * 썸네일을 만들 수 없는 형식·크기면 null → 컨트롤러가 원본으로 보낸다.
+   * 권한·검사 상태 확인은 다운로드와 같다 (다운로드 횟수는 세지 않음).
+   */
+  async thumbnail(auth: AuthContext, id: string, width: ThumbWidth): Promise<{ file: FileRow; data: Buffer } | null> {
+    const file = await this.requireViewable(auth, id);
+    if (BLOCKED_SCAN.includes(file.scanStatus)) {
+      throw new HttpException('악성코드 검사가 완료되지 않은 파일은 미리 볼 수 없습니다.', HttpStatus.LOCKED);
+    }
+    if (!file.detectedMime || !THUMB_SOURCE_TYPES.has(file.detectedMime) || file.size > THUMB_MAX_SOURCE_BYTES) return null;
+    const key = thumbKey(file.storageKey, width);
+    let job = thumbInFlight.get(key);
+    if (!job) {
+      job = this.loadOrMakeThumb(file, key, Number(width)).finally(() => thumbInFlight.delete(key));
+      thumbInFlight.set(key, job);
+    }
+    const data = await job;
+    return data ? { file, data } : null;
+  }
+
+  private async loadOrMakeThumb(file: FileRow, key: string, width: number): Promise<Buffer | null> {
+    try {
+      if (await this.storage.stat(key)) return await readAll(await this.storage.getStream(key), 8 * 1024 * 1024);
+    } catch {
+      // 저장된 썸네일을 못 읽으면 새로 만든다
+    }
+    return thumbLimiter.run(async () => {
+      let src: Buffer;
+      try {
+        src = await readAll(await this.storage.getStream(file.storageKey), THUMB_MAX_SOURCE_BYTES + 1024);
+      } catch (e) {
+        this.logger.error(`썸네일 원본 읽기 실패 ${file.id}: ${(e as Error).message}`);
+        throw new NotFoundException('파일 내용을 찾을 수 없습니다.');
+      }
+      let out: Buffer;
+      try {
+        const sharp = (await import('sharp')).default;
+        out = await sharp(src, { limitInputPixels: THUMB_MAX_INPUT_PIXELS, failOn: 'error', animated: false })
+          .rotate()
+          .resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: width <= 960 ? 72 : 80, effort: 3 })
+          .toBuffer();
+      } catch (e) {
+        // 손상·초대형 이미지 → 원본으로 대신 보낸다
+        this.logger.warn(`썸네일 생성 실패 ${file.id}: ${(e as Error).message}`);
+        return null;
+      }
+      await this.storage.put(key, out, 'image/webp').catch((e) => this.logger.warn(`썸네일 저장 실패 ${file.id}: ${(e as Error).message}`));
+      return out;
+    });
+  }
+
+  /** 원본과 함께 저장된 썸네일도 지운다 (없으면 무시) */
+  async deleteThumbs(storageKey: string) {
+    for (const k of thumbKeys(storageKey)) await this.storage.delete(k).catch(() => undefined);
+  }
+
   async list(auth: AuthContext, q: FileQueryDto) {
     const { skip, take, page, pageSize } = pageArgs(q);
     let where: Prisma.FileWhereInput;
@@ -317,6 +383,7 @@ export class FilesService {
     if (!auth.permissions.has('files.write') || (!own && !targetEditor)) throw new ForbiddenException('파일을 삭제할 권한이 없습니다.');
     await this.prisma.file.update({ where: { id }, data: { deletedAt: new Date() } });
     await this.storage.delete(f.storageKey).catch((e) => this.logger.warn(`오브젝트 삭제 실패(지연 정리 필요) ${f.id}: ${(e as Error).message}`));
+    await this.deleteThumbs(f.storageKey);
     await this.audit.forUser(auth, 'file.deleted', { entityType: 'file', entityId: id, metadata: { name: f.originalName, targetType: f.targetType, targetId: f.targetId } });
     return { ok: true };
   }

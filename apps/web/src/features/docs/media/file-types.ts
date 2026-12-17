@@ -127,6 +127,19 @@ export function fileUrl(fileId: string, disposition?: 'inline' | 'attachment'): 
   return `/api/v1/files/${fileId}/download${disposition ? `?disposition=${disposition}` : ''}`;
 }
 
+/** 서버가 작은 WebP 미리보기를 만들어 주는 이미지 형식 (GIF 는 움직임 유지를 위해 원본) */
+const THUMB_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+export const hasThumb = (mime: string | null | undefined): boolean => !!mime && THUMB_MIMES.has(mime);
+
+/**
+ * 이미지 미리보기 주소 (원본 대신 작은 WebP — 느린 PC·회선에서도 빨리 뜨고 브라우저가 오래 캐시).
+ * 480·960 = 목록·말풍선, 1600 = 크게 보기. 미리보기가 없는 형식이면 원본 주소.
+ */
+export function thumbUrl(fileId: string, width: 480 | 960 | 1600, mime: string | null | undefined): string {
+  if (!isUuid(fileId)) return '';
+  return hasThumb(mime) ? `/api/v1/files/${fileId}/thumb?w=${width}` : fileUrl(fileId, 'inline');
+}
+
 /** 기존 노드의 href/src (/api/v1/files/<id>/download) 에서 파일 ID 추출 */
 export function fileIdFromUrl(url: unknown): string | null {
   if (typeof url !== 'string') return null;
