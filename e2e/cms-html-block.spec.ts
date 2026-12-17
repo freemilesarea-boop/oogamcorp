@@ -107,3 +107,52 @@ test('홈: HTML 파일을 첨부하면 공개 홈에 그대로(움직이며) 표
   await block.getByRole('button', { name: '직접 만든 화면 (HTML) 블록 삭제' }).click();
   await saveAndPublish(page);
 });
+
+test('홈: 약 6MB 큰 HTML 파일도 첨부·게시되고 공개 홈에서 그대로 실행된다', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  // 5,947,005바이트 수준의 실제 제작 파일과 비슷한 크기 (한글 채움)
+  const filler = '오감'.repeat(990_000);
+  const BIG = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>큰 화면</title></head>
+<body style="margin:0;background:#123;color:#fff"><h1 id="t">로딩</h1><div id="fill" style="display:none">${filler}</div>
+<script>document.getElementById('t').textContent = '큰 화면 ' + document.getElementById('fill').textContent.length;</script></body></html>`;
+  const buf = Buffer.from(BIG);
+  expect(buf.length).toBeGreaterThan(5_900_000);
+
+  await loginAs(page);
+  await page.goto('/admin/cms/pages?key=home');
+  const builder = page.getByTestId('page-builder');
+  await builder.getByRole('button', { name: '블록 추가' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^직접 만든 화면/ }).click();
+  const block = builder.getByTestId('builder-block');
+  await expect(block).toHaveCount(1);
+
+  // 10,000,000바이트 초과는 거부
+  await block.getByLabel('HTML 파일 첨부').setInputFiles({ name: 'huge.html', mimeType: 'text/html', buffer: Buffer.alloc(10_000_001, 'a') });
+  await expect(block.getByRole('alert')).toContainText('10,000,000바이트');
+
+  await block.getByLabel('HTML 파일 첨부').setInputFiles({ name: 'big.html', mimeType: 'text/html', buffer: buf });
+  await expect(block.getByTestId('html-file-info')).toContainText('big.html', { timeout: 30_000 });
+  await expect(block.getByTestId('html-file-info')).toContainText(`${(buf.length / 1_000_000).toFixed(1)}MB`);
+  await expect(block.getByRole('alert')).toHaveCount(0);
+  await expect(block.getByRole('button', { name: '코드 직접 수정' })).toHaveCount(0);
+
+  const expected = `큰 화면 ${'오감'.length * 990_000}`;
+  const previewFrame = page.getByTestId('draft-preview').frameLocator('iframe[data-html-block]');
+  await expect(previewFrame.locator('#t')).toHaveText(expected, { timeout: 30_000 });
+  await page.screenshot({ path: 'test-results/cms-html-big-editor.png' });
+
+  await saveAndPublish(page);
+
+  const anon = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const pub = await anon.newPage();
+  await pub.goto(new URL('/', page.url()).toString());
+  const section = pub.locator('section[data-block-type="html"]');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section.frameLocator('iframe[data-html-block]').locator('#t')).toHaveText(expected, { timeout: 30_000 });
+  await anon.close();
+
+  // 정리
+  page.once('dialog', (d) => void d.accept());
+  await block.getByRole('button', { name: '직접 만든 화면 (HTML) 블록 삭제' }).click();
+  await saveAndPublish(page);
+});

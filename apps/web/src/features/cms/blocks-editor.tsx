@@ -55,7 +55,8 @@ function BlockFieldEditor({ f, value, onChange, path, disabled }: { f: BlockFiel
         </Field>
       );
     case 'html':
-      return <HtmlField id={id} label={f.label} hint={f.hint} disabled={disabled} value={typeof value === 'string' ? value : ''} onChange={onChange} />;
+      // 여러 값(html·htmlUrl·htmlName·htmlBytes)을 함께 바꾸므로 FieldGroup 에서 직접 그린다
+      return null;
     case 'px':
       return (
         <Field label={f.label} htmlFor={id} hint={f.hint}>
@@ -134,12 +135,20 @@ function BlockFieldEditor({ f, value, onChange, path, disabled }: { f: BlockFiel
   }
 }
 
-function FieldGroup({ fields, block, onPatch, path, disabled, columns }: { fields: BlockField[]; block: Obj; onPatch: (k: string, v: unknown) => void; path: string; disabled?: boolean; columns?: boolean }) {
+function FieldGroup({ fields, block, onPatch, onPatchMany, path, disabled, columns }: { fields: BlockField[]; block: Obj; onPatch: (k: string, v: unknown) => void; onPatchMany?: (o: Obj) => void; path: string; disabled?: boolean; columns?: boolean }) {
   return (
     <div className={cn('grid gap-3', columns && 'sm:grid-cols-2')}>
       {fields.map((f) => (
         <div key={f.name} className={cn(columns && ['images', 'items', 'markdown', 'textarea', 'image', 'html'].includes(f.kind) && 'sm:col-span-2')}>
-          <BlockFieldEditor f={f} value={block[f.name]} onChange={(v) => onPatch(f.name, v)} path={`${path}.${f.name}`} disabled={disabled} />
+          {f.kind === 'html' ? (
+            <HtmlField
+              id={`blk-${path}.${f.name}`} label={f.label} hint={f.hint} disabled={disabled}
+              value={{ html: block.html as string | undefined, htmlUrl: block.htmlUrl as string | undefined, htmlName: block.htmlName as string | undefined, htmlBytes: block.htmlBytes as number | undefined }}
+              onChange={(v) => (onPatchMany ? onPatchMany(v as Obj) : onPatch('html', v.html))}
+            />
+          ) : (
+            <BlockFieldEditor f={f} value={block[f.name]} onChange={(v) => onPatch(f.name, v)} path={`${path}.${f.name}`} disabled={disabled} />
+          )}
         </div>
       ))}
     </div>
@@ -150,13 +159,14 @@ function FieldGroup({ fields, block, onPatch, path, disabled, columns }: { field
 function BlockEditor({ block, onChange, disabled, placementSelect }: { block: Obj; onChange: (b: Obj) => void; disabled?: boolean; placementSelect?: React.ReactNode }) {
   const type = block.type as CmsBlockType;
   const patch = (k: string, v: unknown) => onChange({ ...block, [k]: v });
+  const patchMany = (o: Obj) => onChange({ ...block, ...o });
   const path = block.id as string;
   return (
     <div className="space-y-5 border-t border-border p-3 sm:p-4">
       {placementSelect}
       <section className="space-y-3">
         <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">내용</h4>
-        <FieldGroup fields={BLOCK_FIELDS[type] ?? []} block={block} onPatch={patch} path={path} disabled={disabled} columns />
+        <FieldGroup fields={BLOCK_FIELDS[type] ?? []} block={block} onPatch={patch} onPatchMany={patchMany} path={path} disabled={disabled} columns />
       </section>
       {type !== 'spacer' && (
         <details className="group rounded-md border border-border">

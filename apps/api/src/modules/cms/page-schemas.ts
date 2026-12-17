@@ -3,6 +3,7 @@ import {
   CMS_ANCHOR_RE, CMS_BACKGROUNDS, CMS_BLOCK_ID_RE, CMS_BLOCK_TYPES, CMS_BUTTON_STYLES, CMS_CARD_STYLES, CMS_GAPS, CMS_IMAGE_POSITIONS, CMS_IMAGE_SIZES,
   CMS_MAX_BLOCKS, CMS_MAX_GALLERY_IMAGES, CMS_MAX_TEXT_SIZES, CMS_TEXT_SIZE_MAX, CMS_TEXT_SIZE_MIN, CMS_TEXT_SLOT_RE, CMS_PADDINGS, CMS_PAGE_PLACEMENTS, CMS_QUOTE_SIZES, CMS_RATIOS, CMS_SPACER_SIZES, CMS_TEXT_ALIGNS, CMS_WIDTHS,
   HOME_BLOCK_KEY_PREFIX, isCmsImageUrl, resolveCmsVideo, CMS_HTML_MAX_CHARS, CMS_MAX_HTML_BLOCKS, CMS_HTML_HEIGHT_MODES,
+  CMS_HTML_FILE_MAX_BYTES, CMS_HTML_URL_RE,
 } from '@oogam/shared';
 
 /**
@@ -68,6 +69,9 @@ export const BLOCK_FIELDS: Record<(typeof CMS_BLOCK_TYPES)[number], Fields> = {
   /** 직접 만든 화면: HTML 코드 (공개 화면에서는 격리 프레임에서만 실행) */
   html: {
     html: s(CMS_HTML_MAX_CHARS), title: s(120),
+    /** 큰 HTML(최대 10MB)은 스토리지 파일로 올리고 주소만 저장 */
+    htmlUrl: { t: 'str', max: 500, pattern: CMS_HTML_URL_RE, patternMsg: 'HTML 파일 주소가 올바르지 않습니다.' },
+    htmlName: s(200), htmlBytes: int(1, CMS_HTML_FILE_MAX_BYTES),
     heightMode: en(CMS_HTML_HEIGHT_MODES), height: int(80, 4000), mobileHeight: int(80, 4000),
   },
   spacer: { size: en(CMS_SPACER_SIZES), divider: bool },

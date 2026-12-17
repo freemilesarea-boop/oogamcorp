@@ -63,7 +63,8 @@ export class PublicSiteController {
     const key = Array.isArray(path) ? path.join('/') : path;
     const buf = await this.media.readLocal(key);
     if (!buf) throw new NotFoundException();
-    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('Content-Type', key.endsWith('.txt') ? 'text/plain; charset=utf-8' : 'image/webp');
+    if (key.endsWith('.txt')) res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('Content-Disposition', 'inline');

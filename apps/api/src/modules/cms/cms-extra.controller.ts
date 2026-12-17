@@ -1,10 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, PayloadTooLargeException, Post, Put, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { CMS_HTML_FILE_MAX_BYTES } from '@oogam/shared';
+import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { CurrentUser, RequirePermissions } from '../../common/auth/decorators';
 import { BusinessAreasService } from './business-areas.service';
 import {
-  ContentQueryDto, CreateBusinessAreaDto, MediaQueryDto, ReorderDto, RevisionQueryDto, StatusChangeDto, UpdateBusinessAreaDto, UploadMediaDto,
+  ContentQueryDto, CreateBusinessAreaDto, HtmlCompleteDto, HtmlUploadDto, MediaQueryDto, ReorderDto, RevisionQueryDto, StatusChangeDto, UpdateBusinessAreaDto, UploadMediaDto,
 } from './dto/cms.dto';
 import { MediaService, type UploadedImage } from './media.service';
 import { MediaUploadInterceptor } from './media-upload.interceptor';
@@ -113,6 +115,35 @@ export class CmsMediaController {
   @UseInterceptors(MediaUploadInterceptor)
   upload(@CurrentUser() u: AuthContext, @UploadedFile() file: UploadedImage | undefined, @Body() dto: UploadMediaDto) {
     return this.media.upload(u, file, dto.alt);
+  }
+
+  /** 직접 만든 화면(HTML) 큰 파일: 1) 업로드 주소 발급 */
+  @RequirePermissions('cms.read', 'cms.write')
+  @Post('html-upload')
+  htmlUpload(@CurrentUser() u: AuthContext, @Body() dto: HtmlUploadDto) {
+    return this.media.createHtmlUpload(u, dto.size);
+  }
+
+  /** 2) 업로드 완료 확인 → 공개 주소 */
+  @RequirePermissions('cms.read', 'cms.write')
+  @Post('html-complete')
+  htmlComplete(@CurrentUser() u: AuthContext, @Body() dto: HtmlCompleteDto) {
+    return this.media.completeHtml(u, dto.key, dto.name);
+  }
+
+  /** 로컬 드라이버(개발·테스트) 전용: HTML 본문을 API 로 받는다 (운영은 스토리지로 직접 업로드) */
+  @RequirePermissions('cms.read', 'cms.write')
+  @Put('html/*path')
+  async htmlPutLocal(@CurrentUser() u: AuthContext, @Param('path') path: string | string[], @Req() req: Request) {
+    const key = Array.isArray(path) ? path.join('/') : path;
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const c of req as unknown as AsyncIterable<Buffer>) {
+      total += c.length;
+      if (total > CMS_HTML_FILE_MAX_BYTES) throw new PayloadTooLargeException('HTML 파일이 너무 큽니다.');
+      chunks.push(c);
+    }
+    return this.media.putLocalHtml(u, key, Buffer.concat(chunks));
   }
 
   @RequirePermissions('cms.read', 'cms.write')

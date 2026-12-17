@@ -67,6 +67,10 @@ export interface PageBlock {
   caption?: string;
   // html (직접 만든 화면)
   html?: string;
+  /** 큰 HTML(최대 10MB): 스토리지 파일 주소 */
+  htmlUrl?: string;
+  htmlName?: string;
+  htmlBytes?: number;
   title?: string;
   heightMode?: 'auto' | 'screen' | 'fixed';
   height?: number;
