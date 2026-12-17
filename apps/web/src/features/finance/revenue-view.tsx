@@ -18,7 +18,7 @@ import { krw, Money } from './common';
 
 interface Agg { gross: string; refunds: string; net: string; count: number }
 interface SourceRow extends Agg {
-  key: string; label: string; configured: boolean;
+  key: string; label: string; configured: boolean; mode?: 'pull' | 'push';
   lastRunAt: string | null; lastSuccessAt: string | null; lastError: string | null;
 }
 export interface RevenueSummary {
@@ -101,7 +101,7 @@ function Kpi({ label, value, sub, testId }: { label: string; value: React.ReactN
 }
 
 function SyncState({ s }: { s: SourceRow }) {
-  if (!s.configured) return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CircleSlash className="size-3" aria-hidden />연결 전</span>;
+  if (!s.configured) return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CircleSlash className="size-3" aria-hidden />{s.mode === 'push' ? '받은 매출 없음' : '연결 전'}</span>;
   if (s.lastError) {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-danger" title={s.lastError}>
@@ -110,7 +110,7 @@ function SyncState({ s }: { s: SourceRow }) {
     );
   }
   if (!s.lastSuccessAt) return <span className="text-xs text-muted-foreground">아직 읽지 않음</span>;
-  return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CheckCircle2 className="size-3" aria-hidden />{ago(s.lastSuccessAt)} 읽음</span>;
+  return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CheckCircle2 className="size-3" aria-hidden />{ago(s.lastSuccessAt)} {s.mode === 'push' ? '받음' : '읽음'}</span>;
 }
 
 export function RevenueView() {
@@ -207,7 +207,7 @@ export function RevenueView() {
           </div>
 
           {/* 서비스별 */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {data.sources.map((s) => {
               const share = Number(data.totals.net) ? Math.round((Number(s.net) / Number(data.totals.net)) * 1000) / 10 : 0;
               return (

@@ -1,11 +1,11 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { kstTodayYmd } from '@oogam/shared';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import type { RevenueEntriesQueryDto, RevenueQueryDto } from './dto/revenue.dto';
-import { REVENUE_SOURCES, alternatePoolerUrl, configuredRevenueFeeds, feedConnectionUrl, redactError } from './revenue-sources';
+import type { RevenueEntriesQueryDto, RevenueIngestDto, RevenueQueryDto } from './dto/revenue.dto';
+import { REVENUE_SOURCES, alternatePoolerUrl, configuredRevenueFeeds, feedConnectionUrl, pushSourceFor, redactError } from './revenue-sources';
 
 /** 서비스 DB 의 oogam_feed.revenue 한 줄 (금액·시각은 문자열로 받아 정밀도·시간대 문제를 피한다) */
 export interface FeedRow {
@@ -166,6 +166,39 @@ export class RevenueService {
     }
   }
 
+  /**
+   * 보내 주는 서비스(예: 247streams)의 결제 받기. 연동 토큰의 기본 출처가 그 서비스여야 한다 —
+   * 다른 서비스 토큰으로는 이 매출을 넣거나 바꿀 수 없다. 같은 externalId 는 덮어쓴다(취소·환불 반영).
+   */
+  async ingest(token: { organizationId: string; defaultSource: string | null }, dto: RevenueIngestDto) {
+    const def = pushSourceFor(token.defaultSource);
+    if (!def) throw new ForbiddenException('이 연동 토큰은 매출을 보낼 수 없습니다. 토큰의 기본 출처를 서비스 이름(예: 247streams)으로 만드세요.');
+    const rows = cleanFeedRows(dto.entries.map((e) => ({
+      external_id: e.externalId,
+      category: e.category,
+      product: e.product ?? null,
+      amount: toAmount(e.amount),
+      refund_amount: toAmount(e.refundAmount ?? 0),
+      status: e.status,
+      paid_at: e.paidAt,
+      canceled_at: e.canceledAt ?? null,
+      payapp_mul_no: e.payappMulNo ?? null,
+      updated_at: null,
+    })));
+    const now = new Date();
+    const organizationId = token.organizationId;
+    await this.prisma.$transaction(async (tx) => {
+      if (rows.length) await this.upsertChunk(tx, organizationId, def.key, rows, now);
+      const rowCount = await tx.revenueEntry.count({ where: { organizationId, source: def.key } });
+      await tx.revenueSourceSync.upsert({
+        where: { organizationId_source: { organizationId, source: def.key } },
+        create: { organizationId, source: def.key, lastRunAt: now, lastSuccessAt: now, rowCount },
+        update: { lastRunAt: now, lastSuccessAt: now, lastError: null, rowCount },
+      });
+    });
+    return { source: def.label, received: dto.entries.length, saved: rows.length, skipped: dto.entries.length - rows.length };
+  }
+
   private async upsertChunk(tx: Prisma.TransactionClient, organizationId: string, source: string, rows: FeedRow[], now: Date) {
     if (!rows.length) return;
     await tx.$executeRaw`
@@ -244,7 +277,9 @@ export class RevenueService {
       return {
         key,
         label: label(key),
-        configured: !!feeds[key],
+        // 읽어 오는 서비스는 접속 주소가, 보내 주는 서비스는 한 번이라도 받은 기록이 있으면 연결된 것
+        configured: !!feeds[key] || (!!REVENUE_SOURCES.find((s) => s.key === key)?.pushName && !!sync?.lastSuccessAt),
+        mode: REVENUE_SOURCES.find((s) => s.key === key)?.pushName ? 'push' : 'pull',
         lastRunAt: sync?.lastRunAt ?? null,
         lastSuccessAt: sync?.lastSuccessAt ?? null,
         lastError: sync?.lastError ?? null,
@@ -312,6 +347,12 @@ export class RevenueService {
       pageSize,
     );
   }
+}
+
+/** 금액(숫자 또는 숫자 문자열) → 소수 둘째 자리 문자열. 이상한 값은 cleanFeedRows 가 버리도록 그대로 둔다 */
+function toAmount(v: number | string): string {
+  if (typeof v === 'number') return Number.isFinite(v) ? v.toFixed(2) : 'NaN';
+  return String(v).trim();
 }
 
 function toCents(v: string): bigint {
