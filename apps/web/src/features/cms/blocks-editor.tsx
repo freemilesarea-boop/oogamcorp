@@ -267,7 +267,7 @@ export function PageBuilder({ pageKey, content, onChange, disabled }: { pageKey:
       <p className="text-xs text-muted-foreground">
         {isHome
           ? '기본 섹션과 직접 만든 블록을 한 목록에서 순서·표시 여부를 정합니다. 숨긴 항목은 공개 사이트에 나오지 않습니다.'
-          : '회색 줄은 페이지 기본 구성입니다. 블록을 원하는 기본 구성 사이로 옮겨 위치를 정하세요.'}
+          : '회색 줄은 페이지 기본 구성입니다. 눈 모양으로 기본 구성을 숨길 수 있고, 블록은 원하는 기본 구성 사이로 옮겨 위치를 정하세요.'}
         {' '}블록 {blockCount}/{CMS_MAX_BLOCKS}
       </p>
       <ol className="space-y-2">
@@ -292,11 +292,14 @@ export function PageBuilder({ pageKey, content, onChange, disabled }: { pageKey:
                   <>
                     <Button type="button" variant="ghost" size="icon-sm" aria-label={`${r.label} 위로`} disabled={!canMove(pageKey, rows, i, -1)} onClick={() => commit(moveRow(pageKey, rows, i, -1))}><ArrowUp /></Button>
                     <Button type="button" variant="ghost" size="icon-sm" aria-label={`${r.label} 아래로`} disabled={!canMove(pageKey, rows, i, 1)} onClick={() => commit(moveRow(pageKey, rows, i, 1))}><ArrowDown /></Button>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-pressed={r.visible} aria-label={`${r.label} ${r.visible ? '숨기기' : '표시'}`} onClick={() => commit(rows.map((x, j) => (j === i && x.kind === 'part' ? { ...x, visible: !x.visible } : x)))}>
-                      {r.visible ? <Eye /> : <EyeOff />}
-                    </Button>
                   </>
                 )}
+                {!disabled && (
+                  <Button type="button" variant="ghost" size="icon-sm" aria-pressed={r.visible} aria-label={`${r.label} ${r.visible ? '숨기기' : '표시'}`} onClick={() => commit(rows.map((x, j) => (j === i && x.kind === 'part' ? { ...x, visible: !x.visible } : x)))}>
+                    {r.visible ? <Eye /> : <EyeOff />}
+                  </Button>
+                )}
+                {!r.visible && <Badge variant="muted">숨김</Badge>}
                 {!disabled && !isHome && !full && (
                   <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setPalette({ at: slotEnd(i), label: `${r.label} 다음` })}>
                     <Plus /> 여기에 블록
