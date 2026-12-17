@@ -11,7 +11,7 @@ import { loadConfig } from '../../config/configuration';
 import { CronJob } from '../monitoring/cron-job.decorator';
 import { contentDisposition } from './file-policy';
 import { FileLibraryService } from './file-library.service';
-import { DownloadQueryDto, FileBatchQueryDto, FileLibraryQueryDto, FileQueryDto, InitUploadDto, UploadFileDto } from './files.dto';
+import { DownloadQueryDto, FileBatchQueryDto, FileLibraryQueryDto, FileQueryDto, InitUploadDto, ThumbQueryDto, UploadFileDto } from './files.dto';
 import { FilesService } from './files.service';
 import { LargeUploadService } from './large-upload.service';
 import { SingleFileUploadInterceptor } from './upload.interceptor';
@@ -135,6 +135,28 @@ export class FilesController {
     // local: API 직접 스트리밍 주소 (이미 집계했으므로 nocount)
     const fallback = `/api/v1/files/${id}/download?disposition=${t.attachment ? 'attachment' : 'inline'}&nocount=1`;
     return { url: t.url ?? fallback, expiresAt: t.expiresAt, name: t.file.originalName, size: t.file.size, mime: t.type };
+  }
+
+  /**
+   * 이미지 미리보기 (WebP, 원본보다 훨씬 작음). 권한 확인은 다운로드와 같다.
+   * 파일 내용은 ID 별로 바뀌지 않으므로 브라우저가 오래 캐시한다 → 다시 열 때 즉시 표시.
+   * 썸네일을 만들 수 없는 형식(GIF 등)이면 원본 보기로 보낸다.
+   */
+  @Get(':id/thumb')
+  async thumb(@CurrentUser() u: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Query() q: ThumbQueryDto, @Res() res: Response) {
+    const r = await this.files.thumbnail(u, id, q.w ?? '480');
+    if (!r) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.redirect(302, `/api/v1/files/${id}/download?disposition=inline`);
+    }
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('Content-Length', String(r.data.length));
+    res.setHeader('Content-Disposition', contentDisposition('inline', r.file.originalName.replace(/\.[^.]*$/, '') + '.webp'));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.end(r.data);
   }
 
   /**

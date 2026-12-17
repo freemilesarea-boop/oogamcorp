@@ -18,6 +18,9 @@ async function pngs(page: Page, labels: string[]) {
 test('메신저: 사진을 눌러 화면 안에서 넘겨 보기', async ({ page, context }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // 원본 다운로드 요청 (미리보기는 원본 대신 작은 썸네일을 받아야 한다)
+  const originals: string[] = [];
+  page.on('request', (r) => { if (/\/api\/v1\/files\/[0-9a-f-]{36}\/download/.test(r.url())) originals.push(r.url()); });
   await page.setViewportSize({ width: 1280, height: 860 });
   await loginAs(page);
   await page.goto('/admin/messenger');
@@ -40,6 +43,15 @@ test('메신저: 사진을 눌러 화면 안에서 넘겨 보기', async ({ page
   await expect(log.locator('[id^="msg-"]').filter({ hasText: '추가 사진' }).getByRole('button', { name: /사진 크게 보기/ })).toHaveCount(1, { timeout: 20_000 });
   await page.waitForTimeout(500);
 
+  // 말풍선 사진은 원본이 아니라 서버가 만든 작은 WebP 미리보기 (실제로 그려졌는지까지)
+  const bubble = multi.getByRole('img', { name: '사진1.png' });
+  await expect(bubble).toHaveAttribute('src', /\/api\/v1\/files\/[0-9a-f-]{36}\/thumb\?w=480$/);
+  await expect(bubble).toHaveAttribute('srcset', /thumb\?w=480 1x, .*thumb\?w=960 2x/);
+  await expect.poll(() => bubble.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+  const thumbRes = await page.request.get((await bubble.getAttribute('src'))!);
+  expect(thumbRes.headers()['content-type']).toBe('image/webp');
+  expect(thumbRes.headers()['cache-control']).toContain('immutable');
+
   // 첫 장 누르기 → 새 탭 없이 화면 안 사진 보기
   const pagesBefore = context.pages().length;
   await multi.getByRole('button', { name: '사진 크게 보기: 사진1.png' }).click();
@@ -50,7 +62,17 @@ test('메신저: 사진을 눌러 화면 안에서 넘겨 보기', async ({ page
   const total = Number((await count.textContent())!.split('/')[1].trim());
   expect(total).toBeGreaterThanOrEqual(4);
   const start = Number((await count.textContent())!.split('/')[0].trim());
-  await expect(viewer.getByRole('img', { name: '사진1.png' })).toBeVisible();
+  const big = viewer.getByRole('img', { name: '사진1.png' });
+  await expect(big).toBeVisible();
+  // 크게 보기도 1600px 미리보기 → 원본은 아직 받지 않았다
+  await expect(big).toHaveAttribute('src', /thumb\?w=1600$/);
+  await expect.poll(() => big.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+  expect(originals).toEqual([]);
+  // 두 번 눌러 원본 크기로 볼 때만 원본
+  await big.dblclick();
+  await expect(viewer.getByRole('img', { name: '사진1.png' })).toHaveAttribute('src', /\/download\?disposition=inline$/);
+  await viewer.getByRole('img', { name: '사진1.png' }).dblclick();
+  await expect(viewer.getByRole('img', { name: '사진1.png' })).toHaveAttribute('src', /thumb\?w=1600$/);
 
   // → 다음 사진, 다음 버튼, 썸네일
   await page.keyboard.press('ArrowRight');

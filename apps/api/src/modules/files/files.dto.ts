@@ -1,3 +1,4 @@
+import { THUMB_WIDTHS, type ThumbWidth } from './file-thumbnail';
 import { EntityType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
@@ -29,6 +30,11 @@ export class DownloadQueryDto {
   @IsOptional() @IsIn(DOWNLOAD_DISPOSITIONS) disposition?: (typeof DOWNLOAD_DISPOSITIONS)[number];
   /** '1': /url 에서 이미 집계한 내려받기 (중복 집계 방지) */
   @IsOptional() @IsIn(['1']) nocount?: '1';
+}
+
+export class ThumbQueryDto {
+  /** 미리보기 폭(px): 480·960 = 메신저 말풍선(일반·고해상도 화면), 1600 = 이미지 뷰어 */
+  @IsOptional() @IsIn(THUMB_WIDTHS) w?: ThumbWidth;
 }
 
 export class FileBatchQueryDto {

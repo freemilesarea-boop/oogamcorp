@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import type { FileStatus } from './file-status';
-import { fileUrl, formatBytes, mediaKind } from './file-types';
+import { fileUrl, formatBytes, hasThumb, mediaKind, thumbUrl } from './file-types';
 
 /** 블록이 가리키는 파일을 볼 수 없을 때의 카드 (삭제·권한 없음·검사 미완료) */
 export function UnavailableCard({ status, name }: { status: FileStatus | null; name?: string | null }) {
@@ -92,6 +92,18 @@ export function MediaLightbox({ items, index, onClose }: { items: PreviewItem[];
       document.body.style.overflow = prev;
     };
   }, [go, items.length, onClose]);
+  // 앞뒤 사진의 미리보기를 미리 받아 두어 넘길 때 바로 뜨게
+  useEffect(() => {
+    if (items.length < 2) return;
+    for (const d of [1, -1]) {
+      const x = items[(i + d + items.length) % items.length];
+      if (x?.fileId && hasThumb(x.mime)) {
+        const im = new Image();
+        im.decoding = 'async';
+        im.src = thumbUrl(x.fileId, 1600, x.mime);
+      }
+    }
+  }, [i, items]);
   // 지금 보는 사진의 썸네일이 보이도록
   useEffect(() => {
     thumbs.current?.querySelector<HTMLElement>(`[data-thumb="${i}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
@@ -99,6 +111,9 @@ export function MediaLightbox({ items, index, onClose }: { items: PreviewItem[];
   if (!item || typeof document === 'undefined') return null;
   const srcOf = (x: PreviewItem) => (x.fileId ? fileUrl(x.fileId, 'inline') : x.src ?? '');
   const src = srcOf(item);
+  // 사진은 먼저 화면용 미리보기(1600px WebP)를 띄우고, 두 번 눌러 원본 크기로 볼 때만 원본을 받는다
+  const viewOf = (x: PreviewItem) => (x.fileId && hasThumb(x.mime) ? thumbUrl(x.fileId, 1600, x.mime) : srcOf(x));
+  const stripOf = (x: PreviewItem) => (x.fileId && hasThumb(x.mime) ? thumbUrl(x.fileId, 480, x.mime) : srcOf(x));
   const kind = mediaKind(item.mime ?? (item.fileId ? null : 'image/'));
   const showThumbs = items.length > 1 && items.every((x) => mediaKind(x.mime ?? 'image/') === 'image');
   let body: ReactNode;
@@ -108,9 +123,10 @@ export function MediaLightbox({ items, index, onClose }: { items: PreviewItem[];
   else {
     body = (
       <img
-        key={src}
-        src={src}
+        key={zoom ? src : viewOf(item)}
+        src={zoom ? src : viewOf(item)}
         alt={item.name}
+        decoding="async"
         draggable={false}
         onDoubleClick={() => setZoom((z) => !z)}
         title={zoom ? '두 번 눌러 화면에 맞추기' : '두 번 눌러 원본 크기로 보기'}
@@ -165,7 +181,7 @@ export function MediaLightbox({ items, index, onClose }: { items: PreviewItem[];
               onClick={() => jump(n)}
               className={cn('size-14 shrink-0 overflow-hidden rounded border-2 transition-opacity', n === i ? 'border-white opacity-100' : 'border-transparent opacity-50 hover:opacity-90')}
             >
-              <img src={srcOf(x)} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
+              <img src={stripOf(x)} alt="" loading="lazy" decoding="async" draggable={false} className="size-full object-cover" />
             </button>
           ))}
         </div>

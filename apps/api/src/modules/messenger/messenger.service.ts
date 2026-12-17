@@ -9,6 +9,7 @@ import { RealtimeService } from '../../common/realtime/realtime.service';
 import { StorageService } from '../../common/storage/storage.service';
 import { presentFile } from '../files/files.service';
 import { TasksService } from '../projects/tasks.service';
+import { thumbKeys } from '../files/file-thumbnail';
 import {
   CHANNEL_CREATE_RANK, canViewRoom, defaultChannelKey, dmKey, excerpt, isGuest, isOrgChannelAdmin, isWatching, presenceStatus,
 } from './messenger-access';
@@ -694,7 +695,10 @@ export class MessengerService {
       this.prisma.chatAttachment.deleteMany({ where: { messageId } }),
       this.prisma.file.updateMany({ where: { id: { in: files.map((f) => f.id) } }, data: { deletedAt: new Date() } }),
     ]);
-    for (const f of files) await this.storage.delete(f.storageKey).catch((e) => this.logger.warn(`첨부 오브젝트 삭제 실패 ${f.id}: ${(e as Error).message}`));
+    for (const f of files) {
+      await this.storage.delete(f.storageKey).catch((e) => this.logger.warn(`첨부 오브젝트 삭제 실패 ${f.id}: ${(e as Error).message}`));
+      for (const k of thumbKeys(f.storageKey)) await this.storage.delete(k).catch(() => undefined);
+    }
     if (!own) await this.audit.forUser(auth, 'chat.message_moderated', { entityType: 'chat_room', entityId: room.id, metadata: { messageId } });
     await this.realtime.signal(await this.activeMemberIds(room.id), { kind: 'message', roomId: room.id });
     return { ok: true };

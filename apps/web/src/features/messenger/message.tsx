@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Avatar } from '@/components/ui/misc';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { hasThumb, thumbUrl } from '@/features/docs/media/file-types';
 import type { Attachment, ChatMessage, RoomDetail } from './api';
 import { formatBytes, internalLinkLabel, timeLabel, tokenize } from './format';
 
@@ -74,9 +75,11 @@ function Attachments({ m }: { m: ChatMessage }) {
             const img = (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={a.url}
+                src={thumbUrl(a.id, 480, a.detectedMime ?? a.mimeType)}
+                srcSet={hasThumb(a.detectedMime ?? a.mimeType) ? `${thumbUrl(a.id, 480, a.detectedMime ?? a.mimeType)} 1x, ${thumbUrl(a.id, 960, a.detectedMime ?? a.mimeType)} 2x` : undefined}
                 alt={a.originalName}
                 loading="lazy"
+                decoding="async"
                 className={multi ? 'aspect-square size-full object-cover' : 'max-h-56 max-w-[min(320px,70vw)] object-contain'}
               />
             );
