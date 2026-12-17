@@ -24,4 +24,19 @@ const p = new PrismaClient();
   await p.$disconnect();
 })().catch((e) => { console.error(e); process.exit(1); });'
 npx tsx prisma/seed.ts >/dev/null
+# 총 매출: 같은 E2E DB 안에 서비스 매출 뷰(oogam_feed.revenue)를 흉내 낸 가짜 피드를 만든다 (srr.kr 자리)
+node -e '
+const { PrismaClient } = require("@prisma/client");
+const p = new PrismaClient();
+(async () => {
+  await p.$executeRawUnsafe("CREATE SCHEMA IF NOT EXISTS oogam_feed");
+  await p.$executeRawUnsafe(`CREATE OR REPLACE VIEW oogam_feed.revenue AS
+    SELECT * FROM (VALUES
+      (\x27enroll:e2e-1\x27, \x27강의\x27, \x27AI 음원 수익화 강의 8기\x27, 550000::numeric, 0::numeric, \x27PAID\x27, now() - interval \x272 hours\x27, NULL::timestamptz, \x27mul-1\x27, now()),
+      (\x27enroll:e2e-2\x27, \x27강의\x27, \x27AI 음원 수익화 강의 8기\x27, 550000::numeric, 550000::numeric, \x27CANCELED\x27, now() - interval \x271 hour\x27, now(), \x27mul-2\x27, now()),
+      (\x27membership:e2e-1\x27, \x27멤버십\x27, \x27커뮤니티\x27, 29000::numeric, 0::numeric, \x27PAID\x27, now() - interval \x273 hours\x27, NULL::timestamptz, \x27mul-3\x27, now())
+    ) AS t(external_id, category, product, amount, refund_amount, status, paid_at, canceled_at, payapp_mul_no, updated_at)`);
+  await p.$disconnect();
+})().catch((e) => { console.error(e); process.exit(1); });'
+export REVENUE_FEED_SRR_URL="${E2E_DATABASE_URL}"
 exec node dist/main.js

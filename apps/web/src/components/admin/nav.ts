@@ -45,6 +45,7 @@ export const NAV: NavItem[] = [
     href: '/admin/finance', label: '재무', icon: Wallet, perm: 'finance.read',
     children: [
       { href: '/admin/finance', label: '재무 대시보드' },
+      { href: '/admin/finance/revenue', label: '총 매출' },
       { href: '/admin/finance/budgets', label: '예산' },
       { href: '/admin/finance/transactions', label: '매출·지출' },
       { href: '/admin/finance/business-report', label: '경영 리포트' },

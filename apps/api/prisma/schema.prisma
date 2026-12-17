@@ -3003,6 +3003,49 @@ model BusinessReportRun {
   @@map("business_report_runs")
 }
 
+/// 총 매출: 각 서비스(srr.kr·듣다·스튜디오보다…) DB 의 oogam_feed.revenue 뷰에서 읽어 온 결제 한 건
+model RevenueEntry {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  /// SRR | DEUDDA | STUDIOBODA …
+  source          String
+  /// 서비스 안의 결제 식별자 (예: enroll:<uuid>)
+  externalId      String
+  /// 강의·전자책·멤버십·개인 구독 …
+  category        String
+  product         String?
+  /// 결제 금액 (부가세 포함, 원)
+  amount          Decimal   @db.Decimal(18, 2)
+  /// 환불·취소 금액
+  refundAmount    Decimal   @default(0) @db.Decimal(18, 2)
+  /// PAID | CANCELED | REFUNDED
+  status          String
+  paidAt          DateTime
+  canceledAt      DateTime?
+  payappMulNo     String?
+  sourceUpdatedAt DateTime?
+  syncedAt        DateTime  @default(now())
+
+  @@unique([organizationId, source, externalId])
+  @@index([organizationId, paidAt])
+  @@map("revenue_entries")
+}
+
+/// 총 매출 서비스별 마지막 동기화 상태
+model RevenueSourceSync {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  source         String
+  lastRunAt      DateTime?
+  lastSuccessAt  DateTime?
+  lastError      String?
+  rowCount       Int       @default(0)
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, source])
+  @@map("revenue_source_syncs")
+}
+
 // ───────────────────────────── 목표·성과 관리 OKR (11단계) ─────────────────────────────
 // 사용자·부서·업무·프로젝트는 다른 모듈과의 충돌을 피하려고 관계 없이 id 만 저장한다 (CRM ownerId 와 같은 방식).
 
