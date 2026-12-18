@@ -44,6 +44,7 @@ const PARTS: Record<string, [string, string][]> = {
   contact: [['intro', '상단 소개'], ['form', '연락처·문의 양식']],
   privacy: [['intro', '제목'], ['body', '본문']],
   terms: [['intro', '제목'], ['body', '본문']],
+  businessDetail: [['intro', '상단 소개 (제목·요약·하는 일)'], ['image', '대표 이미지'], ['body', '상세 본문'], ['gallery', '추가 이미지'], ['cta', '문의 안내 띠'], ['others', '다른 사업 영역']],
 };
 
 /** 페이지별 기본 구성 요소 (홈은 HOME_SECTIONS — 순서·표시 변경 가능) */

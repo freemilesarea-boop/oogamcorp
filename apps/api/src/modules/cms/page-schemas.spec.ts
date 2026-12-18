@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { normalizeImages } from './cms.shared';
-import { MAX_PAGE_CONTENT_CHARS, validatePageContent } from './page-schemas';
+import { MAX_PAGE_CONTENT_CHARS, validateItemContent, validatePageContent } from './page-schemas';
 
 const ok = (key: string, content: Record<string, unknown>) => expect(() => validatePageContent(key, content)).not.toThrow();
 const bad = (key: string, content: Record<string, unknown>, msg?: RegExp) => {
@@ -190,5 +190,22 @@ describe('page-schemas — 글씨 크기', () => {
     bad('home', { textSizes: { 'Hero<script>': 1 } }, /위치 이름/);
     bad('home', { textSizes: [1] }, /객체여야/);
     bad('site', { textSizes: { title: 1 } }, /허용되지 않은/);
+  });
+});
+
+describe('page-schemas — 사업 영역 상세 content', () => {
+  it('HTML 블록과 숨긴 기본 구성 요소를 받는다', () => {
+    expect(() => validateItemContent('businessDetail', {})).not.toThrow();
+    expect(() => validateItemContent('businessDetail', {
+      blocks: [{ id: 'b-abc123', type: 'html', html: '<p>hi</p>', heightMode: 'auto', placement: 'afterIntro', visible: true }],
+      hiddenParts: ['image', 'others'],
+    })).not.toThrow();
+  });
+  it('허용되지 않은 위치·구성 요소·필드는 거부한다', () => {
+    const fails = (c: unknown) => expect(() => validateItemContent('businessDetail', c)).toThrow(BadRequestException);
+    fails({ blocks: [{ id: 'b-abc123', type: 'html', html: 'x', placement: 'afterList' }] });
+    fails({ hiddenParts: ['values'] });
+    fails({ heading: 'x' });
+    fails([]);
   });
 });

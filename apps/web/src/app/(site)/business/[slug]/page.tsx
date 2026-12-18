@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { ItemGallerySection } from '@/components/site/blocks';
+import { isPagePartHidden } from '@oogam/shared';
+import { ItemGallerySection, PageBlocks } from '@/components/site/blocks';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getBusinessArea, getBusinessAreas, seoMetadata } from '@/components/site/data';
@@ -31,10 +32,15 @@ export default async function BusinessAreaPage({ params }: Props) {
   if (!area) notFound();
   const others = (all ?? []).filter((a) => a.slug !== area.slug);
   const cta = area.ctaLabel ? safeHref(area.ctaHref || '/contact') : null;
+  // 상세 페이지 구성: 기본 구성 요소 숨김 + 사이사이 블록(HTML 포함) — 사업 영역 편집 화면에서 설정
+  const c = area.content;
+  const hide = (k: string) => isPagePartHidden(c, k);
+  const at = (slot: string) => <PageBlocks pageKey="businessDetail" content={c} at={slot} />;
 
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([{ name: 'Home', path: '/' }, { name: 'Business', path: '/business' }, { name: area.title, path: `/business/${encodeURIComponent(area.slug)}` }], siteUrl)} />
+      {!hide('intro') && (
       <section className="border-b border-gray-150 pb-14 pt-32 md:pb-20 md:pt-44">
         <div className="container-site grid grid-cols-12 gap-x-6 gap-y-8">
           <nav aria-label="경로" className="col-span-12 text-xs text-gray-500">
@@ -56,12 +62,16 @@ export default async function BusinessAreaPage({ params }: Props) {
           )}
         </div>
       </section>
-      {area.imageUrl && (
+      )}
+      {hide('intro') && <div className="pt-24 md:pt-28" aria-hidden />}
+      {at('afterIntro')}
+      {!hide('image') && area.imageUrl && (
         <div className="container-site pt-12">
           <CmsImage src={area.imageUrl} alt={`${area.title} 대표 이미지`} priority sizes="(min-width: 1440px) 1360px, 100vw" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
         </div>
       )}
-      {area.body && (
+      {at('afterImage')}
+      {!hide('body') && area.body && (
         <section className="py-20 md:py-28">
           <div className="container-site grid grid-cols-12 gap-x-6">
             <div className="col-span-12 mb-10 md:col-span-3 md:mb-0"><SectionLabel>Overview</SectionLabel></div>
@@ -69,8 +79,10 @@ export default async function BusinessAreaPage({ params }: Props) {
           </div>
         </section>
       )}
-      <ItemGallerySection images={area.images} title={area.title} />
-      {cta && (
+      {at('afterBody')}
+      {!hide('gallery') && <ItemGallerySection images={area.images} title={area.title} />}
+      {at('afterGallery')}
+      {!hide('cta') && cta && (
         <section className="px-3 pb-3 md:px-5 md:pb-5">
           <div className="rounded-[1.25rem] bg-ink text-white md:rounded-[2rem]">
             <div className="container-site flex flex-col items-start justify-between gap-8 py-16 md:flex-row md:items-center md:py-24">
@@ -86,7 +98,8 @@ export default async function BusinessAreaPage({ params }: Props) {
           </div>
         </section>
       )}
-      {others.length > 0 && (
+      {at('afterCta')}
+      {!hide('others') && others.length > 0 && (
         <section className="border-t border-gray-150 py-16 md:py-24">
           <div className="container-site">
             <SectionLabel className="mb-10">Other Business Areas</SectionLabel>
@@ -106,6 +119,7 @@ export default async function BusinessAreaPage({ params }: Props) {
           </div>
         </section>
       )}
+      {at('afterOthers')}
       <div className="container-site pb-24 pt-8">
         <Link href="/business" className="text-sm font-medium text-gray-500 hover:text-ink">← 모든 사업 영역</Link>
       </div>

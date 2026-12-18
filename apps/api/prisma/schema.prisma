@@ -2028,6 +2028,8 @@ model BusinessArea {
   highlights     String[]
   /// 카드 아래 브랜드 칩 (예: 듣다, BOORDA AI)
   tags           String[]      @default([])
+  /// 상세 페이지 구성 { blocks: 페이지 빌더 블록(HTML 포함), hiddenParts: 숨긴 기본 구성 요소 } (page-schemas ITEM_CONTENT_SCHEMAS.businessDetail)
+  content        Json          @default("{}")
   ctaLabel       String?
   ctaHref        String?
   sortOrder      Int           @default(0)

@@ -189,6 +189,8 @@ export class CreateBusinessAreaDto {
   @IsOptional() @IsArray() @ArrayMaxSize(12) @IsString({ each: true }) @MaxLength(60, { each: true }) highlights?: string[];
   /** 카드 아래 브랜드 칩 */
   @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(30, { each: true }) tags?: string[];
+  /** 상세 페이지 블록(HTML 포함)·숨긴 기본 구성 요소 (서버에서 validateItemContent 로 검증) */
+  @IsOptional() @IsObject() content?: Record<string, unknown>;
   @IsOptional() @IsString() @MaxLength(60) ctaLabel?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @Matches(LINK_PATTERN, { message: LINK_MSG }) ctaHref?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000) sortOrder?: number;
@@ -208,6 +210,8 @@ export class UpdateBusinessAreaDto {
   @IsOptional() @IsArray() @ArrayMaxSize(12) @IsString({ each: true }) @MaxLength(60, { each: true }) highlights?: string[];
   /** 카드 아래 브랜드 칩 */
   @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(30, { each: true }) tags?: string[];
+  /** 상세 페이지 블록(HTML 포함)·숨긴 기본 구성 요소 (서버에서 validateItemContent 로 검증) */
+  @IsOptional() @IsObject() content?: Record<string, unknown>;
   @IsOptional() @IsString() @MaxLength(60) ctaLabel?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @Matches(LINK_PATTERN, { message: LINK_MSG }) ctaHref?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000) sortOrder?: number;

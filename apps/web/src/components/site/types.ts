@@ -224,6 +224,8 @@ export interface PublicBusinessArea {
   images?: PublicImage[];
   highlights: string[];
   tags?: string[];
+  /** 상세 페이지 구성 { blocks, hiddenParts } (상세 조회에서만) */
+  content?: { blocks?: unknown; hiddenParts?: unknown } | null;
   ctaLabel: string | null;
   ctaHref: string | null;
   seoTitle: string | null;

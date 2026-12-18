@@ -1,7 +1,7 @@
 import { CMS_BLOCK_ID_RE, CMS_BLOCK_TYPES, CMS_PAGE_PLACEMENTS, resolveCmsVideo } from '@oogam/shared';
 import { describe, expect, it } from 'vitest';
 import {
-  BLOCK_FIELDS, blockSummary, canMove, createBlock, duplicateBlock, fromRows, moveItem, moveRow, moveRowTo, newBlockId, pageParts, toRows, type Row,
+  BLOCK_FIELDS, blockSummary, canMove, createBlock, duplicateBlock, fromRows, moveItem, moveRow, moveRowTo, newBlockId, pageParts, supportsBlocks, toRows, type Row,
 } from './block-defs';
 import { cleanContent, HOME_SECTIONS } from './page-fields';
 
@@ -132,5 +132,14 @@ describe('resolveCmsVideo — 영상 허용 목록', () => {
     expect(resolveCmsVideo('https://evil.example.com/embed/x')).toBeNull();
     expect(resolveCmsVideo('javascript:alert(1)')).toBeNull();
     expect(resolveCmsVideo('https://www.youtube.com/watch?v=<script>')).toBeNull();
+  });
+});
+
+describe('사업 영역 상세 페이지 구성', () => {
+  it('기본 구성 요소마다 블록 위치(슬롯)가 있다', () => {
+    const parts = pageParts('businessDetail');
+    expect(parts.map((p) => p.key)).toEqual(['intro', 'image', 'body', 'gallery', 'cta', 'others']);
+    expect(parts.every((p) => !!p.slot)).toBe(true);
+    expect(supportsBlocks('businessDetail')).toBe(true);
   });
 });

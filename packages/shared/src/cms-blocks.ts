@@ -78,6 +78,8 @@ export const CMS_PAGE_PLACEMENTS: Record<string, readonly string[]> = {
   contact: ['afterIntro', 'afterForm'],
   privacy: ['afterIntro', 'afterBody'],
   terms: ['afterIntro', 'afterBody'],
+  /** 사업 영역 상세 (/business/[slug]) — business_areas.content */
+  businessDetail: ['afterIntro', 'afterImage', 'afterBody', 'afterGallery', 'afterCta', 'afterOthers'],
 };
 
 /**
@@ -94,6 +96,7 @@ export const CMS_PAGE_PARTS: Record<string, readonly string[]> = {
   contact: ['intro', 'form'],
   privacy: ['intro', 'body'],
   terms: ['intro', 'body'],
+  businessDetail: ['intro', 'image', 'body', 'gallery', 'cta', 'others'],
 };
 
 /** 기본 구성 요소를 숨겼는지 (content.hiddenParts) */
@@ -103,7 +106,7 @@ export function isPagePartHidden(content: unknown, key: string): boolean {
 }
 
 /** 블록을 쓸 수 있는 페이지 (site 설정 페이지 제외) */
-export const CMS_BLOCK_PAGES = ['home', ...Object.keys(CMS_PAGE_PLACEMENTS)];
+export const CMS_BLOCK_PAGES = ['home', ...Object.keys(CMS_PAGE_PLACEMENTS).filter((k) => k !== 'businessDetail')];
 
 /** 블록 ID: 영문 소문자·숫자·하이픈 */
 export const CMS_BLOCK_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
