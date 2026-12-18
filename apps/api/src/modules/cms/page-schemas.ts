@@ -265,6 +265,20 @@ function checkBlocks(path: string, placements: readonly string[], v: unknown): v
 /** 저장 크기 한도 (블록·갤러리 포함) */
 export const MAX_PAGE_CONTENT_CHARS = 1_000_000;
 
+/** 상세 페이지(사업 영역 등)의 content — 블록과 숨긴 기본 구성 요소만 */
+export const ITEM_CONTENT_SCHEMAS: Record<string, Fields> = {
+  businessDetail: { blocks: blocks('businessDetail'), hiddenParts: parts('businessDetail') },
+};
+
+/** 상세 페이지 content 검사 (비었으면 통과) */
+export function validateItemContent(key: string, content: unknown): void {
+  const schema = ITEM_CONTENT_SCHEMAS[key];
+  if (!schema) throw new BadRequestException('지원하지 않는 콘텐츠 종류입니다.');
+  if (typeof content !== 'object' || content === null || Array.isArray(content)) throw new BadRequestException('content: 객체여야 합니다.');
+  if (JSON.stringify(content).length > MAX_PAGE_CONTENT_CHARS) throw new BadRequestException('콘텐츠가 너무 큽니다. 블록·이미지 수나 HTML 크기를 줄여 주세요.');
+  checkFields('', schema, content as Record<string, unknown>);
+}
+
 export function validatePageContent(key: string, content: Record<string, unknown>): void {
   const schema = PAGE_SCHEMAS[key];
   if (!schema) throw new BadRequestException('지원하지 않는 페이지 키입니다.');

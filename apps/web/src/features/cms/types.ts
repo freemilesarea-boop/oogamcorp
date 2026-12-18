@@ -144,6 +144,8 @@ export interface BusinessArea {
   images?: CmsImageItem[];
   highlights: string[];
   tags?: string[];
+  /** 상세 페이지 구성 { blocks, hiddenParts } */
+  content?: Record<string, unknown> | null;
   ctaLabel: string | null;
   ctaHref: string | null;
   sortOrder: number;

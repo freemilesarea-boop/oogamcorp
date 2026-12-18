@@ -14,6 +14,7 @@ import { cleanImages, GalleryField, type GalleryItem } from './gallery-field';
 import { PublishedLockNotice, StatusBadge, useCmsMutation, useCmsPerms, WorkflowActions, nn } from './shared';
 import type { BusinessArea } from './types';
 import { MarkdownEditor } from './markdown-editor';
+import { PageBuilder } from './blocks-editor';
 
 const KEYS = ['title', 'slug', 'subtitle', 'summary', 'body', 'imageUrl', 'highlights', 'tags', 'ctaLabel', 'ctaHref', 'seoTitle', 'seoDescription'] as const;
 type Form = Record<(typeof KEYS)[number], string>;
@@ -26,11 +27,13 @@ const toForm = (a: BusinessArea): Form => ({
 function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; open: boolean; onOpenChange: (v: boolean) => void }) {
   const [form, setForm] = useState<Form>(empty);
   const [images, setImages] = useState<GalleryItem[]>([]);
+  const [content, setContent] = useState<Record<string, unknown>>({});
   const { canPublish } = useCmsPerms();
   useEffect(() => {
     if (!open) return;
     setForm(area ? toForm(area) : empty());
     setImages(area?.images ?? []);
+    setContent(area?.content && typeof area.content === 'object' ? area.content : {});
   }, [open, area]);
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const save = useCmsMutation(
@@ -43,6 +46,7 @@ function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; o
         tags: form.tags.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8),
         ctaLabel: nn(form.ctaLabel), ctaHref: nn(form.ctaHref), seoTitle: nn(form.seoTitle), seoDescription: nn(form.seoDescription),
         images: cleanImages(images),
+        content,
       };
       return area ? apiPatch(`/cms/business-areas/${area.id}`, body) : apiPost('/cms/business-areas', body);
     },
@@ -100,6 +104,14 @@ function AreaDialog({ area, open, onOpenChange }: { area: BusinessArea | null; o
           <Field label="SEO 제목" htmlFor="a-seot"><Input id="a-seot" maxLength={200} value={form.seoTitle} onChange={set('seoTitle')} disabled={locked} /></Field>
           <Field label="SEO 설명" htmlFor="a-seod"><Input id="a-seod" maxLength={500} value={form.seoDescription} onChange={set('seoDescription')} disabled={locked} /></Field>
         </form>
+        {/* 폼 밖에 둔다: 편집기 안 버튼이 저장(submit)으로 동작하지 않도록 */}
+        <section aria-labelledby="a-layout" className="space-y-2 border-t border-border pt-4">
+          <h3 id="a-layout" className="text-sm font-semibold">상세 페이지 구성 · 블록 추가</h3>
+          <p className="text-xs text-muted-foreground">
+            상세 페이지(/business/{area?.slug || '슬러그'})의 기본 구성 요소 사이에 블록을 넣거나, 기본 구성 요소를 숨길 수 있습니다. 직접 만든 화면(HTML)도 여기서 추가합니다. 저장을 눌러야 반영됩니다.
+          </p>
+          <PageBuilder pageKey="businessDetail" content={content} onChange={setContent} disabled={locked} />
+        </section>
         <DialogFooter className="sm:justify-between">
           <div className="flex gap-1">
             {area && <RevisionHistory entityType="business_area" entityId={area.id} />}

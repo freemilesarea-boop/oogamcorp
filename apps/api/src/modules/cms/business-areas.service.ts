@@ -5,7 +5,15 @@ import type { AuthContext } from '../../common/auth/auth.types';
 import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { assertEditable, normalizeImages, assertTransition, deletedSlug, resolveSlug, transitionAction } from './cms.shared';
+import { validateItemContent } from './page-schemas';
 import { ContentQueryDto, CreateBusinessAreaDto, ReorderDto, StatusChangeDto, UpdateBusinessAreaDto } from './dto/cms.dto';
+
+/** 상세 페이지 구성(블록·숨긴 기본 구성 요소) 검증 — 보내지 않았으면 그대로 둔다 */
+function itemContent(content: Record<string, unknown> | undefined): Prisma.InputJsonValue | undefined {
+  if (content === undefined) return undefined;
+  validateItemContent('businessDetail', content);
+  return content as Prisma.InputJsonValue;
+}
 
 /** 사업 영역 (공개 사이트 Business Areas · /business/[slug]). 상태 워크플로는 브랜드와 동일 */
 @Injectable()
@@ -54,7 +62,7 @@ export class BusinessAreasService {
       where: { organizationId: auth.organizationId, deletedAt: null }, _max: { sortOrder: true },
     }))._max.sortOrder ?? -1) + 1;
     const area = await this.prisma.businessArea.create({
-      data: { ...dto, images: normalizeImages(dto.images), highlights: dto.highlights ?? [], slug, sortOrder, organizationId: auth.organizationId, status: 'DRAFT', createdById: auth.userId, updatedById: auth.userId },
+      data: { ...dto, content: itemContent(dto.content), images: normalizeImages(dto.images), highlights: dto.highlights ?? [], slug, sortOrder, organizationId: auth.organizationId, status: 'DRAFT', createdById: auth.userId, updatedById: auth.userId },
     });
     await this.audit.forUser(auth, 'cms.business_area.created', { entityType: 'business_area', entityId: area.id, metadata: { slug } });
     return area;
@@ -64,7 +72,7 @@ export class BusinessAreasService {
     const area = await this.get(auth, id);
     assertEditable(auth, area.status);
     if (dto.slug && dto.slug !== area.slug) await this.assertSlugFree(auth, dto.slug, id);
-    const updated = await this.prisma.businessArea.update({ where: { id }, data: { ...dto, images: normalizeImages(dto.images), updatedById: auth.userId } });
+    const updated = await this.prisma.businessArea.update({ where: { id }, data: { ...dto, content: itemContent(dto.content), images: normalizeImages(dto.images), updatedById: auth.userId } });
     await this.audit.forUser(auth, 'cms.business_area.updated', { entityType: 'business_area', entityId: id, metadata: { slug: updated.slug } });
     return updated;
   }
