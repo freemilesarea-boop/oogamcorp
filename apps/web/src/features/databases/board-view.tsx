@@ -50,7 +50,7 @@ function Column({ id, label, count, children, onAdd }: { id: string; label: Reac
 }
 
 /** 보드 보기: 상태(STATUS)·선택(SELECT) 속성 기준 열, 카드를 다른 열로 끌어 값 변경 */
-export function BoardView({ properties, rows, canEdit, mutations, onOpenRow, groupProp, cardProps }: ViewProps & { groupProp?: DbProperty; cardProps: DbProperty[] }) {
+export function BoardView({ properties, rows, canEdit, mutations, onOpenRow, groupProp, cardProps, newRowCells }: ViewProps & { groupProp?: DbProperty; cardProps: DbProperty[] }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor));
   const title = properties.find((p) => p.type === 'TITLE');
   const columns = useMemo(() => {
@@ -86,7 +86,7 @@ export function BoardView({ properties, rows, canEdit, mutations, onOpenRow, gro
             id={c.key}
             count={c.rows.length}
             label={c.option ? <OptionChip option={c.option} /> : <span className="text-muted-foreground">{groupProp.name} 없음</span>}
-            onAdd={canEdit ? () => mutations.createRow.mutate({ cells: c.option ? { [groupProp.id]: c.option.id } : {} }) : undefined}
+            onAdd={canEdit ? () => mutations.createRow.mutate({ cells: { ...newRowCells, ...(c.option ? { [groupProp.id]: c.option.id } : {}) } }) : undefined}
           >
             {c.rows.map((r) => (
               <Card key={r.id} row={r} title={title} props={cardProps.filter((p) => p.id !== groupProp.id && p.type !== 'TITLE')} onOpen={() => onOpenRow(r.id)} draggable={canEdit} />

@@ -48,3 +48,32 @@ export function updateAt(nodes: FilterNode[], path: number[], next: FilterNode |
 
 /** 현재 깊이(최상위 = 0)에서 하위 그룹을 더 만들 수 있는지 */
 export const canAddGroup = (depth: number) => depth < MAX_FILTER_DEPTH;
+
+const PREFILL_TYPES = ['SELECT', 'STATUS', 'TEXT', 'URL', 'EMAIL', 'PHONE', 'NUMBER'];
+
+/**
+ * 필터가 걸린 뷰에서 새 항목을 만들 때 미리 채울 값.
+ * 최상위 '같음(equals)' 조건만 사용 — 새 항목이 지금 보고 있는 뷰에 그대로 보이도록.
+ * OR 모드(조건 2개 이상)는 어느 값을 넣을지 알 수 없어 채우지 않는다.
+ */
+export function prefillFromFilters(
+  nodes: FilterNode[] | undefined,
+  mode: 'and' | 'or' | undefined,
+  properties: { id: string; type: string }[],
+): Record<string, unknown> {
+  const top = pruneFilters(nodes);
+  if (mode === 'or' && top.length > 1) return {};
+  const out: Record<string, unknown> = {};
+  for (const n of top) {
+    if (isFilterGroup(n) || n.operator !== 'equals') continue;
+    const p = properties.find((x) => x.id === n.propertyId);
+    if (!p || !PREFILL_TYPES.includes(p.type) || n.propertyId in out) continue;
+    if (p.type === 'NUMBER') {
+      const num = typeof n.value === 'number' ? n.value : Number(n.value);
+      if (Number.isFinite(num)) out[n.propertyId] = num;
+    } else if (typeof n.value === 'string') {
+      out[n.propertyId] = n.value;
+    }
+  }
+  return out;
+}

@@ -6,10 +6,15 @@ import { Input, NativeSelect } from '@/components/ui/input';
 import { Field } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/misc';
 import type { DbMutations } from './api';
-import { VIEW_TYPE_LABELS, type DbView, type ImportResult, type ViewType } from './types';
+import { VIEW_TYPE_LABELS, type DbProperty, type DbView, type ImportResult, type SelectOption, type ViewType } from './types';
+
+/** 뷰별 항목 나누기에 쓰는 선택 속성 이름 */
+export const SPLIT_PROPERTY_NAME = '구분';
+const SPLIT_COLORS = ['blue', 'green', 'orange', 'purple', 'pink', 'yellow', 'red', 'brown', 'gray'];
+const newOptionId = () => Math.random().toString(36).slice(2, 10);
 
 /** 뷰 추가/이름 변경 */
-export function ViewDialog({ open, onOpenChange, view, canEdit, mutations, onCreated, blockId }: {
+export function ViewDialog({ open, onOpenChange, view, canEdit, mutations, onCreated, blockId, properties = [] }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   view: DbView | null;
@@ -18,25 +23,50 @@ export function ViewDialog({ open, onOpenChange, view, canEdit, mutations, onCre
   onCreated: (id: string) => void;
   /** 연결 보기 블록 전용 뷰로 만들기 */
   blockId?: string;
+  /** 데이터베이스 속성 (항목 나누기용) */
+  properties?: DbProperty[];
 }) {
   const [name, setName] = useState('');
   const [type, setType] = useState<ViewType>('TABLE');
   const [personal, setPersonal] = useState(!canEdit);
+  const [split, setSplit] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
     setName(view?.name ?? '');
     setType(view?.type ?? 'TABLE');
     setPersonal(view ? view.personal : !canEdit);
+    setSplit(false);
   }, [open, view, canEdit]);
+
+  /** '구분' 선택 속성에 이 뷰 이름의 옵션을 만들고, 그 옵션만 보이는 필터를 돌려준다 */
+  const ensureSplitFilter = async (label: string) => {
+    let prop = properties.find((p) => p.type === 'SELECT' && p.name === SPLIT_PROPERTY_NAME);
+    if (!prop) prop = await mutations.createProperty.mutateAsync({ name: SPLIT_PROPERTY_NAME, type: 'SELECT', config: { options: [] } });
+    const options: SelectOption[] = prop.config.options ?? [];
+    let opt = options.find((o) => o.name === label);
+    if (!opt) {
+      opt = { id: newOptionId(), name: label, color: SPLIT_COLORS[options.length % SPLIT_COLORS.length]! };
+      await mutations.updateProperty.mutateAsync({ pid: prop.id, config: { ...prop.config, options: [...options, opt] } });
+    }
+    return { filters: [{ propertyId: prop.id, operator: 'equals', value: opt.id }], filterMode: 'and' as const };
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (view) await mutations.updateView.mutateAsync({ viewId: view.id, name });
-    else {
-      const created = await mutations.createView.mutateAsync(blockId ? { name, type, blockId } : { name, type, personal });
-      onCreated(created.id);
+    setBusy(true);
+    try {
+      if (view) await mutations.updateView.mutateAsync({ viewId: view.id, name });
+      else {
+        const config = split && canEdit ? await ensureSplitFilter(name.trim()) : undefined;
+        const base = blockId ? { name, type, blockId } : { name, type, personal };
+        const created = await mutations.createView.mutateAsync(config ? { ...base, config } : base);
+        onCreated(created.id);
+      }
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
     }
-    onOpenChange(false);
   };
 
   return (
@@ -61,11 +91,20 @@ export function ViewDialog({ open, onOpenChange, view, canEdit, mutations, onCre
                 <Checkbox checked={personal} disabled={!canEdit} onCheckedChange={(c) => setPersonal(c === true)} />
                 개인 뷰 (나만 보기){!canEdit && <span className="text-xs text-muted-foreground">— 편집 권한이 없어 개인 뷰만 만들 수 있습니다</span>}
               </label>}
+              <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3 text-sm">
+                <p className="text-muted-foreground">뷰는 같은 항목을 다른 방식으로 보여주는 화면입니다. 그냥 만들면 모든 뷰가 같은 항목을 공유하므로, 여기서 입력한 내용이 다른 뷰에도 그대로 보입니다.</p>
+                {canEdit && <label className="flex items-start gap-2">
+                  <Checkbox checked={split} onCheckedChange={(c) => setSplit(c === true)} className="mt-0.5" />
+                  <span>이 뷰에 보이는 항목을 따로 나누기
+                    <span className="block text-xs text-muted-foreground">‘{SPLIT_PROPERTY_NAME}’ 속성에 뷰 이름으로 값을 만들고, 그 값인 항목만 이 뷰에 보여줍니다. 이 뷰에서 추가한 항목에는 자동으로 값이 채워집니다.</span>
+                  </span>
+                </label>}
+              </div>
             </>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
-            <Button type="submit" loading={mutations.createView.isPending || mutations.updateView.isPending}>{view ? '저장' : '만들기'}</Button>
+            <Button type="submit" loading={busy}>{view ? '저장' : '만들기'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

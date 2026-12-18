@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useBlockViews, useDatabase, useDatabaseLifecycle, useDbMutations, useRowTemplates, useRows } from './api';
-import { countFilters, pruneFilters } from './filter-tree';
+import { countFilters, prefillFromFilters, pruneFilters } from './filter-tree';
 import { BoardView } from './board-view';
 import { ImportDialog, ViewDialog } from './dialogs';
 import { ViewControls } from './filter-sort';
@@ -124,7 +124,10 @@ export function DatabasePage({ id, embed }: { id: string; embed?: EmbedOptions }
   if (!db.data || !view) return null;
   const d = db.data;
   const defaultTemplate = templates.data?.find((t) => t.isDefault);
-  const addRow = (templateId?: string) => mutations.createRow.mutate(templateId ? { templateId } : {}, { onSuccess: (r) => openRow(r.id) });
+  // 필터가 걸린 뷰에서 만든 항목은 그 뷰의 '같음' 조건 값을 미리 채워 이 뷰에 그대로 남게 한다
+  const prefill = prefillFromFilters(draft.filters, draft.filterMode, properties);
+  const prefillInput = Object.keys(prefill).length ? { cells: prefill } : {};
+  const addRow = (templateId?: string) => mutations.createRow.mutate(templateId ? { ...prefillInput, templateId } : prefillInput, { onSuccess: (r) => openRow(r.id) });
   const isBlockView = !!ownBlockViews;
   const canManageView = (v: DbView) => v.personal || canEdit || isBlockView;
 
@@ -132,7 +135,7 @@ export function DatabasePage({ id, embed }: { id: string; embed?: EmbedOptions }
   const savePersonal = () => mutations.savePreference.mutate({ viewId: view.id, config: strip(draft) }, { onSuccess: () => toast.success('내 보기 설정으로 저장했습니다.') });
   const canSaveShared = view.personal || canEdit || isBlockView;
   const items = rows.data?.items ?? [];
-  const viewProps = { properties, rows: items, canEdit, mutations, onOpenRow: openRow };
+  const viewProps = { properties, rows: items, canEdit, mutations, onOpenRow: openRow, newRowCells: prefill };
 
   const newRowButton = canEdit && (
     <div className="flex">
@@ -314,7 +317,7 @@ export function DatabasePage({ id, embed }: { id: string; embed?: EmbedOptions }
       )}
 
       <PropertyDialog open={propDialog.open} onOpenChange={(o) => setPropDialog((s) => ({ ...s, open: o }))} databaseId={id} property={propDialog.prop} properties={properties} mutations={mutations} />
-      <ViewDialog open={viewDialog.open} onOpenChange={(o) => setViewDialog((s) => ({ ...s, open: o }))} view={viewDialog.view} canEdit={canEdit} mutations={mutations} onCreated={selectView} blockId={embed?.linked && embed.blockId ? embed.blockId : undefined} />
+      <ViewDialog open={viewDialog.open} onOpenChange={(o) => setViewDialog((s) => ({ ...s, open: o }))} view={viewDialog.view} canEdit={canEdit} mutations={mutations} onCreated={selectView} blockId={embed?.linked && embed.blockId ? embed.blockId : undefined} properties={properties} />
       {!embed && <ImportDialog open={importOpen} onOpenChange={setImportOpen} mutations={mutations} />}
       {canEdit && <RowTemplatesDialog open={templatesOpen} onOpenChange={setTemplatesOpen} databaseId={id} properties={properties} />}
       <RowPeek databaseId={id} rowId={openRowId} onClose={closeRow} />

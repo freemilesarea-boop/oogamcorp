@@ -18,6 +18,8 @@ export interface ViewProps {
   canEdit: boolean;
   mutations: DbMutations;
   onOpenRow: (id: string) => void;
+  /** 새 항목에 미리 채울 값 (현재 뷰의 '같음' 필터 기준) */
+  newRowCells?: Record<string, unknown>;
 }
 
 /** 그룹 키 계산 (SELECT/PERSON/CHECKBOX) — PERSON 은 첫 번째 사람 기준 */
@@ -52,7 +54,7 @@ function SortableRow({ row, children, enabled }: { row: DbRow; children: (handle
 }
 
 /** 표 보기: 타입별 인라인 편집, 속성 헤더 편집, 드래그 순서 변경(정렬 미적용 + 단일 페이지일 때) */
-export function TableView({ properties, rows, canEdit, mutations, onOpenRow, onEditProperty, onAddProperty, groupBy, reorderable, widths }: ViewProps & {
+export function TableView({ properties, rows, canEdit, mutations, onOpenRow, onEditProperty, onAddProperty, groupBy, reorderable, widths, newRowCells }: ViewProps & {
   onEditProperty: (p: DbProperty) => void;
   onAddProperty: () => void;
   groupBy?: DbProperty;
@@ -178,7 +180,7 @@ export function TableView({ properties, rows, canEdit, mutations, onOpenRow, onE
         </table>
       </DndContext>
       {canEdit && (
-        <button type="button" onClick={() => mutations.createRow.mutate({})} disabled={mutations.createRow.isPending} className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-sm text-muted-foreground hover:bg-muted/40">
+        <button type="button" onClick={() => mutations.createRow.mutate(newRowCells && Object.keys(newRowCells).length ? { cells: newRowCells } : {})} disabled={mutations.createRow.isPending} className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-sm text-muted-foreground hover:bg-muted/40">
           <Plus className="size-4" />새 행
         </button>
       )}
