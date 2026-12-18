@@ -19,6 +19,8 @@ describe('직접 만든 화면(HTML) 격리 프레임', () => {
     expect(shell).toContain('e.source!==parent');
     expect(HEIGHT_REPORTER).toContain('</script>');
     expect(shell).toContain("closest('a[href]')");
+    // mailto·tel 은 프레임 안이 아니라 _top 으로 (프레임 안에서 열면 브라우저가 차단)
+    expect(shell).toContain("(web&&(pv||u.host!==location.host))?'_blank':'_top'");
   });
 
   it('works out the frame height for each mode', () => {
