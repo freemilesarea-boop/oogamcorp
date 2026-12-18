@@ -2,7 +2,7 @@
 
 import { CMS_HTML_FRAME_PATH } from '@oogam/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FRAME_HEIGHT, FRAME_HTML, FRAME_READY, FRAME_SANDBOX, frameHeight } from './html-frame';
+import { FRAME_ALLOW, FRAME_HEIGHT, FRAME_HTML, FRAME_READY, FRAME_SANDBOX, frameHeight } from './html-frame';
 
 /** 내용이 바뀌면 프레임을 새로 띄우기 위한 짧은 지문 */
 function fingerprint(s: string): string {
@@ -93,6 +93,7 @@ export function HtmlBlock({ html: inline, htmlUrl, title, heightMode, height, mo
       src={preview ? `${CMS_HTML_FRAME_PATH}?preview=1` : CMS_HTML_FRAME_PATH}
       title={title || '직접 만든 화면'}
       sandbox={FRAME_SANDBOX}
+      allow={FRAME_ALLOW}
       referrerPolicy="no-referrer"
       loading="lazy"
       data-html-block

@@ -15,6 +15,9 @@ export const FRAME_HEIGHT = 'oogam-html-height';
 /** 부모 → 프레임: HTML */
 export const FRAME_HTML = 'oogam-html';
 
+/** 프레임에 허용하는 브라우저 기능: 클립보드 복사(쓰기만) */
+export const FRAME_ALLOW = 'clipboard-write';
+
 /** 프레임 권한: 스크립트 실행, 새 창 열기, 사용자가 누른 링크로만 사이트 이동 (같은 출처 권한 없음) */
 export const FRAME_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation';
 
@@ -43,9 +46,10 @@ export const HEIGHT_REPORTER = `<script>(function(){var last=0;function s(){var 
 /**
  * 받은 HTML 끝에 붙이는 링크 보정 스크립트: target 없는 링크를 누르면
  * 사이트 안 주소는 사이트 화면 전체(_top), 외부 주소는 새 창으로 연다 (프레임 안에서만 바뀌는 것 방지).
- * 관리자 편집 미리보기(?preview=1)에서는 편집 중인 화면을 떠나지 않도록 모두 새 창으로 연다.
+ * 관리자 편집 미리보기(?preview=1)에서는 편집 중인 화면을 떠나지 않도록 웹 주소는 새 창으로 연다.
+ * mailto:·tel: 은 화면을 떠나지 않으므로 항상 _top (프레임 안에서 열면 브라우저가 '차단됨'으로 막는다).
  */
-export const LINK_FIXER = `<script>(function(){document.addEventListener('click',function(e){var t=e.target;var a=t&&t.closest?t.closest('a[href]'):null;if(!a||a.getAttribute('target'))return;var h=a.getAttribute('href')||'';if(!h||h.charAt(0)==='#'||/^javascript:/i.test(h))return;var u;try{u=new URL(h,location.href)}catch(x){return}var pv=/[?&]preview=1/.test(location.search);a.setAttribute('target',(pv||(/^https?:$/.test(u.protocol)&&u.host!==location.host))?'_blank':'_top');if(a.target==='_blank')a.setAttribute('rel','noopener noreferrer')},true)})();</script>`;
+export const LINK_FIXER = `<script>(function(){document.addEventListener('click',function(e){var t=e.target;var a=t&&t.closest?t.closest('a[href]'):null;if(!a||a.getAttribute('target'))return;var h=a.getAttribute('href')||'';if(!h||h.charAt(0)==='#'||/^javascript:/i.test(h))return;var u;try{u=new URL(h,location.href)}catch(x){return}var web=/^https?:$/.test(u.protocol);var pv=/[?&]preview=1/.test(location.search);a.setAttribute('target',(web&&(pv||u.host!==location.host))?'_blank':'_top');if(a.target==='_blank')a.setAttribute('rel','noopener noreferrer')},true)})();</script>`;
 
 /** 프레임 껍데기 문서: 부모가 보낸 HTML 한 번만 받아 그대로 그린다 */
 export function frameShell(): string {
