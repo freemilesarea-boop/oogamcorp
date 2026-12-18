@@ -18,6 +18,7 @@ describe('직접 만든 화면(HTML) 격리 프레임', () => {
     expect(shell.match(/<\/script>/g)).toHaveLength(1);
     expect(shell).toContain('e.source!==parent');
     expect(HEIGHT_REPORTER).toContain('</script>');
+    expect(shell).toContain("closest('a[href]')");
   });
 
   it('works out the frame height for each mode', () => {
