@@ -37,5 +37,8 @@ describe('frame form wiring', () => {
     expect(frameShell()).toContain("addEventListener('submit'");
     expect(frameShell().match(/<\/script>/g)).toHaveLength(1);
     expect(FORM_BRIDGE).toContain('e.preventDefault()');
+    // 결과 안내는 화면 하단 고정이 아니라 전송 버튼 바로 아래에 (긴 iframe 에서 안 보이던 문제)
+    expect(FORM_BRIDGE).toContain('data-oogam-note');
+    expect(FORM_BRIDGE).not.toContain('position:fixed');
   });
 });
