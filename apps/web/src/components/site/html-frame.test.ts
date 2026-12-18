@@ -31,7 +31,8 @@ describe('직접 만든 화면(HTML) 격리 프레임', () => {
     expect(frameHeight('fixed', { mobile: false, height: 5 })).toBe('80px');
     expect(frameHeight('auto', { mobile: false, reported: 512 })).toBe('512px');
     expect(frameHeight(undefined, { mobile: false })).toBe('300px');
-    expect(frameHeight('auto', { mobile: false, reported: 99_999 })).toBe('6000px');
+    expect(frameHeight('auto', { mobile: false, reported: 7474 })).toBe('7474px');
+    expect(frameHeight('auto', { mobile: false, reported: 99_999 })).toBe('40000px');
   });
 
   it('checks attached files and reads the page title', () => {

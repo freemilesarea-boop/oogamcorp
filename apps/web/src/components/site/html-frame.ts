@@ -58,6 +58,9 @@ export function frameShell(): string {
 </script></body></html>`;
 }
 
+/** 내용에 맞춤 모드의 최대 높이 (px) */
+export const AUTO_MAX_HEIGHT = 40_000;
+
 /** 높이 계산: 방식별 (px). auto 는 프레임이 알려 준 높이, 없으면 기본 */
 export function frameHeight(mode: string | undefined, o: { reported?: number; height?: number; mobileHeight?: number; mobile: boolean }): string {
   if (mode === 'screen') return '100svh';
@@ -66,5 +69,6 @@ export function frameHeight(mode: string | undefined, o: { reported?: number; he
     return `${Math.min(4000, Math.max(80, h ?? 600))}px`;
   }
   const r = o.reported && Number.isFinite(o.reported) ? o.reported : 0;
-  return `${r > 0 ? Math.min(6000, Math.max(40, r)) : 300}px`;
+  // 페이지 하나를 통째로 넣는 경우도 있어 넉넉히 (넘치면 프레임 안에 스크롤이 하나 더 생긴다)
+  return `${r > 0 ? Math.min(AUTO_MAX_HEIGHT, Math.max(40, r)) : 300}px`;
 }
