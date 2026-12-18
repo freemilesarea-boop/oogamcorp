@@ -2,6 +2,7 @@
 
 import { CMS_HTML_FRAME_PATH } from '@oogam/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createInquirySender, FRAME_FORM, FRAME_FORM_RESULT } from './html-form-bridge';
 import { FRAME_ALLOW, FRAME_HEIGHT, FRAME_HTML, FRAME_READY, FRAME_SANDBOX, frameHeight } from './html-frame';
 
 /** 내용이 바뀌면 프레임을 새로 띄우기 위한 짧은 지문 */
@@ -60,6 +61,8 @@ export function HtmlBlock({ html: inline, htmlUrl, title, heightMode, height, mo
   }, [html, shown, htmlUrl]);
 
   const ref = useRef<HTMLIFrameElement>(null);
+  // HTML 안 문의 양식 → 공개 문의 접수
+  const [sender] = useState(createInquirySender);
   const [reported, setReported] = useState(0);
   const mobile = useMobile();
   const key = useMemo(() => fingerprint(shown), [shown]);
@@ -73,13 +76,19 @@ export function HtmlBlock({ html: inline, htmlUrl, title, heightMode, height, mo
     const onMsg = (e: MessageEvent) => {
       const win = ref.current?.contentWindow;
       if (!win || e.source !== win || !e.data || typeof e.data !== 'object') return;
-      const d = e.data as { type?: unknown; h?: unknown };
-      if (d.type === FRAME_READY) win.postMessage({ type: FRAME_HTML, html: shown }, '*');
-      else if (d.type === FRAME_HEIGHT && typeof d.h === 'number' && Number.isFinite(d.h)) setReported(d.h);
+      const d = e.data as { type?: unknown; h?: unknown; id?: unknown; fields?: unknown };
+      if (d.type === FRAME_READY) {
+        win.postMessage({ type: FRAME_HTML, html: shown }, '*');
+        if (/<form[\s>]/i.test(shown)) sender.prepare();
+      } else if (d.type === FRAME_FORM && typeof d.id === 'number' && d.fields && typeof d.fields === 'object') {
+        const fields = Object.fromEntries(Object.entries(d.fields as Record<string, unknown>).filter(([, v]) => typeof v === 'string').slice(0, 50)) as Record<string, string>;
+        void sender.send(fields).then((r) => win.postMessage({ type: FRAME_FORM_RESULT, id: d.id, ...r }, '*'));
+      }
+      if (d.type === FRAME_HEIGHT && typeof d.h === 'number' && Number.isFinite(d.h)) setReported(d.h);
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
-  }, [shown]);
+  }, [shown, sender]);
 
   const style0 = { height: frameHeight(heightMode, { reported: 0, height, mobileHeight, mobile }) };
   if (htmlUrl && !shown) return <div aria-hidden className="w-full" style={style0} />;

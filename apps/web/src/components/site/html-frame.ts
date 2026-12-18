@@ -6,8 +6,10 @@
  *   → 사이트 쿠키·로그인 세션·localStorage·부모 화면 DOM 에 접근할 수 없다.
  * - 부모 쪽 iframe 에도 sandbox 를 걸고 allow-same-origin 은 절대 주지 않는다.
  * - HTML 내용은 주소에 싣지 않고, 프레임이 준비되면 부모가 postMessage 로 넘긴다(같은 부모 창에서 온 것만 받음).
- * - 프레임은 높이만 부모에게 알린다(내용에 맞춤 모드).
+ * - 프레임은 높이만 부모에게 알린다(내용에 맞춤 모드). 양식(<form>)은 입력값만 부모에게 넘겨 공개 문의로 접수한다(html-form-bridge).
  */
+
+import { FORM_BRIDGE } from './html-form-bridge';
 
 /** 프레임 → 부모: 준비됨 / 높이 */
 export const FRAME_READY = 'oogam-html-ready';
@@ -18,8 +20,9 @@ export const FRAME_HTML = 'oogam-html';
 /** 프레임에 허용하는 브라우저 기능: 클립보드 복사(쓰기만) */
 export const FRAME_ALLOW = 'clipboard-write';
 
-/** 프레임 권한: 스크립트 실행, 새 창 열기, 사용자가 누른 링크로만 사이트 이동 (같은 출처 권한 없음) */
-export const FRAME_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation';
+/**
+ * 프레임 권한: 스크립트 실행, 양식 submit 이벤트(실제 전송은 CSP form-action 'none' 으로 막고 문의 접수 연결로 처리), 새 창 열기, 사용자가 누른 링크로만 사이트 이동 (같은 출처 권한 없음) */
+export const FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation';
 
 export function frameCsp(): string {
   return [
@@ -54,7 +57,7 @@ export const LINK_FIXER = `<script>(function(){document.addEventListener('click'
 /** 프레임 껍데기 문서: 부모가 보낸 HTML 한 번만 받아 그대로 그린다 */
 export function frameShell(): string {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>OOGAM</title></head><body style="margin:0"><script>
-(function(){var done=false;addEventListener('message',function(e){if(done||e.source!==parent||!e.data||e.data.type!=='${FRAME_HTML}'||typeof e.data.html!=='string')return;done=true;var r=${JSON.stringify(HEIGHT_REPORTER + LINK_FIXER).replace(/<\//g, '<\\/')};document.open();document.write(e.data.html+r);document.close();});parent.postMessage({type:'${FRAME_READY}'},'*');})();
+(function(){var done=false;addEventListener('message',function(e){if(done||e.source!==parent||!e.data||e.data.type!=='${FRAME_HTML}'||typeof e.data.html!=='string')return;done=true;var r=${JSON.stringify(HEIGHT_REPORTER + LINK_FIXER + FORM_BRIDGE).replace(/<\//g, '<\\/')};document.open();document.write(e.data.html+r);document.close();});parent.postMessage({type:'${FRAME_READY}'},'*');})();
 </script></body></html>`;
 }
 
