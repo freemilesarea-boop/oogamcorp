@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAddGroup, countFilters, isCompleteFilter, pruneFilters, updateAt } from './filter-tree';
+import { canAddGroup, countFilters, isCompleteFilter, pruneFilters, updateAt, prefillFromFilters } from './filter-tree';
 import { docToText, textToDoc } from './template-body';
 import { OPERATORS, effType, isFilterGroup, isReadonlyProp, type FilterNode, type PropType } from './types';
 
@@ -83,5 +83,34 @@ describe('row template body', () => {
       { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: '하나' }] }] }] },
     ] };
     expect(docToText(doc)).toBe('안건\n하나');
+  });
+});
+
+describe('prefillFromFilters', () => {
+  const props = [
+    { id: 's', type: 'SELECT' },
+    { id: 't', type: 'TEXT' },
+    { id: 'n', type: 'NUMBER' },
+    { id: 'd', type: 'DATE' },
+  ];
+  it('최상위 equals 조건으로 값을 채운다', () => {
+    expect(prefillFromFilters([
+      { propertyId: 's', operator: 'equals', value: 'opt1' },
+      { propertyId: 't', operator: 'equals', value: '강남' },
+      { propertyId: 'n', operator: 'equals', value: '3' },
+    ], 'and', props)).toEqual({ s: 'opt1', t: '강남', n: 3 });
+  });
+  it('equals 가 아니거나 지원하지 않는 타입·그룹·미완성 조건은 무시', () => {
+    expect(prefillFromFilters([
+      { propertyId: 's', operator: 'not_equals', value: 'opt1' },
+      { propertyId: 'd', operator: 'equals', value: '2026-01-01' },
+      { propertyId: 't', operator: 'equals', value: '' },
+      { mode: 'and', filters: [{ propertyId: 's', operator: 'equals', value: 'x' }] },
+    ], 'and', props)).toEqual({});
+  });
+  it('OR 모드에서 조건이 여러 개면 채우지 않는다', () => {
+    const f = [{ propertyId: 's', operator: 'equals', value: 'a' }, { propertyId: 't', operator: 'equals', value: 'b' }];
+    expect(prefillFromFilters(f, 'or', props)).toEqual({});
+    expect(prefillFromFilters(f.slice(0, 1), 'or', props)).toEqual({ s: 'a' });
   });
 });
