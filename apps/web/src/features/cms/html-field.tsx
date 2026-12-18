@@ -1,10 +1,11 @@
 'use client';
 import { CMS_HTML_FILE_MAX_BYTES, CMS_HTML_MAX_CHARS } from '@oogam/shared';
 import { apiPost, csrfToken } from '@/lib/api';
-import { FileCode2, Trash2, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { FileCode2, PencilLine, Trash2, Upload } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/input';
+import { Input, Textarea } from '@/components/ui/input';
+import { applyHtmlTextEdits, checkHtmlLink, extractHtmlTexts, type HtmlTextEdit } from './html-content';
 
 /** HTML 문서의 <title> (첨부 후 이름 표시용) */
 export function htmlTitle(html: string): string {
@@ -62,6 +63,7 @@ export function HtmlField({ id, label, hint, value, onChange, disabled }: { id: 
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCode, setShowCode] = useState(false);
+  const [showTexts, setShowTexts] = useState(false);
   const [fileName, setFileName] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
 
@@ -116,8 +118,13 @@ export function HtmlField({ id, label, hint, value, onChange, disabled }: { id: 
             <span className="inline-flex items-center gap-1 rounded bg-muted px-2 py-1 text-xs" data-testid="html-file-info">
               <FileCode2 className="size-3.5" /> {name || 'HTML'} · {formatBytes(bytes)}
             </span>
+            {!isFile && !disabled && (
+              <Button type="button" size="sm" variant="outline" onClick={() => { setShowTexts((v) => !v); setShowCode(false); }} aria-expanded={showTexts}>
+                <PencilLine /> {showTexts ? '글자·링크 닫기' : '글자·링크 수정'}
+              </Button>
+            )}
             {!isFile && (
-              <Button type="button" size="sm" variant="ghost" onClick={() => setShowCode((v) => !v)} aria-expanded={showCode}>
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setShowCode((v) => !v); setShowTexts(false); }} aria-expanded={showCode}>
                 {showCode ? '코드 닫기' : '코드 직접 수정'}
               </Button>
             )}
@@ -136,6 +143,9 @@ export function HtmlField({ id, label, hint, value, onChange, disabled }: { id: 
       </div>
       {isFile && <p className="text-xs text-muted-foreground">큰 파일(200KB 초과)은 저장소에 그대로 올라가며, 고치려면 수정한 파일을 다시 첨부해 주세요.</p>}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      {showTexts && !isFile && inline && (
+        <HtmlTextsEditor key={inline} html={inline} onApply={(html) => onChange({ html })} />
+      )}
       {showCode && !isFile && (
         <Textarea
           aria-label="HTML 코드" rows={14} spellCheck={false} disabled={disabled} maxLength={CMS_HTML_MAX_CHARS}
@@ -144,8 +154,59 @@ export function HtmlField({ id, label, hint, value, onChange, disabled }: { id: 
         />
       )}
       <p className="text-xs text-muted-foreground">
-        첨부한 화면은 사이트와 분리된 안전한 영역에서 그대로 실행됩니다(애니메이션·스크립트 가능). 버튼 링크로 사이트 다른 페이지로 보내려면 <code>target=&quot;_top&quot;</code>을 넣어 주세요.
+        첨부한 화면은 사이트와 분리된 안전한 영역에서 그대로 실행됩니다(애니메이션·스크립트 가능). 글자나 버튼 링크는 ‘글자·링크 수정’에서 코드 없이 바꿀 수 있습니다.
       </p>
+    </div>
+  );
+}
+
+/** HTML 안 글자·링크를 목록으로 고친다 (적용을 누르면 HTML 에 반영) */
+function HtmlTextsEditor({ html, onApply }: { html: string; onApply: (html: string) => void }) {
+  const items = useMemo(() => extractHtmlTexts(html), [html]);
+  const [edits, setEdits] = useState<Record<number, HtmlTextEdit>>({});
+  const [q, setQ] = useState('');
+  const set = (index: number, patch: Partial<HtmlTextEdit>) => setEdits((e) => ({ ...e, [index]: { ...e[index], index, ...patch } }));
+  const changed = Object.values(edits).filter((e) => {
+    const it = items[e.index];
+    return it && ((e.text !== undefined && e.text !== it.text) || (e.href !== undefined && e.href.trim() !== it.href));
+  });
+  const bad = changed.some((e) => e.href !== undefined && checkHtmlLink(e.href));
+  const query = q.trim().toLowerCase();
+  const shown = query ? items.filter((i) => i.text.toLowerCase().includes(query)) : items;
+
+  if (!items.length) return <p className="text-xs text-muted-foreground">고칠 수 있는 글자가 없습니다.</p>;
+  return (
+    <div className="space-y-3 rounded-md border border-border p-3" data-testid="html-texts-editor">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="flex-1 text-xs text-muted-foreground">화면에 보이는 글자 {items.length}개입니다. 글자를 바꾸거나, 버튼·글자에 링크를 달 수 있습니다. 링크 예: <code>/contact</code>, <code>https://map.naver.com/…</code>, <code>mailto:ceo@oogam.co.kr</code></p>
+        <Input aria-label="글자 찾기" placeholder="글자 찾기" value={q} onChange={(e) => setQ(e.target.value)} className="h-8 w-40" />
+      </div>
+      <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+        {shown.map((it) => {
+          const e = edits[it.index];
+          const text = e?.text ?? it.text;
+          const href = e?.href ?? it.href;
+          const err = checkHtmlLink(href);
+          return (
+            <div key={it.index} className="grid gap-1.5 rounded border border-border/60 p-2 sm:grid-cols-[1fr_minmax(0,16rem)]">
+              {text.length > 60 || text.includes('\n')
+                ? <Textarea aria-label={`글자 ${it.index + 1}`} rows={3} value={text} onChange={(ev) => set(it.index, { text: ev.target.value })} className="text-sm" />
+                : <Input aria-label={`글자 ${it.index + 1}`} value={text} onChange={(ev) => set(it.index, { text: ev.target.value })} className="h-8 text-sm" />}
+              <div>
+                <Input aria-label={`링크 ${it.index + 1}`} placeholder="링크 (선택)" value={href} onChange={(ev) => set(it.index, { href: ev.target.value })} className="h-8 text-xs" aria-invalid={!!err} />
+                {err && <p className="mt-1 text-[11px] text-destructive">{err}</p>}
+              </div>
+            </div>
+          );
+        })}
+        {!shown.length && <p className="text-xs text-muted-foreground">찾는 글자가 없습니다.</p>}
+      </div>
+      <div className="flex items-center justify-end gap-2">
+        {changed.length > 0 && <span className="text-xs text-muted-foreground">{changed.length}곳 바뀜</span>}
+        <Button type="button" size="sm" variant="ghost" disabled={!changed.length} onClick={() => setEdits({})}>되돌리기</Button>
+        <Button type="button" size="sm" disabled={!changed.length || bad} onClick={() => onApply(applyHtmlTextEdits(html, changed))}>적용</Button>
+      </div>
+      <p className="text-[11px] text-muted-foreground">적용하면 미리보기에 바로 반영됩니다. 공개 사이트에는 초안 저장 → 게시 후 반영됩니다.</p>
     </div>
   );
 }

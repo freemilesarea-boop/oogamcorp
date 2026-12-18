@@ -65,7 +65,8 @@ export function HtmlBlock({ html: inline, htmlUrl, title, heightMode, height, mo
   const key = useMemo(() => fingerprint(shown), [shown]);
   // 서버에서 그린 화면에서는 프레임이 먼저 준비되어 신호를 놓칠 수 있으므로, 화면 스크립트가 준비된 뒤에 프레임을 만든다
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const [preview, setPreview] = useState(false);
+  useEffect(() => { setMounted(true); setPreview(window.location.pathname.startsWith('/admin')); }, []);
 
   useEffect(() => {
     setReported(0);
@@ -89,7 +90,7 @@ export function HtmlBlock({ html: inline, htmlUrl, title, heightMode, height, mo
     <iframe
       key={key}
       ref={ref}
-      src={CMS_HTML_FRAME_PATH}
+      src={preview ? `${CMS_HTML_FRAME_PATH}?preview=1` : CMS_HTML_FRAME_PATH}
       title={title || '직접 만든 화면'}
       sandbox={FRAME_SANDBOX}
       referrerPolicy="no-referrer"

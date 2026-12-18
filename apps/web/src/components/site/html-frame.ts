@@ -40,10 +40,17 @@ export function frameCsp(): string {
 /** 받은 HTML 끝에 붙이는 높이 알림 스크립트 */
 export const HEIGHT_REPORTER = `<script>(function(){var last=0;function s(){var d=document.documentElement,b=document.body;var h=Math.ceil(Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0));if(h&&h!==last){last=h;parent.postMessage({type:'${FRAME_HEIGHT}',h:h},'*')}}addEventListener('load',s);if(window.ResizeObserver){try{new ResizeObserver(s).observe(document.documentElement)}catch(e){}}setInterval(s,800);s()})();</script>`;
 
+/**
+ * 받은 HTML 끝에 붙이는 링크 보정 스크립트: target 없는 링크를 누르면
+ * 사이트 안 주소는 사이트 화면 전체(_top), 외부 주소는 새 창으로 연다 (프레임 안에서만 바뀌는 것 방지).
+ * 관리자 편집 미리보기(?preview=1)에서는 편집 중인 화면을 떠나지 않도록 모두 새 창으로 연다.
+ */
+export const LINK_FIXER = `<script>(function(){document.addEventListener('click',function(e){var t=e.target;var a=t&&t.closest?t.closest('a[href]'):null;if(!a||a.getAttribute('target'))return;var h=a.getAttribute('href')||'';if(!h||h.charAt(0)==='#'||/^javascript:/i.test(h))return;var u;try{u=new URL(h,location.href)}catch(x){return}var pv=/[?&]preview=1/.test(location.search);a.setAttribute('target',(pv||(/^https?:$/.test(u.protocol)&&u.host!==location.host))?'_blank':'_top');if(a.target==='_blank')a.setAttribute('rel','noopener noreferrer')},true)})();</script>`;
+
 /** 프레임 껍데기 문서: 부모가 보낸 HTML 한 번만 받아 그대로 그린다 */
 export function frameShell(): string {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>OOGAM</title></head><body style="margin:0"><script>
-(function(){var done=false;addEventListener('message',function(e){if(done||e.source!==parent||!e.data||e.data.type!=='${FRAME_HTML}'||typeof e.data.html!=='string')return;done=true;var r=${JSON.stringify(HEIGHT_REPORTER).replace(/<\//g, '<\\/')};document.open();document.write(e.data.html+r);document.close();});parent.postMessage({type:'${FRAME_READY}'},'*');})();
+(function(){var done=false;addEventListener('message',function(e){if(done||e.source!==parent||!e.data||e.data.type!=='${FRAME_HTML}'||typeof e.data.html!=='string')return;done=true;var r=${JSON.stringify(HEIGHT_REPORTER + LINK_FIXER).replace(/<\//g, '<\\/')};document.open();document.write(e.data.html+r);document.close();});parent.postMessage({type:'${FRAME_READY}'},'*');})();
 </script></body></html>`;
 }
 
