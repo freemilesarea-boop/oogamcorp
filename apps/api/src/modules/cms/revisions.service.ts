@@ -16,7 +16,7 @@ type Snap = Record<string, unknown>;
 const RESTORE_FIELDS: Record<Exclude<RevisionEntity, 'page'>, string[]> = {
   brand: ['name', 'tagline', 'description', 'logoUrl', 'imageUrl', 'images', 'websiteUrl', 'category', 'tags', 'relationshipNote', 'seoTitle', 'seoDescription'],
   portfolio: ['title', 'summary', 'body', 'client', 'year', 'imageUrl', 'images', 'brandId', 'tags', 'stats', 'featured'],
-  post: ['title', 'excerpt', 'body', 'coverImageUrl', 'images', 'metadata', 'seoTitle', 'seoDescription'],
+  post: ['title', 'excerpt', 'body', 'coverImageUrl', 'images', 'metadata', 'content', 'seoTitle', 'seoDescription'],
   business_area: ['title', 'subtitle', 'summary', 'body', 'imageUrl', 'images', 'highlights', 'tags', 'content', 'ctaLabel', 'ctaHref', 'seoTitle', 'seoDescription'],
 };
 

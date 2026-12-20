@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { ItemGallerySection } from '@/components/site/blocks';
+import { isPagePartHidden } from '@oogam/shared';
+import { ItemGallerySection, PageBlocks } from '@/components/site/blocks';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getPost, seoMetadata } from '@/components/site/data';
@@ -30,9 +31,14 @@ export default async function CareerDetailPage({ params }: Props) {
   const meta = post.metadata ?? {};
   const closed = isClosed(meta);
   const apply = meta.applyUrl ? safeHref(meta.applyUrl) : null;
+  // 상세 페이지 구성: 기본 구성 요소 숨김 + 사이사이 블록(HTML 포함) — 채용 공고 편집 화면에서 설정
+  const c = post.content;
+  const hide = (k: string) => isPagePartHidden(c, k);
+  const at = (slot: string) => <PageBlocks pageKey="careerDetail" content={c} at={slot} />;
   return (
     <article>
       <JsonLd data={breadcrumbJsonLd([{ name: 'Home', path: '/' }, { name: 'Careers', path: '/careers' }, { name: post.title, path: `/careers/${encodeURIComponent(post.slug)}` }], siteUrl)} />
+      {hide('header') ? <div className="pt-24 md:pt-28" aria-hidden /> : (
       <header className="border-b border-gray-150 pb-12 pt-32 md:pb-16 md:pt-44">
         <div className="container-site grid grid-cols-12 gap-x-6 gap-y-8">
           <nav aria-label="경로" className="col-span-12 text-xs text-gray-500">
@@ -44,6 +50,9 @@ export default async function CareerDetailPage({ params }: Props) {
           <CareerMetaList meta={meta} className="col-span-12" />
         </div>
       </header>
+      )}
+      {at('afterHeader')}
+      {!hide('body') && (
       <div className="container-site grid grid-cols-12 gap-x-6 gap-y-12 py-16 md:py-24">
         <Markdown source={post.body} className="col-span-12 md:col-span-8" />
         <aside className="col-span-12 md:col-span-3 md:col-start-10">
@@ -63,7 +72,10 @@ export default async function CareerDetailPage({ params }: Props) {
           </div>
         </aside>
       </div>
-      <ItemGallerySection images={post.images} title={post.title} label="Life at OOGAM" />
+      )}
+      {at('afterBody')}
+      {!hide('gallery') && <ItemGallerySection images={post.images} title={post.title} label="Life at OOGAM" />}
+      {at('afterGallery')}
     </article>
   );
 }

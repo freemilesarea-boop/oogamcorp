@@ -268,6 +268,8 @@ export const MAX_PAGE_CONTENT_CHARS = 1_000_000;
 /** 상세 페이지(사업 영역 등)의 content — 블록과 숨긴 기본 구성 요소만 */
 export const ITEM_CONTENT_SCHEMAS: Record<string, Fields> = {
   businessDetail: { blocks: blocks('businessDetail'), hiddenParts: parts('businessDetail') },
+  careerDetail: { blocks: blocks('careerDetail'), hiddenParts: parts('careerDetail') },
+  newsDetail: { blocks: blocks('newsDetail'), hiddenParts: parts('newsDetail') },
 };
 
 /** 상세 페이지 content 검사 (비었으면 통과) */

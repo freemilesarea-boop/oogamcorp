@@ -57,6 +57,8 @@ export interface Post {
   coverImageUrl: string | null;
   images?: CmsImageItem[];
   metadata: Record<string, string>;
+  /** 상세 페이지 구성 { blocks, hiddenParts } */
+  content?: Record<string, unknown> | null;
   status: ContentStatus;
   publishedAt: string | null;
   seoTitle: string | null;

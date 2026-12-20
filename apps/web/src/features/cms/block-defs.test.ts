@@ -143,3 +143,11 @@ describe('사업 영역 상세 페이지 구성', () => {
     expect(supportsBlocks('businessDetail')).toBe(true);
   });
 });
+
+describe('게시물 상세 페이지 구성', () => {
+  it('채용·뉴스 상세의 기본 구성 요소마다 블록 위치가 있다', () => {
+    expect(pageParts('careerDetail').map((p) => p.key)).toEqual(['header', 'body', 'gallery']);
+    expect(pageParts('newsDetail').map((p) => p.key)).toEqual(['header', 'cover', 'body', 'gallery']);
+    expect([...pageParts('careerDetail'), ...pageParts('newsDetail')].every((p) => !!p.slot)).toBe(true);
+  });
+});

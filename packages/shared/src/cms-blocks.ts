@@ -80,6 +80,10 @@ export const CMS_PAGE_PLACEMENTS: Record<string, readonly string[]> = {
   terms: ['afterIntro', 'afterBody'],
   /** 사업 영역 상세 (/business/[slug]) — business_areas.content */
   businessDetail: ['afterIntro', 'afterImage', 'afterBody', 'afterGallery', 'afterCta', 'afterOthers'],
+  /** 채용 공고 상세 (/careers/[slug]) — website_posts.content */
+  careerDetail: ['afterHeader', 'afterBody', 'afterGallery'],
+  /** 뉴스·인사이트 상세 (/news/[slug]) — website_posts.content */
+  newsDetail: ['afterHeader', 'afterCover', 'afterBody', 'afterGallery'],
 };
 
 /**
@@ -97,6 +101,8 @@ export const CMS_PAGE_PARTS: Record<string, readonly string[]> = {
   privacy: ['intro', 'body'],
   terms: ['intro', 'body'],
   businessDetail: ['intro', 'image', 'body', 'gallery', 'cta', 'others'],
+  careerDetail: ['header', 'body', 'gallery'],
+  newsDetail: ['header', 'cover', 'body', 'gallery'],
 };
 
 /** 기본 구성 요소를 숨겼는지 (content.hiddenParts) */
@@ -106,7 +112,9 @@ export function isPagePartHidden(content: unknown, key: string): boolean {
 }
 
 /** 블록을 쓸 수 있는 페이지 (site 설정 페이지 제외) */
-export const CMS_BLOCK_PAGES = ['home', ...Object.keys(CMS_PAGE_PLACEMENTS).filter((k) => k !== 'businessDetail')];
+/** 상세 페이지(사업 영역·게시물) 구성 키 — 고정 페이지(website_pages)가 아님 */
+export const CMS_ITEM_PAGE_KEYS = ['businessDetail', 'careerDetail', 'newsDetail'] as const;
+export const CMS_BLOCK_PAGES = ['home', ...Object.keys(CMS_PAGE_PLACEMENTS).filter((k) => !(CMS_ITEM_PAGE_KEYS as readonly string[]).includes(k))];
 
 /** 블록 ID: 영문 소문자·숫자·하이픈 */
 export const CMS_BLOCK_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;

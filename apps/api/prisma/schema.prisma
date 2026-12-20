@@ -1996,6 +1996,8 @@ model WebsitePost {
   images         Json          @default("[]")
   /// 채용공고 등 유형별 부가정보 (근무지, 고용형태, 마감일 등)
   metadata       Json          @default("{}")
+  /// 상세 페이지 구성 { blocks, hiddenParts } (page-schemas ITEM_CONTENT_SCHEMAS.careerDetail / newsDetail)
+  content        Json          @default("{}")
   status         ContentStatus @default(DRAFT)
   publishedAt    DateTime?
   authorId       String?       @db.Uuid

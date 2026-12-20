@@ -44,6 +44,8 @@ const PARTS: Record<string, [string, string][]> = {
   contact: [['intro', '상단 소개'], ['form', '연락처·문의 양식']],
   privacy: [['intro', '제목'], ['body', '본문']],
   terms: [['intro', '제목'], ['body', '본문']],
+  careerDetail: [['header', '상단 (제목·근무 조건)'], ['body', '본문·지원하기 버튼'], ['gallery', '추가 이미지']],
+  newsDetail: [['header', '상단 (분류·날짜·제목·요약)'], ['cover', '커버 이미지'], ['body', '본문'], ['gallery', '추가 이미지']],
   businessDetail: [['intro', '상단 소개 (제목·요약·하는 일)'], ['image', '대표 이미지'], ['body', '상세 본문'], ['gallery', '추가 이미지'], ['cta', '문의 안내 띠'], ['others', '다른 사업 영역']],
 };
 

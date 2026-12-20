@@ -6,6 +6,14 @@ import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { assertEditable, normalizeImages, assertTransition, deletedSlug, nullableDate, resolveSlug, transitionAction, validatePostMetadata } from './cms.shared';
 import { CreatePostDto, PostQueryDto, StatusChangeDto, UpdatePostDto } from './dto/cms.dto';
+import { validateItemContent } from './page-schemas';
+
+/** 상세 페이지 구성(블록·숨긴 기본 구성 요소) 검증 — 채용은 careerDetail, 그 밖은 newsDetail. 보내지 않았으면 그대로 둔다 */
+function postContent(type: PostType, content: Record<string, unknown> | undefined): Prisma.InputJsonValue | undefined {
+  if (content === undefined) return undefined;
+  validateItemContent(type === 'CAREER' ? 'careerDetail' : 'newsDetail', content);
+  return content as Prisma.InputJsonValue;
+}
 
 @Injectable()
 export class PostsService {
@@ -69,6 +77,7 @@ export class PostsService {
         coverImageUrl: dto.coverImageUrl,
         images: normalizeImages(dto.images),
         metadata: validatePostMetadata(dto.type, dto.metadata) ?? {},
+        content: postContent(dto.type, dto.content) ?? {},
         publishedAt: nullableDate(dto.publishedAt),
         seoTitle: dto.seoTitle,
         seoDescription: dto.seoDescription,
@@ -90,6 +99,7 @@ export class PostsService {
         ...dto,
         images: normalizeImages(dto.images),
         metadata: validatePostMetadata(post.type, dto.metadata),
+        content: postContent(post.type, dto.content),
         publishedAt: nullableDate(dto.publishedAt),
       },
     });

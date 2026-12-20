@@ -18,6 +18,7 @@ import { cleanImages, GalleryField, type GalleryItem } from './gallery-field';
 import { fmtDateTime, nn, PublishedLockNotice, StatusBadge, useCmsMutation, useCmsPerms, WorkflowActions } from './shared';
 import { EMPLOYMENT_TYPES, POST_TYPE_LABELS, type Post, type PostType } from './types';
 import { MarkdownEditor } from './markdown-editor';
+import { PageBuilder } from './blocks-editor';
 
 const TYPES: PostType[] = ['NEWS', 'INSIGHT', 'CAREER'];
 
@@ -47,6 +48,7 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
   const { canPublish } = useCmsPerms();
   const [f, setF] = useState<FormState>(empty);
   const [images, setImages] = useState<GalleryItem[]>([]);
+  const [content, setContent] = useState<Record<string, unknown>>({});
   const [savedId, setSavedId] = useState<string | null>(null);
   const id = postId ?? savedId;
   const detail = useQuery({ queryKey: ['cms', 'post', id], queryFn: () => apiGet<Post>(`/cms/posts/${id}`), enabled: open && !!id });
@@ -60,6 +62,7 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
     if (!postId) {
       setF(empty());
       setImages([]);
+      setContent({});
     }
   }, [open, postId]);
   useEffect(() => {
@@ -70,6 +73,7 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
       ...Object.fromEntries([...CAREER_KEYS, ...NEWS_KEYS].map((k) => [k, post.metadata?.[k] ?? ''])),
     } as FormState);
     setImages(post.images ?? []);
+    setContent(post.content && typeof post.content === 'object' ? post.content : {});
   }, [post, postId]);
 
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
@@ -87,6 +91,7 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
       seoTitle: nn(f.seoTitle), seoDescription: nn(f.seoDescription),
       images: cleanImages(images),
       metadata,
+      content,
     };
     return id ? apiPatch<Post>(`/cms/posts/${id}`, body) : apiPost<Post>('/cms/posts', { type, ...body });
   }, '저장했습니다.');
@@ -166,6 +171,14 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
             </div>
           </div>
         </form>
+        {/* 폼 밖에 둔다: 편집기 안 버튼이 저장(submit)으로 동작하지 않도록 */}
+        <section aria-labelledby="po-layout" className="space-y-2 border-t border-border pt-4">
+          <h3 id="po-layout" className="text-sm font-semibold">상세 페이지 구성 · 블록 추가</h3>
+          <p className="text-xs text-muted-foreground">
+            이 {POST_TYPE_LABELS[type]}의 상세 페이지({type === 'CAREER' ? '/careers' : '/news'}/{f.slug || '슬러그'})에 블록을 넣거나 기본 구성 요소를 숨길 수 있습니다. 직접 만든 화면(HTML)도 여기서 추가합니다. 저장을 눌러야 반영됩니다.
+          </p>
+          <PageBuilder pageKey={type === 'CAREER' ? 'careerDetail' : 'newsDetail'} content={content} onChange={setContent} disabled={locked} />
+        </section>
         <div className="flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
             {id && <WorkflowActions status={status} pending={changeStatus.isPending} onChange={(to) => changeStatus.mutate(to)} />}
