@@ -1,4 +1,4 @@
-import { normalizeStats, validatePostMetadata } from './cms.shared';
+import { normalizeStats, updatedPublishedAt, validatePostMetadata } from './cms.shared';
 
 describe('normalizeStats (포트폴리오 성과 숫자)', () => {
   it('값·설명을 다듬고 빈 값은 뺀다', () => {
@@ -18,5 +18,20 @@ describe('validatePostMetadata (뉴스 기사 출처)', () => {
     expect(validatePostMetadata('NEWS', {})).toEqual({});
     expect(() => validatePostMetadata('NEWS', { location: '서울' })).toThrow();
     expect(() => validatePostMetadata('INSIGHT', { sourceUrl: 'javascript:alert(1)' })).toThrow();
+  });
+});
+
+describe('updatedPublishedAt (수정 저장 시 게시일)', () => {
+  const at = new Date('2026-12-20T11:02:06Z');
+  it('게시된 글에서 빈 게시일이 오면 기존 게시일을 지킨다', () => {
+    expect(updatedPublishedAt('PUBLISHED', at, null)).toBe(at);
+  });
+  it('게시된 글인데 기존 게시일도 없으면 지금으로 채운다', () => {
+    expect(updatedPublishedAt('PUBLISHED', null, null)).toBeInstanceOf(Date);
+  });
+  it('초안은 비우거나 바꾸는 대로 따른다', () => {
+    expect(updatedPublishedAt('DRAFT', at, null)).toBeNull();
+    expect(updatedPublishedAt('DRAFT', null, undefined)).toBeUndefined();
+    expect(updatedPublishedAt('PUBLISHED', at, '2027-01-01T00:00:00.000Z')).toEqual(new Date('2027-01-01T00:00:00.000Z'));
   });
 });

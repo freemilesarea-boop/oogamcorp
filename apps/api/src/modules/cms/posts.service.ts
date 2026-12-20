@@ -4,7 +4,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import type { AuthContext } from '../../common/auth/auth.types';
 import { orderByArg, pageArgs, paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { assertEditable, normalizeImages, assertTransition, deletedSlug, nullableDate, resolveSlug, transitionAction, validatePostMetadata } from './cms.shared';
+import { assertEditable, normalizeImages, assertTransition, deletedSlug, nullableDate, resolveSlug, updatedPublishedAt, transitionAction, validatePostMetadata } from './cms.shared';
 import { CreatePostDto, PostQueryDto, StatusChangeDto, UpdatePostDto } from './dto/cms.dto';
 import { validateItemContent } from './page-schemas';
 
@@ -100,7 +100,7 @@ export class PostsService {
         images: normalizeImages(dto.images),
         metadata: validatePostMetadata(post.type, dto.metadata),
         content: postContent(post.type, dto.content),
-        publishedAt: nullableDate(dto.publishedAt),
+        publishedAt: updatedPublishedAt(post.status, post.publishedAt, dto.publishedAt),
       },
     });
   }
