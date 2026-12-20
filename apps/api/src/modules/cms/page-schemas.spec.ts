@@ -209,3 +209,12 @@ describe('page-schemas — 사업 영역 상세 content', () => {
     fails([]);
   });
 });
+
+describe('page-schemas — 게시물 상세 content', () => {
+  it('채용·뉴스 상세 위치와 숨김 키를 각각 검사한다', () => {
+    expect(() => validateItemContent('careerDetail', { blocks: [{ id: 'b-job001', type: 'html', html: '<p>x</p>', placement: 'afterHeader' }], hiddenParts: ['header', 'body', 'gallery'] })).not.toThrow();
+    expect(() => validateItemContent('newsDetail', { hiddenParts: ['cover'] })).not.toThrow();
+    expect(() => validateItemContent('careerDetail', { hiddenParts: ['cover'] })).toThrow(BadRequestException);
+    expect(() => validateItemContent('newsDetail', { blocks: [{ id: 'b-n1', type: 'html', html: 'x', placement: 'afterIntro' }] })).toThrow(BadRequestException);
+  });
+});

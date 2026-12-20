@@ -147,7 +147,7 @@ export class PublicSiteService {
       }),
       this.prisma.brand.findMany({ where: live, select: { logoUrl: true, imageUrl: true, images: true, description: true } }),
       this.prisma.portfolioItem.findMany({ where: live, select: { imageUrl: true, images: true, body: true } }),
-      this.prisma.websitePost.findMany({ where: live, select: { coverImageUrl: true, images: true }, take: 5000 }),
+      this.prisma.websitePost.findMany({ where: live, select: { coverImageUrl: true, images: true, content: true }, take: 5000 }),
       this.prisma.businessArea.findMany({ where: live, select: { imageUrl: true, images: true, body: true, content: true } }),
     ]);
     const used = new Set<string>();
@@ -167,7 +167,7 @@ export class PublicSiteService {
     };
     for (const b of brands) { add(b.logoUrl); add(b.imageUrl); addImages(b.images); addText(b.description); }
     for (const i of items) { add(i.imageUrl); addImages(i.images); addText(i.body); }
-    for (const p of posts) { add(p.coverImageUrl); addImages(p.images); }
+    for (const p of posts) { add(p.coverImageUrl); addImages(p.images); addText(JSON.stringify(p.content ?? null)); }
     for (const a of areas) { add(a.imageUrl); addImages(a.images); addText(a.body); addText(JSON.stringify(a.content ?? null)); }
     const out: Record<string, { alt: string | null; width: number; height: number }> = {};
     for (const m of media) if (used.has(m.url)) out[m.url] = { alt: m.alt, width: m.width, height: m.height };
@@ -280,7 +280,7 @@ export class PublicSiteService {
     const org = await this.org();
     const post = await this.prisma.websitePost.findFirst({
       where: { ...this.live(org.id, opts), type, slug },
-      select: { ...postListPublic, body: true, images: true, seoTitle: true, seoDescription: true },
+      select: { ...postListPublic, body: true, images: true, content: true, seoTitle: true, seoDescription: true },
     });
     if (!post) throw new NotFoundException('게시물을 찾을 수 없습니다.');
     return post;

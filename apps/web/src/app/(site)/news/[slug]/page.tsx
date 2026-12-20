@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { ItemGallerySection } from '@/components/site/blocks';
+import { isPagePartHidden } from '@oogam/shared';
+import { ItemGallerySection, PageBlocks } from '@/components/site/blocks';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { excerptOf, getPost, seoMetadata } from '@/components/site/data';
@@ -38,6 +39,10 @@ export default async function NewsDetailPage({ params }: Props) {
   const post = await load((await params).slug);
   if (!post) notFound();
   const path = `/news/${encodeURIComponent(post.slug)}`;
+  // 상세 페이지 구성: 기본 구성 요소 숨김 + 사이사이 블록(HTML 포함) — 뉴스 편집 화면에서 설정
+  const c = post.content;
+  const hide = (k: string) => isPagePartHidden(c, k);
+  const at = (slot: string) => <PageBlocks pageKey="newsDetail" content={c} at={slot} />;
   return (
     <article>
       <JsonLd
@@ -46,6 +51,7 @@ export default async function NewsDetailPage({ params }: Props) {
           breadcrumbJsonLd([{ name: 'Home', path: '/' }, { name: 'News', path: '/news' }, { name: post.title, path }], siteUrl),
         ]}
       />
+      {hide('header') ? <div className="pt-24 md:pt-28" aria-hidden /> : (
       <header className="pb-12 pt-32 md:pb-16 md:pt-44">
         <div className="container-site grid grid-cols-12 gap-x-6 gap-y-8">
           <p className="col-span-12 flex gap-4 text-xs uppercase tracking-[0.2em] text-gray-500 md:col-span-8 md:col-start-3">
@@ -58,15 +64,22 @@ export default async function NewsDetailPage({ params }: Props) {
           {post.excerpt && <p className="col-span-12 text-xl leading-relaxed text-gray-600 md:col-span-8 md:col-start-3">{post.excerpt}</p>}
         </div>
       </header>
-      {post.coverImageUrl && (
+      )}
+      {at('afterHeader')}
+      {!hide('cover') && post.coverImageUrl && (
         <div className="container-site">
           <CmsImage src={post.coverImageUrl} alt="" priority sizes="(min-width: 1440px) 1360px, 100vw" className="aspect-[16/9] w-full bg-gray-100 object-cover" />
         </div>
       )}
+      {at('afterCover')}
+      {!hide('body') && (
       <div className="container-site grid grid-cols-12 gap-x-6 py-16 md:py-24">
         <Markdown source={post.body} className="col-span-12 md:col-span-8 md:col-start-3" />
       </div>
-      <ItemGallerySection images={post.images} title={post.title} />
+      )}
+      {at('afterBody')}
+      {!hide('gallery') && <ItemGallerySection images={post.images} title={post.title} />}
+      {at('afterGallery')}
       <div className="container-site grid grid-cols-12 border-t border-gray-150 py-10">
         <Link href="/news" className="col-span-12 text-sm font-medium text-gray-500 hover:text-ink md:col-start-3">← 목록으로</Link>
       </div>

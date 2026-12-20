@@ -123,6 +123,8 @@ export class CreatePostDto {
   @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   /** 유형별 부가정보 (채용: location, employmentType, deadline, team, applyUrl) */
   @IsOptional() @IsObject() metadata?: Record<string, unknown>;
+  /** 상세 페이지 블록(HTML 포함)·숨긴 기본 구성 요소 (서버에서 validateItemContent 로 검증) */
+  @IsOptional() @IsObject() content?: Record<string, unknown>;
   /** 게시일 (게시 시 미지정이면 현재 시각) */
   @IsOptional() @IsDateString() publishedAt?: string | null;
   @IsOptional() @IsString() @MaxLength(200) seoTitle?: string | null;
@@ -138,6 +140,8 @@ export class UpdatePostDto {
   /** 추가 이미지 [{ url, alt?, caption? }] (서버에서 normalizeImages 로 검증) */
   @IsOptional() @IsArray() @ArrayMaxSize(30) images?: unknown[];
   @IsOptional() @IsObject() metadata?: Record<string, unknown>;
+  /** 상세 페이지 블록(HTML 포함)·숨긴 기본 구성 요소 (서버에서 validateItemContent 로 검증) */
+  @IsOptional() @IsObject() content?: Record<string, unknown>;
   @IsOptional() @IsDateString() publishedAt?: string | null;
   @IsOptional() @IsString() @MaxLength(200) seoTitle?: string | null;
   @IsOptional() @IsString() @MaxLength(500) seoDescription?: string | null;
