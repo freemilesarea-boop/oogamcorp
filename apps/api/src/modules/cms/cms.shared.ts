@@ -55,6 +55,15 @@ export function deletedSlug(slug: string, id: string): string {
 
 export const nullableDate = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(v));
 
+/**
+ * 수정 저장 시 게시일. 게시된 글에서 게시일 칸이 비어 있으면(null) 기존 게시일을 지킨다 —
+ * 게시 직후 편집창에서 다시 저장하면 빈 게시일이 넘어와 공개 사이트에서 사라지던 문제 방지.
+ */
+export function updatedPublishedAt(status: string, current: Date | null, v: string | null | undefined): Date | null | undefined {
+  if (v === null && status === 'PUBLISHED') return current ?? new Date();
+  return nullableDate(v);
+}
+
 // ───────────── 채용 메타데이터 ─────────────
 const CAREER_FIELDS: Record<string, number> = { location: 200, employmentType: 80, deadline: 40, team: 120, applyUrl: 1000, experience: 120 };
 const EMPLOYMENT_TYPES = ['FULL_TIME', 'CONTRACT', 'PART_TIME', 'INTERN', 'FREELANCE'];
