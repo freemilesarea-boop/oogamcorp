@@ -2,6 +2,7 @@
 
 import { CMS_HTML_FRAME_PATH } from '@oogam/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { fillHtmlSlots, type HtmlSlots } from './html-slots';
 import { createInquirySender, FRAME_FORM, FRAME_FORM_RESULT } from './html-form-bridge';
 import { FRAME_ALLOW, FRAME_HEIGHT, FRAME_HTML, FRAME_READY, FRAME_SANDBOX, frameHeight } from './html-frame';
 
@@ -43,7 +44,7 @@ export function loadHtmlFile(url: string): Promise<string> {
  * 직접 만든 화면(HTML) — 격리 프레임에 HTML 을 넘겨 그대로 실행한다.
  * 편집 중 미리보기에서는 입력이 멈춘 뒤(0.6초) 다시 그린다.
  */
-export function HtmlBlock({ html: inline, htmlUrl, title, heightMode, height, mobileHeight }: { html: string; htmlUrl?: string; title?: string; heightMode?: string; height?: number; mobileHeight?: number }) {
+export function HtmlBlock({ html: inline, htmlUrl, title, heightMode, height, mobileHeight, slots }: { html: string; htmlUrl?: string; title?: string; heightMode?: string; height?: number; mobileHeight?: number; slots?: HtmlSlots }) {
   const [file, setFile] = useState<{ url: string; text: string } | null>(null);
   useEffect(() => {
     if (!htmlUrl) return;
@@ -51,7 +52,8 @@ export function HtmlBlock({ html: inline, htmlUrl, title, heightMode, height, mo
     loadHtmlFile(htmlUrl).then((text) => { if (alive) setFile({ url: htmlUrl, text }); }, () => undefined);
     return () => { alive = false; };
   }, [htmlUrl]);
-  const html = htmlUrl ? (file?.url === htmlUrl ? file.text : '') : inline;
+  const raw = htmlUrl ? (file?.url === htmlUrl ? file.text : '') : inline;
+  const html = useMemo(() => fillHtmlSlots(raw, slots), [raw, slots]);
   const [shown, setShown] = useState(html);
   useEffect(() => {
     if (html === shown) return;

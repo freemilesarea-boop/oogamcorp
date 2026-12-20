@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { isPagePartHidden } from '@oogam/shared';
 import { PageBlocks } from '@/components/site/blocks';
+import { careerListHtml } from '@/components/site/html-slots';
 import Link from 'next/link';
 import { getPage, getPosts, seoMetadata } from '@/components/site/data';
 import { counter, LabeledBody } from '@/components/site/labeled-body';
@@ -21,12 +22,14 @@ export default async function CareersPage() {
   const bodyIndex = !isPagePartHidden(c, 'body') && c?.body && c.bodySection?.label && !c.bodySection.hidden ? idx(c.bodySection.hideIndex) : undefined;
   const list = c?.listSection;
   const hide = (k: string) => isPagePartHidden(c, k);
+  // HTML 블록 안 <!--oogam:career-list--> 자리에 게시된 공고 목록을 같은 모양으로 채운다 (공고를 못 불러오면 적어 둔 예시 그대로)
+  const slots = jobs ? { 'career-list': careerListHtml(jobs.items, { emptyTitle: c?.emptyTitle }) } : undefined;
   return (
     <>
       {!hide('intro') && <PageIntro label={page?.content.label || 'Careers'} title={page?.content.heading || 'Careers'} lead={page?.content.lead} layout={page?.content} sizes={c?.textSizes} />}
-      <PageBlocks pageKey="careers" content={page?.content} at="afterIntro" />
+      <PageBlocks pageKey="careers" content={page?.content} at="afterIntro" slots={slots} />
       {!hide('body') && <LabeledBody content={page?.content} index={bodyIndex} className="py-16 md:py-24" noLabelCols="col-span-12 max-w-3xl md:col-span-8 md:col-start-4" />}
-      <PageBlocks pageKey="careers" content={page?.content} at="afterBody" />
+      <PageBlocks pageKey="careers" content={page?.content} at="afterBody" slots={slots} />
       {!hide('list') && (
         <section className="border-t border-gray-150 py-16 md:py-24">
           <div className="container-site">
@@ -61,7 +64,7 @@ export default async function CareersPage() {
           </div>
         </section>
       )}
-      <PageBlocks pageKey="careers" content={page?.content} at="afterList" />
+      <PageBlocks pageKey="careers" content={page?.content} at="afterList" slots={slots} />
     </>
   );
 }

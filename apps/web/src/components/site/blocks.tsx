@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { blockImages, blocksAt, gridCols, RATIO_CLASS, type PageBlock } from './blocks-model';
 import { CmsImage } from './cms-image';
 import { HtmlBlock } from './html-block';
+import type { HtmlSlots } from './html-slots';
 import { ImageGallery } from './image-gallery';
 import { Markdown, safeHref } from './markdown';
 import { SectionLabel } from './ui';
@@ -294,7 +295,7 @@ function VideoBlock({ b }: { b: PageBlock }) {
 
 const SPACER: Record<string, string> = { sm: 'h-8 md:h-10', md: 'h-14 md:h-20', lg: 'h-24 md:h-32', xl: 'h-36 md:h-48' };
 
-function BlockBody({ b }: { b: PageBlock }) {
+function BlockBody({ b, slots }: { b: PageBlock; slots?: HtmlSlots }) {
   switch (b.type) {
     case 'imageText': return <ImageTextBlock b={b} />;
     case 'gallery': return <GalleryBlock b={b} />;
@@ -305,13 +306,13 @@ function BlockBody({ b }: { b: PageBlock }) {
     case 'cta': return <CtaBlock b={b} />;
     case 'logos': return <LogosBlock b={b} />;
     case 'video': return <VideoBlock b={b} />;
-    case 'html': return b.html || b.htmlUrl ? <HtmlBlock html={b.htmlUrl ? '' : b.html ?? ''} htmlUrl={b.htmlUrl} title={b.title || b.heading} heightMode={b.heightMode} height={b.height} mobileHeight={b.mobileHeight} /> : null;
+    case 'html': return b.html || b.htmlUrl ? <HtmlBlock html={b.htmlUrl ? '' : b.html ?? ''} htmlUrl={b.htmlUrl} title={b.title || b.heading} heightMode={b.heightMode} height={b.height} mobileHeight={b.mobileHeight} slots={slots} /> : null;
     default: return null;
   }
 }
 
 /** 블록 하나 — 배경·여백·너비·앵커 공통 처리 */
-export function Block({ block: b }: { block: PageBlock }) {
+export function Block({ block: b, slots }: { block: PageBlock; slots?: HtmlSlots }) {
   if (b.type === 'spacer') {
     return (
       <div id={b.anchor} aria-hidden={!b.anchor} className={cn(SPACER[b.size ?? 'md'], 'flex items-center', BG[b.bg ?? 'none'])}>
@@ -330,21 +331,21 @@ export function Block({ block: b }: { block: PageBlock }) {
     >
       {(b.label || b.heading || b.lead) && <Inner width={b.width === 'full' ? 'normal' : b.width}><BlockHeader b={b} /></Inner>}
       <Inner width={fullBleedImage && !b.width ? 'full' : b.width}>
-        <BlockBody b={b} />
+        <BlockBody b={b} slots={slots} />
       </Inner>
     </section>
   );
 }
 
 /** 블록 목록 렌더링 */
-export function Blocks({ blocks }: { blocks: PageBlock[] }) {
+export function Blocks({ blocks, slots }: { blocks: PageBlock[]; slots?: HtmlSlots }) {
   if (!blocks.length) return null;
-  return <>{blocks.map((b) => <Block key={b.id} block={b} />)}</>;
+  return <>{blocks.map((b) => <Block key={b.id} block={b} slots={slots} />)}</>;
 }
 
-/** 페이지 슬롯(위치)에 배치된 블록 */
-export function PageBlocks({ pageKey, content, at }: { pageKey: string; content: { blocks?: unknown } | null | undefined; at: string }) {
-  return <Blocks blocks={blocksAt(pageKey, content?.blocks, at)} />;
+/** 페이지 슬롯(위치)에 배치된 블록. slots: HTML 블록 안 자리표시(<!--oogam:이름-->)에 넣을 내용 */
+export function PageBlocks({ pageKey, content, at, slots }: { pageKey: string; content: { blocks?: unknown } | null | undefined; at: string; slots?: HtmlSlots }) {
+  return <Blocks blocks={blocksAt(pageKey, content?.blocks, at)} slots={slots} />;
 }
 
 /** 브랜드·사업 영역·포트폴리오·게시물 상세의 추가 이미지(갤러리) */
