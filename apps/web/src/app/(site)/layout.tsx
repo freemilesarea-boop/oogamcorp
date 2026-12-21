@@ -1,5 +1,6 @@
 import { MediaProvider } from '@/components/site/cms-image';
-import { getSite } from '@/components/site/data';
+import { getSite, getSitemap } from '@/components/site/data';
+import { LiveLinksProvider, livePaths } from '@/components/site/live-links';
 import { SiteFooter } from '@/components/site/site-footer';
 import { SiteHeader } from '@/components/site/site-header';
 import { previewViewer } from '@/lib/cms-preview';
@@ -22,7 +23,9 @@ const FALLBACK_NAV = [
 ];
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const [site, viewer] = await Promise.all([getSite(), previewViewer()]);
+  const [site, viewer, sitemap] = await Promise.all([getSite(), previewViewer(), getSitemap()]);
+  // 미리보기(초안 포함)에서는 링크를 끄지 않는다
+  const live = viewer ? undefined : livePaths(sitemap);
   const nav = site?.nav?.length ? site.nav : FALLBACK_NAV;
   return (
     <div className="flex min-h-dvh flex-col bg-paper text-ink">
@@ -40,7 +43,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       )}
       <SiteHeader nav={nav} cta={site?.cta} />
       <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
-        <MediaProvider media={site?.media}>{children}</MediaProvider>
+        <MediaProvider media={site?.media}><LiveLinksProvider paths={live}>{children}</LiveLinksProvider></MediaProvider>
       </main>
       <SiteFooter site={site ? { ...site, nav } : { name: 'OOGAM', nav, footer: null, seo: { title: null, description: null, ogImageUrl: null } }} />
     </div>
