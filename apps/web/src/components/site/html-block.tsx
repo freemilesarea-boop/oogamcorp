@@ -3,6 +3,7 @@
 import { CMS_HTML_FRAME_PATH } from '@oogam/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fillHtmlSlots, type HtmlSlots } from './html-slots';
+import { deadLinkScript, useLivePaths } from './live-links';
 import { createInquirySender, FRAME_FORM, FRAME_FORM_RESULT } from './html-form-bridge';
 import { FRAME_ALLOW, FRAME_HEIGHT, FRAME_HTML, FRAME_READY, FRAME_SANDBOX, frameHeight } from './html-frame';
 
@@ -53,7 +54,12 @@ export function HtmlBlock({ html: inline, htmlUrl, title, heightMode, height, mo
     return () => { alive = false; };
   }, [htmlUrl]);
   const raw = htmlUrl ? (file?.url === htmlUrl ? file.text : '') : inline;
-  const html = useMemo(() => fillHtmlSlots(raw, slots), [raw, slots]);
+  const live = useLivePaths();
+  // 없는 상세 페이지로 가는 링크는 누를 수 없게 (공개 사이트에서만 — 목록을 알 때)
+  const html = useMemo(() => {
+    const filled = fillHtmlSlots(raw, slots);
+    return filled && live ? filled + deadLinkScript(live) : filled;
+  }, [raw, slots, live]);
   const [shown, setShown] = useState(html);
   useEffect(() => {
     if (html === shown) return;
