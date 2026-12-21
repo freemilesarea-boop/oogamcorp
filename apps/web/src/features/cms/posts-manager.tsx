@@ -19,6 +19,7 @@ import { fmtDateTime, nn, PublishedLockNotice, StatusBadge, useCmsMutation, useC
 import { EMPLOYMENT_TYPES, POST_TYPE_LABELS, type Post, type PostType } from './types';
 import { MarkdownEditor } from './markdown-editor';
 import { PageBuilder } from './blocks-editor';
+import { applyArticleDraft, ArticleImportBox } from './article-import';
 
 const TYPES: PostType[] = ['NEWS', 'INSIGHT', 'CAREER'];
 
@@ -118,6 +119,7 @@ function PostEditor({ type, postId, open, onOpenChange }: { type: PostType; post
           }}
         >
           <div className="space-y-4">
+            {type !== 'CAREER' && <ArticleImportBox disabled={locked} onDraft={(d) => setF((x) => applyArticleDraft(x, d))} />}
             <Field label="제목 *" htmlFor="po-title"><Input id="po-title" required maxLength={200} value={f.title} onChange={set('title')} /></Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="슬러그" htmlFor="po-slug" hint="비워두면 제목으로 자동 생성"><Input id="po-slug" maxLength={120} value={f.slug} onChange={set('slug')} /></Field>

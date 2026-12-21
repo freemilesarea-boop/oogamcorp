@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { CmsArticleImportController } from './article-import.controller';
+import { ArticleImportService } from './article-import.service';
 import { BrandsService } from './brands.service';
 import { BusinessAreasService } from './business-areas.service';
 import { CmsBusinessAreasController, CmsMediaController, CmsRevisionsController } from './cms-extra.controller';
@@ -19,11 +21,11 @@ import { RevalidateOnWriteInterceptor, SiteRevalidateService } from './site-reva
 @Module({
   controllers: [
     CmsOverviewController, CmsBrandsController, CmsPortfolioController, CmsPostsController, CmsPagesController, CmsInquiriesController,
-    CmsBusinessAreasController, CmsRevisionsController, CmsMediaController,
+    CmsBusinessAreasController, CmsRevisionsController, CmsMediaController, CmsArticleImportController,
   ],
   providers: [
     BrandsService, PortfolioService, PostsService, PagesService, InquiriesService, OverviewService,
-    BusinessAreasService, RevisionsService, MediaService, MediaUploadInterceptor, SiteRevalidateService, RevalidateOnWriteInterceptor,
+    BusinessAreasService, RevisionsService, MediaService, MediaUploadInterceptor, SiteRevalidateService, RevalidateOnWriteInterceptor, ArticleImportService,
   ],
   exports: [MediaService, InquiriesService, SiteRevalidateService],
 })
