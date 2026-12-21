@@ -3,7 +3,8 @@
 import { CMS_HTML_FRAME_PATH } from '@oogam/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fillHtmlSlots, type HtmlSlots } from './html-slots';
-import { deadLinkScript, useLivePaths } from './live-links';
+import { deadLinkScript } from './live-links-core';
+import { useLivePaths } from './live-links';
 import { createInquirySender, FRAME_FORM, FRAME_FORM_RESULT } from './html-form-bridge';
 import { FRAME_ALLOW, FRAME_HEIGHT, FRAME_HTML, FRAME_READY, FRAME_SANDBOX, frameHeight } from './html-frame';
 

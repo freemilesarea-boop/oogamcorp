@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { deadLinkScript, livePaths } from './live-links';
+import { deadLinkScript, livePaths } from './live-links-core';
 
 describe('livePaths', () => {
   it('게시된 상세 페이지 주소 목록', () => {

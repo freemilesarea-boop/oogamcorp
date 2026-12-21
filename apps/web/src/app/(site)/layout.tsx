@@ -1,6 +1,7 @@
 import { MediaProvider } from '@/components/site/cms-image';
 import { getSite, getSitemap } from '@/components/site/data';
-import { LiveLinksProvider, livePaths } from '@/components/site/live-links';
+import { LiveLinksProvider } from '@/components/site/live-links';
+import { livePaths } from '@/components/site/live-links-core';
 import { SiteFooter } from '@/components/site/site-footer';
 import { SiteHeader } from '@/components/site/site-header';
 import { previewViewer } from '@/lib/cms-preview';
