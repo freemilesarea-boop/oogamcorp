@@ -25,12 +25,16 @@ export interface FetchOptions {
   isAllowed?: AddressPolicy;
   /** 허용 포트 (테스트에서만 바꾼다 — 기본: 기본 포트·80·443·8080·8443) */
   allowedPorts?: string[];
+  /** 본문을 읽을 Content-Type (기본: HTML) — 다르면 본문 없이 돌려준다 */
+  contentTypes?: RegExp;
 }
 
 export const PREVIEW_TIMEOUT_MS = 5_000;
 export const PREVIEW_MAX_BYTES = 1024 * 1024;
 const DEFAULT_PORTS = ['', '80', '443', '8080', '8443'];
 const USER_AGENT = 'Mozilla/5.0 (compatible; OOGAM-LinkPreview/1.0)';
+
+const HTML_TYPES = /text\/html|application\/xhtml/i;
 
 export class PreviewFetchError extends Error {}
 
@@ -89,7 +93,7 @@ function requestOnce(u: URL, opts: Required<FetchOptions>, deadline: number): Pr
           return reject(new PreviewFetchError('응답이 너무 큽니다.'));
         }
         // HTML 이 아니면 본문을 읽지 않는다
-        if (!/text\/html|application\/xhtml/i.test(contentType)) {
+        if (!opts.contentTypes.test(contentType)) {
           res.destroy();
           return resolve({ status, contentType, body: Buffer.alloc(0) });
         }
@@ -136,6 +140,7 @@ export async function fetchHtml(raw: string, options: FetchOptions = {}): Promis
     maxRedirects: options.maxRedirects ?? 3,
     isAllowed: options.isAllowed ?? ((ip) => !isBlockedAddress(ip)),
     allowedPorts: options.allowedPorts ?? DEFAULT_PORTS,
+    contentTypes: options.contentTypes ?? HTML_TYPES,
   };
   const deadline = Date.now() + opts.timeoutMs;
   let url = validateTarget(raw, opts.isAllowed, opts.allowedPorts);
@@ -153,7 +158,7 @@ export async function fetchHtml(raw: string, options: FetchOptions = {}): Promis
 }
 
 const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
-function decodeEntities(s: string): string {
+export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
     if (e[0] === '#') {
       const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
@@ -163,7 +168,7 @@ function decodeEntities(s: string): string {
   });
 }
 
-function decodeBody(body: Buffer, contentType: string): string {
+export function decodeBody(body: Buffer, contentType: string): string {
   const head = body.subarray(0, 4096).toString('latin1');
   const charset = (contentType.match(/charset=["']?([\w-]+)/i)?.[1] ?? head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1] ?? 'utf-8').toLowerCase();
   try {
