@@ -3,7 +3,7 @@ import { EntityType, NotificationType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { QueueService } from '../queue/queue.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import { PushService } from './push.service';
+import { PushService, trackPending } from './push.service';
 
 /** 메신저 '알림함'(개인 알림 대화방)에도 보내는 알림 종류 */
 const MESSENGER_TYPES: NotificationType[] = ['TASK_ASSIGNED', 'TASK_DUE', 'APPROVAL_REQUESTED', 'APPROVAL_COMPLETED', 'APPROVAL_CHANGES_REQUESTED'];
@@ -61,11 +61,18 @@ export class NotifyService {
     if (input.messenger || MESSENGER_TYPES.includes(input.type)) {
       for (const userId of recipients) await this.postToBotRoom(tx, input, userId);
     }
-    await this.realtime?.signal(recipients, { kind: 'notification' });
-    if (this.push?.enabled) {
-      const pushTo = await this.pushRecipients(input, recipients);
-      this.push.dispatch(pushTo, { title: input.title, body: input.body, link: input.link, tag: input.entityId ?? undefined });
-    }
+    const deliver = async () => {
+      if (this.push?.enabled) {
+        const pushTo = await this.pushRecipients(input, recipients);
+        this.push.dispatch(pushTo, { title: input.title, body: input.body, link: input.link, tag: input.entityId ?? undefined });
+      }
+      await this.realtime?.signal(recipients, { kind: 'notification' });
+    };
+    if (tx === this.prisma) return deliver();
+    // 트랜잭션 안에서 호출되면 실시간 신호·푸시는 커밋 이후로 미룬다.
+    // 서버리스는 DB 연결이 1개라, 트랜잭션이 연결을 쥔 채 this.prisma 로 조회하면 트랜잭션 시간 제한(5초)까지 서로 기다리다
+    // 트랜잭션이 끊긴다 (전자결재 상신 '데이터 처리 중 오류'). 외부 요청(실시간 신호)도 트랜잭션 시간을 잡아먹지 않게 뺀다.
+    trackPending(new Promise((r) => setImmediate(r)).then(deliver));
   }
 
   /** 이 종류의 푸시를 꺼 둔 사용자 제외 (인앱 알림은 그대로) — 수신자 전원 설정을 한 번에 조회 */
