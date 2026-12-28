@@ -190,8 +190,7 @@ export class MediaService {
     const c = cfg();
     let size = -1;
     if (c.driver === 'supabase') {
-      const res = await fetch(this.htmlPublicUrl(key), { method: 'HEAD' });
-      if (res.ok) size = Number(res.headers.get('content-length') ?? -1);
+      size = await this.storedHtmlSize(key);
     } else {
       const buf = await this.readLocal(key);
       if (buf) size = buf.length;
@@ -200,6 +199,27 @@ export class MediaService {
     if (size > CMS_HTML_FILE_MAX_BYTES) throw new PayloadTooLargeException('HTML 파일이 너무 큽니다.');
     await this.audit.forUser(auth, 'cms.html.uploaded', { entityType: 'cms_media', entityId: key, metadata: { sizeBytes: size, name: name?.slice(0, 200) ?? null } });
     return { url: this.htmlPublicUrl(key), size };
+  }
+
+  /**
+   * 스토리지에 올라간 HTML 크기. 압축 응답에는 content-length 가 없어(Node fetch 는 기본으로 gzip·br 을 요청)
+   * '파일을 찾을 수 없습니다'로 잘못 판단하던 문제가 있어, 압축 없이 요청하고 그래도 없으면 파일 정보 API 로 확인한다.
+   */
+  private async storedHtmlSize(key: string): Promise<number> {
+    const url = this.htmlPublicUrl(key);
+    try {
+      const res = await fetch(url, { method: 'HEAD', headers: { 'Accept-Encoding': 'identity' } });
+      const len = Number(res.headers.get('content-length'));
+      if (res.ok && Number.isFinite(len) && len > 0) return len;
+      const info = await fetch(url.replace('/storage/v1/object/public/', '/storage/v1/object/info/public/'));
+      if (info.ok) {
+        const size = Number(((await info.json()) as { size?: unknown }).size);
+        if (Number.isFinite(size) && size > 0) return size;
+      }
+    } catch (e) {
+      this.logger.warn(`HTML 업로드 확인 실패: ${(e as Error).message}`);
+    }
+    return -1;
   }
 
   /** 로컬 드라이버 전용 공개 조회 */
